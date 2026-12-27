@@ -48,11 +48,19 @@ fn main() {
     println!("cargo:rerun-if-changed=assets/xuan-a5.ico");
     println!("cargo:rerun-if-changed=build.rs");
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    let manifest = include_str!("assets/xuan.manifest").replace("\r\n", "\n");
+    let version = concat!("version=\"", env!("CARGO_PKG_VERSION"), ".0\"");
+    assert!(
+        manifest
+            .lines()
+            .any(|line| line.contains("<assemblyIdentity ") && line.contains(version)),
+        "Keep the Win32 manifest version in sync with Cargo.toml"
+    );
     let mut res = embedinator::ResourceBuilder::from_env()
         .add_string("ProductName", "Xuan")
         .add_string("OriginalFilename", "Xuan.exe")
         .add_string("FileDescription", "Xuan · Photo Viewer")
-        .add_manifest(include_str!("assets/xuan.manifest").replace("\r\n", "\n"))
+        .add_manifest(manifest)
         .compile_to_res()
         .data;
     let ico = include_bytes!("assets/xuan-a5.ico");

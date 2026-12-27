@@ -1,6 +1,6 @@
 <img src="assets/xuan-a5.png" width="88" alt="Xuan">
 
-# Xuan 1.2
+# Xuan 1.3
 
 Xuan 是一款基于 Rust 和 Windows 原生技术栈打造的轻量级照片浏览与选片工具，支持高速 RAW 预览、批量选片和多文件夹管理。
 
@@ -13,7 +13,10 @@ A lightweight, native Windows photo viewer and culling tool built with Rust. Fas
 双击 `dist\Xuan.exe`。用 `Ctrl + O` 打开照片目录，或把文件夹和照片拖进窗口。直接打开照片会定位到它，并列出同一文件夹里的其他照片。应用记住最近的文件夹列表、当前照片、网格大小、浏览模式和主题。
 
 - **同时浏览多个文件夹**　在系统选择器中按 Ctrl 或 Shift 多选，或一次拖入多个文件夹。左上角带加号的文件夹按钮和 `Ctrl + Shift + O` 可追加其他位置。按住 Ctrl 拖入也可追加。重复目录会合并。点击左上角目录名，能定位或移出文件夹，移出只改变浏览列表。每个文件夹只读取当前层，按打开顺序排列，目录内部按文件名自然排序。
-- **网格操作**　按 `G`。单击选中一张，Ctrl 点选多张，Shift 连选，拖动框选，指针靠近上下边缘可继续滚动。缩略图右上角的勾选框支持不按键多选。顶部操作栏和右键菜单都能加星、标为待删、复制和删除。双击打开大图。Esc 先清空临时选择，切换筛选、退出网格或重启时也会清空。
+- **单张看图**　左上角保留图标和当前文件夹，顶部可切换单张、对照和网格。用方向键或按住画面两侧箭头连续翻片，也可沿胶片条拖动查找。按 `S` 开始或暂停连翻，用 `Shift + S` 或点击画面上的速度提示切换每秒 3、6、12 张。切换窗口时暂停。
+- **网格操作**　按 `G`。单击选中一张，Ctrl 点选多张，Shift 连选，拖动框选，指针靠近上下边缘可继续滚动。缩略图勾选框支持不按键多选。点击缩略图右上角的星号可单独标记这一张。底部浮动工具栏和右键菜单都能加星、标为待删、复制和删除。双击打开大图。Esc 先清空临时选择，切换筛选、退出网格或重启时也会清空。
+- **切换范围**　在网格侧栏选择一个文件夹，或点“全部文件夹”合并浏览。全部、星标、待删三种筛选都在当前范围内生效。小窗口可以在网格上方切换筛选。网格会根据照片横竖比例排版，拖动右上角的滑块可调整大小。
+- **两张对照**　先在网格里选中两张，按 `C` 并排查看。也可从单张直接按 `C`，首次进入会用相邻照片作参照。左图固定，方向键只翻右图，自动跳过左图。按 `V` 将当前照片设为参照，按 `W` 交换左右。默认同步缩放与平移，按 `Y` 可独立检查焦点。拖动分隔线调整宽度，双击分隔线恢复等宽。按 `0` 让两边适应窗口，再按 `C` 回到右侧照片的单张视图。
 - **保留选片结果**　`P` 或空格添加星标，`X` 标为待删，重复按可取消。`U` 清除标记。网格中可一次修改多张，`Ctrl + Z` 整批撤销。每个目录单独保存星标和待删标记。按 `A` 控制标记后自动前进，单张视图中按住 Shift 标记可单次前进。
 - **外观**　右上角日月图标提供浅色、深色和跟随系统，按 `L` 直接切换深浅。默认为跟随系统。全屏看图保持黑色背景。主题只改变界面，不改变照片。
 - **检查对焦**　适应窗口时，按住鼠标右键在照片上移动，松开还原。双击或 `Z` 切换到 100%，滚轮围绕鼠标缩放，左键拖动平移。
@@ -22,8 +25,8 @@ A lightweight, native Windows photo viewer and culling tool built with Rust. Fas
 
 同一目录里的同名 RAW 与 JPG 显示为一张，按 `J` 切换。不同目录中的同名照片相互独立。只有 ARW 也能直接打开。配对不唯一时会分开显示所有文件。
 
-- **复制**　在网格选中照片后点“复制”。没有临时选择时，`Ctrl + E` 会导出全部星标照片。可以复制整组、仅 RAW 或仅 JPG。多目录来源会分子文件夹保存，重名目录加编号。保留原始文件，不转码，不覆盖已有文件。
-- **删除**　`X` 仅做标记。网格里先选择，再点“删除”或按 `Delete`。单张视图中 `Delete` 作用于当前照片。`Ctrl + Delete` 则针对全部待删照片，可能跨目录。请核对照片数、文件数、来源目录数和大小。默认包含同名 RAW 与 JPG，可切换至“仅 RAW”或“仅 JPG”。确认后移入 Windows 回收站。如需恢复，在回收站还原后按 `F5`。
+- **复制**　在网格选中照片后点“复制”。没有临时选择时，`Ctrl + E` 会导出当前文件夹范围内的星标照片。可以复制整组、仅 RAW 或仅 JPG。多目录来源会分子文件夹保存，重名目录加编号。保留原始文件，不转码，不覆盖已有文件。
+- **删除**　`X` 仅做标记。网格里先选择，再点“删除”或按 `Delete`。单张和对照视图中 `Delete` 作用于当前照片，对照时为右图。`Ctrl + Delete` 针对当前文件夹范围内的全部待删照片，可能跨目录，也可能包含参照图。请核对照片数、文件数、来源目录数和大小。默认包含同名 RAW 与 JPG，可切换至“仅 RAW”或“仅 JPG”。确认后移入 Windows 回收站。如需恢复，在回收站还原后按 `F5`。
 - **查看原文件**　按 `I` 打开信息栏，查看拍摄参数、图像来源和文件大小。点击文件名或按 `Ctrl + R` 在资源管理器中定位。
 
 ## 常用快捷键
@@ -31,6 +34,9 @@ A lightweight, native Windows photo viewer and culling tool built with Rust. Fas
 | 操作 | 快捷键 |
 | --- | --- |
 | 上一张、下一张 | ←、→ 或鼠标侧键 |
+| 连翻、切换连翻速度 | S、Shift + S |
+| 进入或退出对照、将当前照片设为参照 | C、V |
+| 交换左右、同步或独立缩放 | W、Y |
 | 开头、末尾、跨页 | Home、End、Page Up、Page Down |
 | 网格、单张 | G，双击网格照片或按 Enter 打开 |
 | 网格大小 | Ctrl + 滚轮 |
@@ -42,7 +48,7 @@ A lightweight, native Windows photo viewer and culling tool built with Rust. Fas
 | 撤销标记 | Ctrl + Z |
 | 自动前进 | A |
 | 全部、星标、待删 | Ctrl + 1、Ctrl + 2、Ctrl + 3 |
-| 适应窗口、100% 切换 | 0、Z 或双击 |
+| 恢复适应窗口、切换 100% | 0、Z 或双击 |
 | 缩放、滚动胶片条 | 滚轮、在胶片条上滚动 |
 | 直接翻页 | Shift + 滚轮 |
 | 同名 RAW 和 JPG 切换 | J |
@@ -74,7 +80,7 @@ A lightweight, native Windows photo viewer and culling tool built with Rust. Fas
 
 ## 性能实测
 
-[查看与 1.1 的实机对照、测试口径和复测命令](PERFORMANCE.md)。测试覆盖启动首图、每秒 30 / 60 次双向翻片、整目录遍历、跨页、放大、传感器解码与内存占用。
+[查看各版实机对照、测试口径和复测命令](PERFORMANCE.md)。测试覆盖启动首图、每秒 30 / 60 次双向翻片、整目录遍历、跨页、放大、传感器解码与内存占用。
 
 连续翻片会按方向预读，停留后自动增加细节。按 R 后立即换片会取消已离开画面的原生 RAW 解码。遇到读盘较慢的情况，程序会短暂调整本地 ARW 的读取方式。
 
@@ -95,7 +101,7 @@ A lightweight, native Windows photo viewer and culling tool built with Rust. Fas
 
 ```powershell
 cargo fmt --all -- --check
-cargo clippy --all-targets -- -D warnings
+cargo clippy --locked --all-targets --all-features -- -D warnings
 cargo test --locked
 .\tools\verify-package.ps1
 .\tools\smoke.ps1
@@ -106,10 +112,13 @@ cargo run --release --example probe -- 'D:\Photos' 24 --verify
 cargo run --release --example probe -- 'D:\Photos' 6 --full
 cargo run --release --example probe -- 'D:\Photos' 24 --sensor
 cargo run --release --example probe -- 'D:\Photos' 3 --raw
+$env:XUAN_CHECK_LAYOUTS = '1'
 cargo run --release --example preview -- 'D:\Photos' 0
+Remove-Item Env:XUAN_CHECK_LAYOUTS
+.\tools\stream.ps1 -Album 'D:\Photos' -Frames 600 -Hz 60 -Compare -Light -Reverse
 ```
 
-`probe` 可验证快速预览和全尺寸内嵌图，或抽测原生与 Windows 的 RAW 解码。`preview` 在 `target\preview` 下生成含真实照片的本地界面截图，请勿随发布包分发。`smoke.ps1` 使用生成的测试素材和独立的设置目录。`interaction.ps1` 额外检查多文件夹拖放、框选、快捷操作、外观和重启。只有显式使用 `-CheckRecycle` 时，两种窗口测试才会将自行生成的测试图放进 Windows 回收站。
+`probe` 可验证快速预览和全尺寸内嵌图，或抽测原生与 Windows 的 RAW 解码。设置 `XUAN_CHECK_LAYOUTS` 后，`preview` 只在内存中检查 102 种布局的按钮位置，至少需要两组照片。未设置时会在 `target\preview` 下生成含真实照片的本地界面截图，请勿随发布包分发。上面的对照测速需要至少 603 组照片。`smoke.ps1` 使用生成的测试素材和独立的设置目录。`interaction.ps1` 额外检查多文件夹拖放、框选、连翻、网格选择、双图同步与独立缩放、外观和重启。只有显式使用 `-CheckRecycle` 时，两种窗口测试才会将自行生成的测试图放进 Windows 回收站。
 
 ### 实现
 
