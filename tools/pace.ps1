@@ -28,11 +28,11 @@ Invoke-XuanBenchmark $Album $Binary {
         $profileDir=New-Item -ItemType Directory -Path "$env:LOCALAPPDATA\Xuan\PhotoBrowser" -Force
         @{pace=$pace;theme=$theme} | ConvertTo-Json | Set-Content -LiteralPath "$profileDir\preferences.json" -Encoding ASCII
         $handle=$null
-        $child=Start-Process -FilePath $exe -ArgumentList ('"'+$source+'"') -WindowStyle Hidden -PassThru
-        $handle=[XuanNativeTests.Window]::new($child.Id)
+        $child=$desktop.StartViewer($exe,$source)
+        $handle=[XuanNativeTests.Window]::new($child.Id,$desktop.DangerousGetHandle())
         $csv=Join-Path $root "$tag-presentation-$($child.Id).csv"
         $log=Join-Path $root "$tag-actions-$($child.Id).log"
-        $handle.ShowBehind()
+        Show-XuanTestWindow
         Wait-XuanFrame '(?m)^0,(Fast|Fit|Full),'
         $n=$rate*$Seconds
         $state=Read-XuanLog $log
@@ -50,7 +50,15 @@ Invoke-XuanBenchmark $Album $Binary {
         $handle.Key(83)
         Wait-PlaybackState "scan=true speed=$rate\b"
         $clock=[Diagnostics.Stopwatch]::StartNew()
+        $inspectAt=1000
         while ((Read-XuanLog $csv) -notmatch "(?m)^$n,(Fast|Fit|Full),") {
+            if ($clock.ElapsedMilliseconds -ge $inspectAt) {
+                $inspectAt+=1000
+                $state=[regex]::Matches((Read-XuanLog $log),'(?m)^state .*')[-1].Value
+                if ($state -match 'pos=(\d+) .*scan=false' -and [int]$Matches[1] -lt $n) {
+                    throw "Playback paused at $($Matches[1]) before reaching $n"
+                }
+            }
             if ($clock.Elapsed.TotalSeconds -gt $Seconds*2+5 -or $child.HasExited) {
                 throw "Failed to reach photo $n. Use a run of decodable photos and keep focus unchanged."
             }

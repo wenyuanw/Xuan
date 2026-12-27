@@ -18,6 +18,7 @@ public class Window {
     struct Rect { public int left,top,right,bottom; }
     [DllImport("user32.dll",EntryPoint="GetClassLongPtrW")] static extern IntPtr GetClassLongPtr(IntPtr hwnd,int index);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc fn,IntPtr lp);
+    [DllImport("user32.dll")] static extern bool EnumDesktopWindows(IntPtr desktop,EnumProc fn,IntPtr lp);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder buf,int length);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int ht,uint flags);
@@ -34,10 +35,11 @@ public class Window {
     [DllImport("kernel32.dll")] static extern IntPtr GlobalFree(IntPtr memory);
     IntPtr hwnd;
     uint id;
-    public Window(uint pid) {
+    public Window(uint pid):this(pid,IntPtr.Zero) {}
+    public Window(uint pid,IntPtr desktop) {
         id=pid;
         for(int i=0;i<100;i++) {
-            EnumWindows(delegate(IntPtr h, IntPtr ignored){
+            EnumProc match=delegate(IntPtr h, IntPtr ignored){
                 uint number;
                 GetWindowThreadProcessId(h,out number);
                 if(number!=pid) return true;
@@ -45,7 +47,9 @@ public class Window {
                 GetClassName(h,name,128);
                 if(name.ToString()=="Xuan.NativePhotoBrowser" || name.ToString()=="Luma.NativePhotoBrowser"){hwnd=h;return false;}
                 return true;
-            },IntPtr.Zero);
+            };
+            if(desktop==IntPtr.Zero) EnumWindows(match,IntPtr.Zero);
+            else EnumDesktopWindows(desktop,match,IntPtr.Zero);
             if(hwnd!=IntPtr.Zero) return;
             Thread.Sleep(30);
         }
@@ -60,6 +64,16 @@ public class Window {
         return GetClassLongPtr(hwnd,-14)!=IntPtr.Zero && GetClassLongPtr(hwnd,-34)!=IntPtr.Zero;
     }
     public long Handle { get {return hwnd.ToInt64();} }
+    public bool OnCurrentDesktop() {
+        Check();
+        bool found=false;
+        bool completed=EnumWindows(delegate(IntPtr h, IntPtr ignored) {
+            found=h==hwnd;
+            return !found;
+        },IntPtr.Zero);
+        if(!completed && !found) throw new Exception("Cannot verify desktop isolation");
+        return found;
+    }
     public void ShowBehind() {
         Check();
         SetWindowPos(hwnd,(IntPtr)1,0,0,0,0,0x53);

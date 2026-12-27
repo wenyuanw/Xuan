@@ -39,15 +39,15 @@ Invoke-XuanBenchmark $Album $Binary {
         $env:XUAN_DISK_BENCH=if($DiskTest){'1'}else{$null}
         $env:XUAN_NO_AHEAD=if($NoAhead){'1'}else{$null}
         $timer=[Diagnostics.Stopwatch]::StartNew()
-        $child=Start-Process -FilePath $exe -ArgumentList ('"'+$source+'"') -WindowStyle Hidden -PassThru
+        $child=$desktop.StartViewer($exe,$source)
     } finally {
         $env:XUAN_DISK_BENCH=$disk
         $env:XUAN_NO_AHEAD=$disable
     }
-    $handle=[XuanNativeTests.Window]::new($child.Id)
+    $handle=[XuanNativeTests.Window]::new($child.Id,$desktop.DangerousGetHandle())
     $csv=Join-Path $root "$tag-presentation-$($child.Id).csv"
     $log=Join-Path $root "$tag-actions-$($child.Id).log"
-    $handle.ShowBehind()
+    Show-XuanTestWindow
     Wait-XuanFrame '(?m)^0,(Fast|Fit|Full),'
     $launch=$timer.ElapsedMilliseconds
     Start-Sleep -Milliseconds $SettleMs

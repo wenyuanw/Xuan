@@ -1,5 +1,8 @@
 # Shared, isolated measurement environment for release executables.
 . (Join-Path $PSScriptRoot 'window-test.ps1')
+if (-not ('XuanNativeTests.BenchDesktop' -as [type])) {
+    Add-Type -Path (Join-Path $PSScriptRoot 'bench-desktop.cs')
+}
 
 function Measure-XuanDistribution([string]$Metric,[double[]]$Values) {
     if (!$Values.Count) {throw "No samples: $Metric"}
@@ -35,11 +38,21 @@ function Get-XuanMemory([string]$Mode) {
         PrivateMiB=[math]::Round($child.PrivateMemorySize64/1MB,1)
         PeakWorkingMiB=[math]::Round($child.PeakWorkingSet64/1MB,1)}
 }
+function Show-XuanTestWindow {
+    if ($handle.OnCurrentDesktop()) {throw 'Benchmark window on interactive desktop'}
+    $handle.ShowBehind()
+}
 function Stop-XuanBenchmark {
-    if ($child -and !$child.HasExited -and $handle -and $child.Path -eq $exe) {
-        $handle.Close()
-        if (!$child.WaitForExit(7000)) {throw 'Benchmark close timed out'}
-        if ($child.ExitCode -ne 0) {throw "Exit $($child.ExitCode)"}
+    if ($child -and !$child.HasExited -and $child.Path -eq $exe) {
+        # This is the exact per-run EXE copy inside our disposable profile.
+        try {
+            if (!$handle) {throw 'No test window to close'}
+            $handle.Close()
+            if (!$child.WaitForExit(7000)) {throw 'Benchmark close timed out'}
+            if ($child.ExitCode -ne 0) {throw "Exit $($child.ExitCode)"}
+        } finally {
+            if (!$child.HasExited) {$child.Kill(); [void]$child.WaitForExit(3000)}
+        }
     }
 }
 function Invoke-XuanBenchmark([string]$Album,[string]$Binary,[scriptblock]$RunTest) {
@@ -54,6 +67,7 @@ function Invoke-XuanBenchmark([string]$Album,[string]$Binary,[scriptblock]$RunTe
     $oldProfile=$env:LUMA_PROFILE
     $child=$null
     $handle=$null
+    $desktop=$null
 
     try {
         $id=[guid]::NewGuid().ToString('N')
@@ -67,9 +81,12 @@ function Invoke-XuanBenchmark([string]$Album,[string]$Binary,[scriptblock]$RunTe
         $env:XUAN_PROFILE='1'
         $env:LUMA_PROFILE='1'
         $tag=if((Get-Item -LiteralPath $exe).VersionInfo.ProductName -like '*Luma*'){'luma'}else{'xuan'}
+        # If Windows disallows a separate desktop, fail before opening an album.
+        $desktop=[XuanNativeTests.BenchDesktop]::new()
         . $RunTest
     } finally {
         try {Stop-XuanBenchmark} finally {
+            if ($desktop) {$desktop.Dispose()}
             $env:LOCALAPPDATA=$originalLocal
             $env:TEMP=$originalTemp
             $env:TMP=$originalTmp

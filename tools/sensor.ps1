@@ -8,11 +8,11 @@ param(
 . (Join-Path $PSScriptRoot 'bench-common.ps1')
 Invoke-XuanBenchmark $Album $Binary {
     $env:LOCALAPPDATA=$root
-    $child=Start-Process -FilePath $exe -ArgumentList ('"'+$source+'"') -WindowStyle Hidden -PassThru
-    $handle=[XuanNativeTests.Window]::new($child.Id)
+    $child=$desktop.StartViewer($exe,$source)
+    $handle=[XuanNativeTests.Window]::new($child.Id,$desktop.DangerousGetHandle())
     $csv=Join-Path $root "$tag-presentation-$($child.Id).csv"
     $log=Join-Path $root "$tag-actions-$($child.Id).log"
-    $handle.ShowBehind()
+    Show-XuanTestWindow
     Wait-XuanFrame '(?m)^0,(Fast|Fit|Full),'
     Start-Sleep -Milliseconds 1100
     if ((Read-XuanLog $log) -notmatch 'folders=1 count=(\d+) grid=false' -or [int]$Matches[1] -lt $Samples) {
