@@ -651,7 +651,10 @@ impl App {
     fn poll_index(&mut self) {
         let Some(task) = &self.indexer else { return };
         if self.m.pressed != Action::None
-            || !matches!(self.m.modal, Modal::None | Modal::Parameters)
+            || !matches!(
+                self.m.modal,
+                Modal::None | Modal::Parameters | Modal::Sort | Modal::Arrange
+            )
             || self.m.busy.is_some()
             || self.motion.is_some()
             || self.m.loading
@@ -861,8 +864,19 @@ impl App {
         }
         if self.m.modal.popover() {
             let previous = self.m.modal;
-            let keep_open = previous == Modal::Settings
-                && matches!(a, Action::ToggleAdvance | Action::ToggleCache);
+            let keep_open = matches!(
+                (previous, a),
+                (Modal::Settings, Action::ToggleAdvance | Action::ToggleCache)
+                    | (
+                        Modal::Arrange,
+                        Action::Filter(_)
+                            | Action::MinRating(_)
+                            | Action::ResetFilters
+                            | Action::ClearResult
+                            | Action::Sort
+                    )
+                    | (Modal::Sort, Action::SetOrder(_))
+            );
             if !keep_open {
                 self.m.modal = Modal::None;
             }
@@ -876,7 +890,9 @@ impl App {
                     | (Modal::PhotoMenu, Action::PhotoMenu)
                     | (Modal::Sources, Action::Sources)
                     | (Modal::Appearance, Action::Appearance)
-                    | (Modal::More, Action::More)
+                    | (Modal::Organize, Action::Organize)
+                    | (Modal::Arrange, Action::Arrange)
+                    | (Modal::Sort, Action::Sort)
                     | (Modal::Folders(_), Action::Folders)
             ) {
                 return Effect::None;
@@ -1006,7 +1022,7 @@ impl App {
                 self.m.review.set_min_rating(n);
                 self.m.changed();
                 self.changed();
-                if n > 0 {
+                if n > 0 && self.m.modal != Modal::Arrange {
                     self.notify(format!("{} 星及以上 · {} 张", n, self.m.review.len()));
                 }
             }
@@ -1035,9 +1051,30 @@ impl App {
                 }
             }
             Action::SetOrder(o) => self.set_order(o),
+            Action::Sort => {
+                if self.m.modal != Modal::Arrange {
+                    self.m.menu_pos = self
+                        .hits
+                        .iter()
+                        .find(|h| h.action == a)
+                        .map_or(self.m.pointer, |h| h.rect.center());
+                }
+                self.m.modal = Modal::Sort;
+            }
+            Action::ClearResult => {
+                self.m.review.clear_result();
+                self.m.changed();
+                self.changed();
+            }
+            Action::ResetFilters => {
+                self.m
+                    .review
+                    .set_view(xuan::analysis::View::All, vec![], None);
+                self.set_order(Default::default());
+            }
             Action::Appearance
             | Action::Settings
-            | Action::More
+            | Action::Organize
             | Action::Arrange
             | Action::PaceMenu
             | Action::Sources
@@ -1059,7 +1096,7 @@ impl App {
                         Modal::Settings
                     }
                     Action::Arrange => Modal::Arrange,
-                    Action::More => Modal::More,
+                    Action::Organize => Modal::Organize,
                     Action::PaceMenu => Modal::PaceMenu,
                     Action::Sources => Modal::Sources,
                     Action::PhotoMenu => Modal::PhotoMenu,
@@ -1248,7 +1285,12 @@ impl App {
                 }
             }
             Action::Filter(f) => {
-                self.m.filter(f);
+                if self.m.modal == Modal::Arrange && f == Filter::All {
+                    self.m.review.set_filter(f);
+                    self.m.changed();
+                } else {
+                    self.m.filter(f);
+                }
                 self.changed();
             }
             Action::Mark(mark) => self.mark(mark, shift || self.m.prefs.auto_advance),

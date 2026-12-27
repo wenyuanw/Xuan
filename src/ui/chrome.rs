@@ -81,55 +81,39 @@ impl Ui<'_> {
             }
         }
         let view = self.m.review.view();
-        let scoped = view != crate::analysis::View::All;
-        let mut name = if scoped {
-            format!("{}  ·  {}", view.title(), count(self.m.review.len()))
-        } else {
-            self.m.active_folder_name()
-        };
-        if self.m.review.min_rating > 0 {
-            name = format!("{}★+  ·  {name}", self.m.review.min_rating);
-        }
+        let in_group = view.inside_group();
+        let choose = in_group && !self.m.comparing() && !self.m.review.is_empty();
+        let count = self.m.active_filters();
         let active = !self.m.catalog.folders.is_empty();
-        let end = tabs.x - if self.m.grid { 98. } else { 22. };
-        if self.m.grid && !self.m.review.is_empty() {
-            let all = rect(tabs.x - 83., cy - 16., 68., 32.);
-            self.button_bg(all, Action::SelectAll, 0, HOVER, 6.);
-            self.c
-                .icon(rect(all.x + 5., all.y, 18., 32.), Icon::Select, 16., TEXT);
-            self.c.text(
-                rect(all.x + 29., all.y, 34., 32.),
-                "全选",
-                12.5,
-                false,
-                TEXT,
-                Left,
-            );
-            self.size_control();
-        }
-        let fw = (estimated(&name, 14.) + 54.).clamp(102., (end - start - 40.).max(102.));
+        let name = self.m.active_folder_name();
+        let filter_width = if count > 0 { 102. } else { 76. };
+        let extra = if choose { 36. } else { 0. } + if in_group { 36. } else { 0. };
+        let available = tabs.x - start - filter_width - extra - 16.;
+        let fw = (estimated(&name, 13.) + 54.).clamp(72., available.max(72.));
         let folder = rect(start, cy - 17., fw, 34.);
         self.button_bg(
             folder,
-            if scoped {
-                Action::BackView
-            } else if active {
+            if active {
                 Action::Folders
             } else {
                 Action::Open
             },
-            0,
+            if matches!(self.m.modal, Modal::Folders(_)) {
+                RAISED
+            } else {
+                0
+            },
             RAISED,
             7.,
         );
         self.c.icon(
             rect(folder.x + 5., folder.y, 18., 34.),
-            if scoped { Icon::Prev } else { Icon::Folder },
+            Icon::Folder,
             17.,
             MUTED,
         );
         self.c.text(
-            rect(folder.x + 31., folder.y, folder.w - 53., 34.),
+            rect(folder.x + 31., folder.y, folder.w - 54., 34.),
             &name,
             13.,
             true,
@@ -138,38 +122,56 @@ impl Ui<'_> {
         );
         self.c.icon(
             rect(folder.r() - 20., folder.y, 16., 34.),
-            if scoped { Icon::Close } else { Icon::Down },
+            Icon::Down,
             13.,
             MUTED,
         );
-        if view.inside_group() && !self.m.comparing() && !self.m.review.is_empty() {
-            let available = end - folder.r() - 7.;
-            let act = Action::ChooseMember(false);
-            if available >= 104. {
-                self.button(
-                    rect(folder.r() + 3., cy - 15., 104., 30.),
-                    act,
-                    "选定这张   K",
-                    TINT,
-                    JADE,
-                );
-            } else {
+        let filter = rect(folder.r() + 7., cy - 16., filter_width, 32.);
+        let on = count > 0
+            || matches!(
+                self.m.modal,
+                Modal::Arrange | Modal::Sort | Modal::Parameters
+            );
+        let fg = if on { ACCENT } else { TEXT };
+        self.button_bg(
+            filter,
+            Action::Arrange,
+            if on { 0x393026 } else { 0 },
+            HOVER,
+            7.,
+        );
+        self.c.icon(
+            rect(filter.x + 7., filter.y, 21., 32.),
+            Icon::Sliders,
+            17.,
+            fg,
+        );
+        self.c.text(
+            rect(filter.x + 35., filter.y, 34., 32.),
+            "筛选",
+            12.5,
+            on,
+            fg,
+            Left,
+        );
+        if count > 0 {
+            let badge = rect(filter.r() - 29., cy - 9., 20., 18.);
+            self.c.rounded(badge, 7., ACCENT);
+            self.c
+                .text(badge, &count.to_string(), 11., true, DARK, Center);
+        }
+        if in_group {
+            let btn = rect(filter.r() + 3., cy - 16., 32., 32.);
+            self.tool(btn, Action::BackView, Icon::Prev, 17., false);
+            if choose {
                 self.tool(
-                    rect(folder.r() + 3., cy - 16., 32., 32.),
-                    act,
+                    btn.shift(36., 0.),
+                    Action::ChooseMember(false),
                     Icon::Check,
                     17.,
-                    false,
+                    true,
                 );
             }
-        } else if active {
-            self.tool(
-                rect(folder.r() + 3., cy - 16., 32., 32.),
-                Action::Add,
-                Icon::AddFolder,
-                17.,
-                false,
-            );
         }
         let sys = if compact { 39. } else { 45. };
         let sx = w - sys * 3.;
@@ -205,48 +207,92 @@ impl Ui<'_> {
         }
         self.separator(sx - 9., cy - 10., 20.);
         let step = if compact { 34. } else { 39. };
-        let mut x = sx - 19. - step;
-        for (a, ico, on) in [
-            (
-                Action::Settings,
-                Icon::Settings,
-                self.m.modal == Modal::Settings,
-            ),
-            (
-                Action::Appearance,
-                Icon::Contrast,
-                self.m.modal == Modal::Appearance,
-            ),
-            (
-                Action::More,
-                Icon::More,
-                self.m.modal == Modal::More
-                    || view == crate::analysis::View::Exif
-                    || self.m.review.filter != Filter::All
-                    || self.m.review.min_rating > 0,
-            ),
-            (
-                Action::Assist,
-                Icon::Spark,
-                self.m.modal == Modal::Assist
-                    || self.m.assist.progress.is_some()
-                    || scoped && view != crate::analysis::View::Exif,
-            ),
-        ] {
-            if self.m.grid && w < 900. && a == Action::Assist {
-                continue;
-            }
-            self.tool(rect(x, cy - 16., 32., 32.), a, ico, 18., on);
-            x -= step;
-        }
-        if self.m.grid && end - folder.r() > 134. {
-            let text = format!("{} 张照片", count(self.m.review.len()));
+        let settings = rect(sx - 19. - step, cy - 16., 32., 32.);
+        self.tool(
+            settings,
+            Action::Settings,
+            Icon::Settings,
+            18.,
+            self.m.modal == Modal::Settings,
+        );
+        let contrast = settings.shift(-step, 0.);
+        self.tool(
+            contrast,
+            Action::Appearance,
+            Icon::Contrast,
+            18.,
+            self.m.modal == Modal::Appearance,
+        );
+        self.separator(contrast.x - 10., cy - 10., 20.);
+        let end = contrast.x - 21.;
+        let room = end - tabs.r();
+        let organize_label = room >= 145.;
+        let organize = rect(
+            end - if organize_label { 86. } else { 32. },
+            cy - 16.,
+            if organize_label { 86. } else { 32. },
+            32.,
+        );
+        let on = self.m.modal == Modal::Organize;
+        let fg = if on { ACCENT } else { TEXT };
+        self.button_bg(
+            organize,
+            Action::Organize,
+            if on { 0x393026 } else { 0 },
+            HOVER,
+            7.,
+        );
+        self.c.icon(
+            rect(organize.x, organize.y, 32., 32.),
+            Icon::Organize,
+            17.5,
+            fg,
+        );
+        if organize_label {
             self.c.text(
-                rect(folder.r() + 48., cy - 16., end - folder.r() - 51., 32.),
-                &text,
-                12.,
+                rect(organize.x + 33., organize.y, 33., 32.),
+                "整理",
+                12.5,
                 false,
+                fg,
+                Left,
+            );
+            self.c.icon(
+                rect(organize.r() - 22., organize.y, 15., 32.),
+                Icon::Down,
+                12.,
                 MUTED,
+            );
+        }
+        let on = self.m.modal == Modal::Assist
+            || self.m.assist.progress.is_some()
+            || !matches!(
+                view,
+                crate::analysis::View::All | crate::analysis::View::Exif
+            );
+        let width = if organize.x - tabs.r() >= 114. {
+            99.
+        } else {
+            32.
+        };
+        let btn = rect(organize.x - width - 5., cy - 16., width, 32.);
+        let fg = if on { ACCENT } else { TEXT };
+        self.button_bg(
+            btn,
+            Action::Assist,
+            if on { 0x393026 } else { 0 },
+            HOVER,
+            7.,
+        );
+        self.c
+            .icon(rect(btn.x, btn.y, 32., 32.), Icon::Spark, 18., fg);
+        if width > 32. {
+            self.c.text(
+                rect(btn.x + 33., btn.y, 62., 32.),
+                "辅助选片",
+                12.5,
+                false,
+                fg,
                 Left,
             );
         }

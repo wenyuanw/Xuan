@@ -74,11 +74,15 @@ Invoke-XuanBenchmark $PSScriptRoot $Binary {
             Wait-CullingState 'count=36 .*filter=All' 'restore all'
             $handle.Key(79)
             Wait-CullingState 'modal=Arrange' 'arrange menu'
-            $handle.Click(146,150)
+            $handle.Click(260,281)
+            Wait-CullingState 'modal=Sort ' 'open sort choices'
+            $handle.Click(260,198)
             Wait-CullingState 'order=Taken .*indexed=36 ' 'asynchronous date sort'
             $handle.Key(79)
             Wait-CullingState 'modal=Arrange' 'reopen arrange menu'
-            $handle.Click(146,220)
+            $handle.Click(260,281)
+            Wait-CullingState 'modal=Sort ' 'reopen sort choices'
+            $handle.Click(260,274)
             Wait-CullingState 'order=Size ' 'sort by size'
             $handle.Key(36)
             $handle.Key(53)
@@ -88,15 +92,31 @@ Invoke-XuanBenchmark $PSScriptRoot $Binary {
             Wait-CullingState 'stars=1 rejects=1 pos=1 .*rating=3 min_rating=0' 'rate a reject independently'
             $handle.Key(79)
             Wait-CullingState 'modal=Arrange' 'rating menu'
-            $handle.Click(186,387)
+            $handle.Click(308,190)
             Wait-CullingState 'count=1 .*rating=5 min_rating=4' 'at least four stars'
+            Wait-CullingState 'modal=Arrange' 'keep filter menu open to refine'
+            $handle.Click(218,132)
+            Wait-CullingState 'count=1 .*filter=Picks .*min_rating=4' 'intersect picks with four stars'
+            $handle.Click(262,242)
+            Wait-CullingState 'modal=Parameters' 'shooting conditions from filters'
+            $handle.Key(56)
+            $handle.Key(32)
+            $handle.Key(13)
+            Wait-CullingState 'count=1 .*filter=Picks .*min_rating=4 .*view=Exif' 'format refines both existing filters'
+            $handle.Key(68)
+            Wait-CullingState 'modal=Parameters' 'reopen active parameters'
+            $handle.Key(46)
+            $handle.Key(13)
+            Wait-CullingState 'count=1 .*filter=Picks .*min_rating=4 .*view=All' 'clearing parameters keeps both filters'
             $handle.Key(79)
-            Wait-CullingState 'modal=Arrange' 'reset rating filter'
-            $handle.Click(35,387)
+            Wait-CullingState 'modal=Arrange' 'return to refined filters'
+            $handle.Click(159,132)
+            Wait-CullingState 'count=1 .*filter=All .*min_rating=4' 'all flags preserves star threshold'
+            $handle.Click(391,190)
             Wait-CullingState 'count=36 .*min_rating=0' 'all ratings'
-            $handle.Key(79)
-            Wait-CullingState 'modal=Arrange' 'sort by stars'
-            $handle.Click(146,256)
+            $handle.Click(260,281)
+            Wait-CullingState 'modal=Sort' 'sort by stars'
+            $handle.Click(260,312)
             Wait-CullingState 'order=Rating desc=true .*rating=5 ' 'highest rating first'
             $handle.Key(71)
             Wait-CullingState 'grid=false .*order=Rating' 'return to viewer'
@@ -144,7 +164,7 @@ Invoke-XuanBenchmark $PSScriptRoot $Binary {
             $handle.Click(92,270)
             $handle.Key(79)
             Wait-CullingState 'modal=Arrange' 'verify batch rating'
-            $handle.Click(186,387)
+            $handle.Click(308,190)
             Wait-CullingState 'count=2 .*stars=1 rejects=1 .*rating=4 min_rating=4' 'exactly two photos at four stars'
             $handle.Key(66)
             Wait-CullingState 'modal=Assist .*inspecting=false .*measured=None' 'local analysis opt-in'

@@ -1,6 +1,6 @@
 # End-to-end Win32 tests, isolated from the real photo and preference folders.
 # Optional -CheckRecycle actually recycles one generated test fixture.
-param([switch]$CheckRecycle)
+param([switch]$CheckRecycle,[string]$Executable='target\release\xuan.exe')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'bench-common.ps1')
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
@@ -21,9 +21,10 @@ function Get-XuanAlbum {
     if ($file) { Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json }
 }
 function Set-XuanFilter([int]$Index) {
-    $window.Click(984,29)
-    Wait-XuanCondition { (Get-Content -LiteralPath $log | Where-Object { $_ -like 'state *' } | Select-Object -Last 1) -match 'modal=More ' } 'filter menu opened'
-    $window.Click(902,(74+28*$Index))
+    $window.Click(302,29)
+    Wait-XuanCondition { (Get-Content -LiteralPath $log | Where-Object { $_ -like 'state *' } | Select-Object -Last 1) -match 'modal=Arrange ' } 'filter menu opened'
+    $window.Click((202+75*$Index),133)
+    $window.Click(414,344)
     Wait-XuanCondition { (Get-Content -LiteralPath $log | Where-Object { $_ -like 'state *' } | Select-Object -Last 1) -match 'modal=None ' } 'filter chosen'
 }
 function Start-XuanFixture([switch]$Resume) {
@@ -54,7 +55,7 @@ try {
     $profileDir = (New-Item -Path "$root\state" -ItemType Directory).FullName
     $pictures = (New-Item -Path "$root\Xuan test & sample" -ItemType Directory).FullName
     $binary = Join-Path $root 'Xuan-profile.exe'
-    Copy-Item -LiteralPath 'target\release\xuan.exe' -Destination $binary
+    Copy-Item -LiteralPath $Executable -Destination $binary
     $icon = Get-ChildItem -Path 'target\release\build\xuan\*\out\icon.png' | Select-Object -First 1
     if (!$icon) { $icon = Get-ChildItem -Path 'target\release\build\xuan-*\out\icon.png' | Select-Object -First 1 }
     if (!$icon) {throw 'Build the release executable first'}

@@ -38,10 +38,11 @@ impl App {
                 return self.assist_key(key);
             }
             if self.m.modal.popover() {
+                let toggle = self.m.modal == Modal::Arrange && key == VK_O && !ctrl;
                 self.m.modal = Modal::None;
                 self.m.hover = Action::None;
                 self.invalidate();
-                if key == VK_RETURN {
+                if key == VK_RETURN || toggle {
                     return Effect::None;
                 }
                 return self.key(code, false);

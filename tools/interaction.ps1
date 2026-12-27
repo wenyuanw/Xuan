@@ -239,13 +239,19 @@ try {
     $window.Click(706,190,8)
     $window.Click(1060,190,4)
     Wait-XuanState 'selected=3 .*pos=4 ' 'Shift-click range'
-    $window.Drag(219,70,515,205,0)
+    $window.Drag(219,114,515,249,0)
     Wait-XuanState 'selected=2 .*pos=1 ' 'drag rectangle'
     $window.Click(782,716)
     Wait-XuanState 'selected=2 stars=2 rejects=0 ' 'two picks'
-    $window.Click(380,105)
+    $window.Click(906,29)
+    Wait-XuanState 'selected=2 .*modal=Organize' 'top level organize menu with two selected'
+    $window.Click(854,160)
+    Wait-XuanState 'selected=2 .*modal=Sidecars .*scope=List examined=10' 'organize addresses the visible list instead of the smaller selection'
+    $window.Key(27)
+    Wait-XuanState 'selected=2 .*modal=None' 'selection survives list inspection'
+    $window.Click(380,149)
     Wait-XuanState 'selected=2 stars=1 rejects=0 ' 'corner flag only edits that card and keeps the batch'
-    $window.Click(380,105)
+    $window.Click(380,149)
     Wait-XuanState 'selected=2 stars=2 rejects=0 ' 'restore corner flag without losing selection'
     $window.Inspect(350,188,$true)
     $window.Inspect(350,188,$false)
@@ -260,9 +266,9 @@ try {
     Wait-XuanState 'selected=2 .*modal=None' 'cancel retains selection'
     $window.Key(27)
     Wait-XuanState 'grid=true selected=0 ' 'Esc clears selection first'
-    $window.Click(429,30)
+    $window.Click(876,80)
     Wait-XuanState 'selected=10 ' 'select all'
-    $window.Click(256,105)
+    $window.Click(256,149)
     Wait-XuanState 'selected=9 ' 'toggle checkbox'
     $window.Click(323,190)
     $window.Click(323,380,8)
@@ -273,6 +279,20 @@ try {
     Wait-XuanState 'selected=2 .*modal=None' 'cancel copy'
     $window.Key(80)
     Wait-XuanState 'selected=2 stars=2 ' 'two independent folder picks'
+    $window.Click(270,29)
+    Wait-XuanState 'modal=Arrange ' 'filter control beside the folders'
+    $window.Click(240,134)
+    Wait-XuanState 'count=2 .*modal=Arrange .*filter=Picks' 'filtered list across two folders'
+    $window.Click(906,29)
+    Wait-XuanState 'count=2 .*modal=Organize' 'directly switch between menus'
+    $window.Click(854,160)
+    Wait-XuanState 'modal=Sidecars .*scope=List examined=2' 'organize excludes hidden photos'
+    $window.Key(27)
+    $window.Click(275,29)
+    Wait-XuanState 'modal=Arrange ' 'reopen active filters'
+    $window.Click(407,79)
+    Wait-XuanState 'count=10 .*pos=5 .*filter=All' 'reset retains the current photo'
+    $window.Key(27)
     Stop-XuanInteraction
     Start-XuanInteraction -Resume
     Wait-XuanState 'folders=2 count=10 grid=true selected=0 stars=2 rejects=0 pos=5 theme=Light light=true ' 'restart restores both rolls, marks, grid, theme and position'

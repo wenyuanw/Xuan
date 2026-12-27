@@ -1,7 +1,126 @@
 use super::*;
 
 impl Ui<'_> {
-    pub(super) fn size_control(&mut self) {
+    fn grid_toolbar(&mut self, left: f32) {
+        let r = rect(left, BAR, self.l.window.w - left, 44.);
+        self.c.fill(r, PANEL);
+        self.c.fill(
+            rect(r.x, r.b() - 1. / self.m.dpi, r.w, 1. / self.m.dpi),
+            LINE,
+        );
+        self.size_control();
+        let rev = &self.m.review;
+        let scale = self.m.grid_scale_rect();
+        let sort = rect(scale.x - 166., r.y + 6., 115., 32.);
+        self.separator(scale.x - 42., r.cy() - 9., 18.);
+        let order = self.m.prefs.order;
+        self.button_bg(
+            sort,
+            Action::Sort,
+            if self.m.modal == Modal::Sort {
+                RAISED
+            } else {
+                0
+            },
+            HOVER,
+            6.,
+        );
+        self.c
+            .icon(rect(sort.x, sort.y, 31., sort.h), Icon::Sort, 16., TEXT);
+        self.c.text(
+            rect(sort.x + 31., sort.y, 66., sort.h),
+            order.by.label(),
+            12.5,
+            false,
+            TEXT,
+            Left,
+        );
+        self.c.icon(
+            rect(sort.r() - 22., sort.y, 18., sort.h),
+            if order.descending {
+                Icon::Down
+            } else {
+                Icon::Up
+            },
+            12.,
+            MUTED,
+        );
+        let all = rect(sort.x - 85., sort.y, 79., sort.h);
+        let checked = rev.len() == rev.selection.len() && !rev.is_empty();
+        if !rev.is_empty() {
+            self.button_bg(
+                all,
+                if checked {
+                    Action::Deselect
+                } else {
+                    Action::SelectAll
+                },
+                0,
+                HOVER,
+                6.,
+            );
+        }
+        self.c.text(
+            all,
+            if checked { "取消全选" } else { "全选" },
+            12.5,
+            false,
+            if rev.is_empty() { DIM } else { TEXT },
+            Center,
+        );
+        let mut x = r.x + 21.;
+        if left == 0. && rev.folder().is_some() {
+            self.tool(
+                rect(x - 8., sort.y, 32., sort.h),
+                Action::Folder(None),
+                Icon::Prev,
+                16.,
+                false,
+            );
+            x += 32.;
+        }
+        let total = format!("{} 张照片", count(rev.len()));
+        let width = estimated(&total, 12.5) + 8.;
+        self.c.text(
+            rect(x, sort.y, width, sort.h),
+            &total,
+            12.5,
+            true,
+            INK,
+            Left,
+        );
+        if self.m.active_filters() != 0 {
+            x += width + 13.;
+            let title = if rev.view() == crate::analysis::View::All {
+                "清除筛选"
+            } else {
+                rev.view().title()
+            };
+            let chip = rect(
+                x,
+                sort.y + 3.,
+                (estimated(title, 12.) + 42.).min(all.x - x - 5.),
+                26.,
+            );
+            self.button_bg(chip, Action::ResetFilters, 0x393026, HOVER, 6.);
+            self.c.text(
+                rect(chip.x + 10., chip.y, chip.w - 31., chip.h),
+                title,
+                12.,
+                true,
+                ACCENT,
+                Left,
+            );
+            self.c.icon(
+                rect(chip.r() - 23., chip.y, 18., chip.h),
+                Icon::Close,
+                12.,
+                ACCENT,
+            );
+        }
+    }
+
+    fn size_control(&mut self) {
         let r = self.m.grid_scale_rect();
         let y = r.cy() - 15.;
         let small = rect(r.x - 33., y, 29., 30.);
@@ -73,6 +192,7 @@ impl Ui<'_> {
 
     pub(super) fn sidebar(&mut self) {
         let side = self.m.sidebar_width();
+        self.grid_toolbar(side);
         let review = &self.m.review;
         let filters = [
             (Filter::All, "全部", Icon::Image, review.total()),
@@ -80,33 +200,13 @@ impl Ui<'_> {
             (Filter::Rejects, "待删", Icon::Reject, review.rejects),
             (
                 Filter::Unmarked,
-                "未标记",
+                "未处理",
                 Icon::Question,
                 review.unmarked(),
             ),
         ];
         let h = self.l.window.h;
         if side == 0. {
-            self.c.fill(rect(0., BAR, self.l.window.w, 46.), PANEL);
-            let mut x = 13.;
-            if review.folder().is_some() {
-                let back = rect(x, BAR + 6., 120., 33.);
-                self.button(back, Action::Folder(None), "全部文件夹", RAISED, INK);
-                x += 130.;
-            }
-            for (f, name, ico, n) in filters {
-                let r = rect(x, BAR + 5., 119., 35.);
-                self.scope_row(r, Action::Filter(f), name, ico, n, f == review.filter);
-                x += 122.;
-            }
-            if matches!(review.filter, Filter::Picks | Filter::Rejects) {
-                let r = rect(self.l.window.w - 143., BAR + 6., 118., 33.);
-                if review.filter == Filter::Picks {
-                    self.button(r, Action::Export(Target::Picks), "导出保留", 0, JADE);
-                } else {
-                    self.button(r, Action::Delete(Target::Rejects), "清理待删", 0, DANGER);
-                }
-            }
             return;
         }
         let left = rect(0., BAR, side, h - BAR);
@@ -193,44 +293,6 @@ impl Ui<'_> {
         for (f, name, ico, n) in filters {
             self.scope_row(row, Action::Filter(f), name, ico, n, f == review.filter);
             row.y += 40.;
-        }
-        for (i, (a, ico, label, enabled)) in [
-            (
-                Action::Export(Target::Picks),
-                Icon::Export,
-                "导出保留",
-                review.picks > 0,
-            ),
-            (
-                Action::Delete(Target::Rejects),
-                Icon::Trash,
-                "清理待删",
-                review.rejects > 0,
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let b = rect(12., h - 92. + i as f32 * 39., side - 24., 35.);
-            if enabled {
-                self.button_bg(b, a, 0, HOVER, 6.)
-            }
-            let fg = if enabled && self.hot(a) {
-                if i == 0 { JADE } else { DANGER }
-            } else if enabled {
-                TEXT
-            } else {
-                DIM
-            };
-            self.c.icon(rect(b.x + 12., b.y, 18., b.h), ico, 16., fg);
-            self.c.text(
-                rect(b.x + 39., b.y, b.w - 43., b.h),
-                label,
-                12.5,
-                false,
-                fg,
-                Left,
-            );
         }
     }
 

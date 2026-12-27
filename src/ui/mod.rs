@@ -13,6 +13,7 @@ mod chrome;
 mod compare;
 mod dialog;
 mod facets;
+mod filters;
 mod gallery;
 mod menus;
 mod settings;
@@ -73,7 +74,7 @@ impl Ui<'_> {
                     Some(("打开其他文件夹", Action::Open)),
                 );
             }
-        } else if self.m.review.total() == 0 && self.m.review.folder().is_some() {
+        } else if self.m.review.bounds().is_empty() && self.m.review.folder().is_some() {
             self.empty(
                 Icon::Folder,
                 "此文件夹没有照片",
@@ -134,13 +135,6 @@ impl Ui<'_> {
                 }
             }
         }
-        if !self.m.full
-            && !self.m.grid
-            && !self.m.review.is_empty()
-            && matches!(self.m.review.filter, Filter::Picks | Filter::Rejects)
-        {
-            self.batch_button();
-        }
         if self.m.recent.open && !self.m.grid && !self.m.review.is_empty() {
             self.recent_strip();
         }
@@ -156,7 +150,7 @@ impl Ui<'_> {
                             h.action,
                             Action::Appearance
                                 | Action::Settings
-                                | Action::More
+                                | Action::Organize
                                 | Action::Arrange
                                 | Action::Assist
                                 | Action::Folders
@@ -237,37 +231,6 @@ impl Ui<'_> {
     }
     fn separator(&self, x: f32, y: f32, h: f32) {
         self.c.fill(rect(x.round(), y, h.min(1.), h), LINE);
-    }
-
-    fn batch_button(&mut self) {
-        let select = self.m.review.filter == Filter::Picks;
-        let action = if select {
-            Action::Export(Target::Picks)
-        } else {
-            Action::Delete(Target::Rejects)
-        };
-        let r = rect(self.l.stage.x + 20., self.l.stage.y + 17., 113., 33.);
-        self.button_bg(r, action, 0xed292a30, HOVER, 7.);
-        self.c.outline(r, 7., 0x35ffffff, 1.);
-        let c = if select { ACCENT } else { DANGER };
-        self.c.icon(
-            rect(r.x + 10., r.y, 20., r.h),
-            if select { Icon::Export } else { Icon::Trash },
-            17.,
-            c,
-        );
-        self.c.text(
-            rect(r.x + 37., r.y, 76., r.h),
-            if select {
-                "导出保留"
-            } else {
-                "清理待删"
-            },
-            13.,
-            true,
-            c,
-            Left,
-        );
     }
 
     fn welcome(&mut self) {

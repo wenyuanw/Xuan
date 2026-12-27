@@ -136,7 +136,8 @@ pub enum Modal {
     PhotoMenu,
     PaceMenu,
     Arrange,
-    More,
+    Sort,
+    Organize,
     Context,
     Delete {
         target: Target,
@@ -157,8 +158,9 @@ impl Modal {
                 | Self::Sources
                 | Self::PhotoMenu
                 | Self::PaceMenu
-                | Self::More
+                | Self::Organize
                 | Self::Arrange
+                | Self::Sort
                 | Self::Folders(_)
                 | Self::Context
         )
@@ -191,13 +193,16 @@ pub enum Action {
     ToggleCache,
     ClearCache,
     Arrange,
+    Sort,
+    ResetFilters,
+    ClearResult,
     SetOrder(crate::order::Order),
     GridBackground,
     SelectAll,
     Deselect,
     OpenPhoto,
     ShowGrid,
-    More,
+    Organize,
     ToggleGrid,
     ToggleInfo,
     ToggleStrip,
@@ -285,8 +290,11 @@ impl Action {
             Deselect => "取消选择  ·  Esc",
             OpenPhoto => "单张看图  ·  Enter",
             ShowGrid => "网格选片  ·  G",
-            More => "筛选、排序与设置",
-            Arrange => "排序、星级和拍摄参数筛选  ·  O",
+            Organize => "整理当前列表  ·  导出、同步和清理",
+            Arrange => "筛选与排序  ·  O",
+            Sort => "排序",
+            ResetFilters => "清除筛选并恢复文件夹顺序",
+            ClearResult => "移除辅助选片条件",
             Parameters => "按相机、镜头及拍摄参数筛选  ·  D",
             ToggleGrid if m.grid => "返回单张  ·  G",
             ToggleGrid => "网格视图  ·  G",
@@ -563,8 +571,18 @@ impl Model {
         }
     }
     pub fn folder_slots(&self) -> usize {
-        (((self.size.y - BAR - 417.) / 40.).floor().max(1.) as usize)
+        (((self.size.y - BAR - 351.) / 40.).floor().max(1.) as usize)
             .min(self.catalog.folders.len())
+    }
+    pub fn active_filters(&self) -> usize {
+        use crate::analysis::View;
+        usize::from(self.review.min_rating > 0)
+            + usize::from(self.review.filter != Filter::All)
+            + usize::from(!matches!(self.review.view(), View::All | View::Exif))
+            + self
+                .review
+                .criteria()
+                .map_or(0, crate::facets::Query::active_fields)
     }
     pub fn active_folder_name(&self) -> String {
         self.review
@@ -573,24 +591,12 @@ impl Model {
             .map_or_else(|| self.catalog.folder_name(), |f| f.label())
     }
     pub fn grid_scale_rect(&self) -> Rect {
-        let width = self.size.x;
-        let sys = if width < 1090. { 39. } else { 45. };
-        let step = if width < 1090. { 34. } else { 39. };
-        let x = width - 3. * sys - 19. - step * if width >= 900. { 4. } else { 3. };
-        let w: f32 = if width >= 1160. {
-            94.
-        } else if width >= 935. {
-            62.
-        } else {
-            0.
-        };
-        let end = width * 0.5 + if width < 1090. { 66. } else { 120. };
-        let w = w.min((x - end - 84.).max(0.));
-        rect(x - w - 44., BAR * 0.5 - 15., w, 30.)
+        let w = if self.size.x >= 1090. { 98. } else { 72. };
+        rect(self.size.x - w - 50., BAR + 7., w, 30.)
     }
     pub fn grid_layout(&self) -> Grid {
         let side = self.sidebar_width();
-        let top = BAR + if side == 0. { 46. } else { 0. };
+        let top = BAR + 44.;
         let view = rect(
             side,
             top,

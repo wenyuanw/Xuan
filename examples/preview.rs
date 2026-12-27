@@ -28,7 +28,11 @@ fn check_controls(hits: &[Hit], m: &Model) {
         .iter()
         .filter(|h| {
             h.action != Action::Header
-                && (l.header.contains(h.rect.center()) || l.foot.contains(h.rect.center()))
+                && (l.header.contains(h.rect.center())
+                    || l.foot.contains(h.rect.center())
+                    || m.grid
+                        && h.rect.center().y < l.header.b() + 44.
+                        && h.rect.x >= m.sidebar_width())
         })
         .collect::<Vec<_>>();
     for action in [
@@ -37,6 +41,9 @@ fn check_controls(hits: &[Hit], m: &Model) {
         Action::ShowGrid,
         Action::Appearance,
         Action::Settings,
+        Action::Arrange,
+        Action::Assist,
+        Action::Organize,
         Action::Quit,
     ] {
         assert!(
@@ -171,8 +178,9 @@ fn layout_sweep(wic: &IWICImagingFactory, m: &mut Model) -> Result<()> {
         m.light = light;
         m.assist.report = None;
         for modal in [
-            Modal::More,
+            Modal::Organize,
             Modal::Arrange,
+            Modal::Sort,
             Modal::Parameters,
             Modal::Assist,
             Modal::Appearance,
@@ -339,9 +347,13 @@ fn main() -> Result<()> {
             xuan::store::Theme::Dark
         };
         m.cache_bytes = Some(0);
+        m.review.edit([(0, Mark::Pick, 5), (1, Mark::Reject, 0)]);
         for (modal, name) in [
             (Modal::Appearance, "appearance"),
             (Modal::Settings, "settings"),
+            (Modal::Arrange, "filters"),
+            (Modal::Sort, "sort"),
+            (Modal::Organize, "organize"),
             (Modal::PaceMenu, "pace"),
             (Modal::PhotoMenu, "photo"),
             (Modal::Sources, "sources"),
@@ -352,6 +364,8 @@ fn main() -> Result<()> {
             let action = match modal {
                 Modal::Appearance => Action::Appearance,
                 Modal::Settings => Action::Settings,
+                Modal::Arrange | Modal::Sort => Action::Arrange,
+                Modal::Organize => Action::Organize,
                 Modal::PaceMenu => Action::PaceMenu,
                 Modal::PhotoMenu => Action::PhotoMenu,
                 Modal::Sources => Action::Sources,
@@ -443,10 +457,11 @@ fn main() -> Result<()> {
         shot(&mut m, "histogram", 1420, 980, 1.)?;
         m.info = false;
         m.modal = Modal::Arrange;
-        m.menu_pos = pt(923., 25.);
-        shot(&mut m, "sort", 1120, 720, 1.)?;
-        m.modal = Modal::More;
-        shot(&mut m, "more", 960, 600, 1.)?;
+        m.menu_pos = pt(246., 25.);
+        shot(&mut m, "filters", 1120, 720, 1.)?;
+        m.menu_pos = pt(704., 25.);
+        m.modal = Modal::Organize;
+        shot(&mut m, "organize", 960, 600, 1.)?;
         return Ok(());
     }
     shot(&mut m, "viewer", 1440, 900, 1.)?;
