@@ -25,7 +25,7 @@ use windows::Win32::System::Threading::{
 
 const MAGIC: &[u8; 8] = b"XUANTH01";
 const MAX_FILE: u64 = 2 * 1024 * 1024;
-const LIMIT: u64 = 512 * 1024 * 1024;
+pub const LIMIT: u64 = 512 * 1024 * 1024;
 const MAX_SIDE: u32 = 850;
 // A full screen at the common 400 px size should fit in one write queue.
 // Constrain bytes too: fine tiles can be many times larger than strip tiles.
@@ -103,6 +103,15 @@ impl Thumbnails {
     }
     pub fn hits(&self) -> u64 {
         self.disk.hits.load(Ordering::Relaxed)
+    }
+    /// Measure the same files that clear() can remove. Run on the I/O worker.
+    pub fn usage(&self) -> io::Result<u64> {
+        let _lock = self
+            .disk
+            .lock
+            .lock()
+            .map_err(|_| io::Error::other("缓存不可用"))?;
+        visit_cache(&self.disk.root, |_, _| {})
     }
     /// Only called off the UI thread. Invalidate old queue entries, including
     /// any whose decoder was still working at the start of the clear.
@@ -275,12 +284,11 @@ fn save(storage: &Storage, t: Ticket, bytes: &[u8]) -> io::Result<()> {
     result
 }
 /// Only remove generated files in this one non-linked, versioned directory.
-fn prune(root: &Path, limit: u64) -> io::Result<usize> {
+fn visit_cache(root: &Path, mut visit: impl FnMut(fs::DirEntry, fs::Metadata)) -> io::Result<u64> {
     if !root.try_exists()? {
         return Ok(0);
     }
     directory_ok(root)?;
-    let mut entries = Vec::new();
     let mut total = 0u64;
     for item in fs::read_dir(root)? {
         let item = item?;
@@ -296,8 +304,16 @@ fn prune(root: &Path, limit: u64) -> io::Result<usize> {
             continue;
         }
         total = total.saturating_add(m.len());
-        entries.push((m.last_write_time(), m.len(), item.path()));
+        visit(item, m);
     }
+    Ok(total)
+}
+
+fn prune(root: &Path, limit: u64) -> io::Result<usize> {
+    let mut entries = Vec::new();
+    let mut total = visit_cache(root, |item, m| {
+        entries.push((m.last_write_time(), m.len(), item.path()));
+    })?;
     entries.sort_unstable_by_key(|e| e.0);
     let mut removed = 0;
     for (_, size, path) in entries {
@@ -370,7 +386,9 @@ mod tests {
         assert!(disk.get(&viewer, t).is_none());
         let marker = root.join("keep.txt");
         fs::write(&marker, "keep").unwrap();
+        assert_eq!(disk.usage().unwrap(), bytes.len() as u64);
         assert_eq!(disk.clear().unwrap(), 1);
+        assert_eq!(disk.usage().unwrap(), 0);
         assert!(marker.is_file());
         assert!(!disk.disk.accept(t));
         disk.enable(false);

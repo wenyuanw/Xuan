@@ -207,7 +207,16 @@ impl Ui<'_> {
         let step = if compact { 34. } else { 39. };
         let mut x = sx - 19. - step;
         for (a, ico, on) in [
-            (Action::ToggleFull, Icon::Fullscreen, false),
+            (
+                Action::Settings,
+                Icon::Settings,
+                self.m.modal == Modal::Settings,
+            ),
+            (
+                Action::Appearance,
+                Icon::Contrast,
+                self.m.modal == Modal::Appearance,
+            ),
             (
                 Action::More,
                 Icon::More,
@@ -216,15 +225,7 @@ impl Ui<'_> {
                     || self.m.review.filter != Filter::All
                     || self.m.review.min_rating > 0,
             ),
-            (
-                Action::Appearance,
-                theme_icon(if self.m.light {
-                    Theme::Light
-                } else {
-                    Theme::Dark
-                }),
-                self.m.modal == Modal::Appearance,
-            ),
+            (Action::ToggleFull, Icon::Fullscreen, false),
             (
                 Action::Assist,
                 Icon::Spark,
@@ -233,11 +234,9 @@ impl Ui<'_> {
                     || scoped && view != crate::analysis::View::Exif,
             ),
             (Action::ToggleInfo, Icon::Info, self.m.info),
-            (Action::ToggleZoom, Icon::Search, self.m.zoom.active()),
         ] {
-            if (self.m.grid && matches!(a, Action::ToggleZoom | Action::ToggleInfo))
+            if (self.m.grid && matches!(a, Action::ToggleFull | Action::ToggleInfo))
                 || (w < 900. && a == Action::Assist)
-                || (w < 1000. && a == Action::ToggleZoom)
                 || (w < 890. && a == Action::ToggleInfo)
             {
                 continue;

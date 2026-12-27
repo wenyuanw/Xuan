@@ -15,6 +15,7 @@ mod dialog;
 mod facets;
 mod gallery;
 mod menus;
+mod settings;
 mod sheet;
 mod viewer;
 
@@ -147,7 +148,28 @@ impl Ui<'_> {
             self.recent_strip();
         }
         if self.m.busy.is_some() || self.m.modal != Modal::None {
-            self.hits.clear();
+            if self.m.modal.popover() && self.m.busy.is_none() {
+                // Allow direct switching between header popovers in one click.
+                self.hits.retain(|h| {
+                    self.l.header.contains(h.rect.center())
+                        && matches!(
+                            h.action,
+                            Action::Appearance
+                                | Action::Settings
+                                | Action::More
+                                | Action::Arrange
+                                | Action::Assist
+                                | Action::Folders
+                                | Action::Minimize
+                                | Action::Maximize
+                                | Action::Quit
+                        )
+                });
+                self.hit(self.l.window, Action::Cancel);
+                self.hits.rotate_right(1);
+            } else {
+                self.hits.clear();
+            }
             self.dialog();
         } else {
             if let Some((message, _)) = &self.m.toast {
@@ -361,12 +383,4 @@ fn estimated(text: &str, size: f32) -> f32 {
     text.chars()
         .map(|c| if c.is_ascii() { size * 0.59 } else { size })
         .sum()
-}
-
-fn theme_icon(theme: Theme) -> Icon {
-    match theme {
-        Theme::Light => Icon::Sun,
-        Theme::Dark => Icon::Moon,
-        Theme::System => Icon::System,
-    }
 }

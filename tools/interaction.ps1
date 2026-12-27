@@ -1,5 +1,5 @@
 # Isolated tests for native window input. No user directory is accepted.
-param([switch]$CheckRecycle,[switch]$LegacyProfile)
+param([switch]$CheckRecycle,[switch]$LegacyProfile,[string]$Executable='target\release\xuan.exe')
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'bench-common.ps1')
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
@@ -47,7 +47,7 @@ try {
     $root=(New-Item -Path "target\interaction-$id" -ItemType Directory).FullName
     Write-Output "Fixtures: $root"
     $binary=Join-Path $root 'Xuan-profile.exe'
-    Copy-Item -LiteralPath 'target\release\xuan.exe' -Destination $binary
+    Copy-Item -LiteralPath $Executable -Destination $binary
     $first=(New-Item -ItemType Directory -Path "$root\A\Roll & Test" -Force).FullName
     $second=(New-Item -ItemType Directory -Path "$root\B\Roll & Test" -Force).FullName
     $profileDir=(New-Item -ItemType Directory -Path "$root\State").FullName
@@ -98,9 +98,36 @@ try {
     $window.Drag(64,701,486,701,0)
     Wait-XuanState 'pos=4 .*scan=false' 'scrub the fixed filmstrip without recentering'
     $window.Key(36)
-    $window.Click(945,29)
+    $cacheDir=New-Item -ItemType Directory -Force -Path "$dataRoot\grid-v1"
+    $sample=Join-Path $cacheDir.FullName '12345678abcdefff.xth'
+    $marker=Join-Path $cacheDir.FullName 'keep.txt'
+    [IO.File]::WriteAllBytes($sample,[byte[]]::new(256))
+    [IO.File]::WriteAllText($marker,'keep')
+    $window.Click(1022,29)
+    Wait-XuanState 'modal=Settings .*advance=false cache=true usage=Some\(256\)' 'real local usage excludes unrelated files'
+    $window.Click(995,142)
+    Wait-XuanState 'modal=Settings .*advance=true cache=true' 'auto-advance stays inside settings'
+    $window.Click(995,142)
+    $window.Click(995,218)
+    Wait-XuanState 'modal=Settings .*advance=false cache=false' 'cache can be paused independently'
+    $window.Click(995,218)
+    $window.Click(984,308)
+    Wait-XuanState 'modal=ClearCache .*cache=true' 'cache cleanup requires confirmation'
+    $window.Key(27)
+    Wait-XuanState 'modal=None' 'escape cancels cleanup'
+    if (!(Test-Path -LiteralPath $sample)) {throw 'Cleanup ran before confirmation'}
+    $window.Click(1022,29)
+    Wait-XuanState 'modal=Settings .*usage=Some\(256\)' 'cancel preserved existing cache'
+    $window.Click(984,308)
+    Wait-XuanState 'modal=ClearCache' 'reopen cleanup'
+    $window.Key(13)
+    Wait-XuanState 'modal=None .*usage=None' 'confirmed cache cleanup completed'
+    if ((Test-Path -LiteralPath $sample) -or !(Test-Path -LiteralPath $marker)) {throw 'Incorrect cache cleanup scope'}
+    $window.Click(1022,29)
+    Wait-XuanState 'modal=Settings .*usage=Some\(0\)' 'cleared cache reports zero'
+    $window.Click(984,29)
     Wait-XuanState 'modal=Appearance' 'native theme popover'
-    $window.Click(900,151)
+    $window.Click(984,151)
     Wait-XuanState 'theme=Dark light=false .*modal=None' 'dark mode'
     $window.Key(76)
     Wait-XuanState 'theme=Light light=true ' 'L switches to light'

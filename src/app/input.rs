@@ -37,14 +37,7 @@ impl App {
             if self.m.modal == Modal::Assist {
                 return self.assist_key(key);
             }
-            if matches!(
-                self.m.modal,
-                Modal::Folders(_)
-                    | Modal::Context
-                    | Modal::Appearance
-                    | Modal::More
-                    | Modal::Arrange
-            ) {
+            if self.m.modal.popover() {
                 self.m.modal = Modal::None;
                 self.m.hover = Action::None;
                 self.invalidate();

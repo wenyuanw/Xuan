@@ -36,6 +36,7 @@ fn check_controls(hits: &[Hit], m: &Model) {
         Action::Compare,
         Action::ShowGrid,
         Action::Appearance,
+        Action::Settings,
         Action::Quit,
     ] {
         assert!(
@@ -153,6 +154,8 @@ fn layout_sweep(wic: &IWICImagingFactory, m: &mut Model) -> Result<()> {
             Modal::Parameters,
             Modal::Assist,
             Modal::Appearance,
+            Modal::Settings,
+            Modal::ClearCache,
             Modal::Help,
             Modal::Sidecars,
             Modal::Context,
@@ -304,6 +307,36 @@ fn main() -> Result<()> {
         );
         Ok(())
     };
+    if env::var_os("XUAN_PREVIEW_MENUS").is_some() && m.review.len() >= 2 {
+        m.prefs.theme = if m.light {
+            xuan::store::Theme::Light
+        } else {
+            xuan::store::Theme::Dark
+        };
+        m.cache_bytes = Some(0);
+        for (modal, name) in [
+            (Modal::Appearance, "appearance"),
+            (Modal::Settings, "settings"),
+        ] {
+            m.resize(1200., 760., 1.);
+            m.modal = Modal::None;
+            let (mut canvas, _) = Canvas::offscreen(&wic, 1200, 760, 1.)?;
+            let action = match modal {
+                Modal::Appearance => Action::Appearance,
+                Modal::Settings => Action::Settings,
+                _ => unreachable!(),
+            };
+            m.menu_pos = ui::draw(&mut canvas, &m)?
+                .iter()
+                .find(|h| h.action == action)
+                .unwrap()
+                .rect
+                .center();
+            m.modal = modal;
+            shot(&mut m, name, 1200, 760, 1.)?;
+        }
+        return Ok(());
+    }
     if env::var_os("XUAN_PREVIEW_GUIDE").is_some() && m.review.len() >= 6 {
         shot(&mut m, "viewer", 1440, 900, 1.)?;
         if m.review.pos >= 5 {

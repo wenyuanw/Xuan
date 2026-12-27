@@ -65,6 +65,8 @@ impl Ui<'_> {
                 self.confirm(target, scope)
             }
             Modal::Appearance => self.appearance(),
+            Modal::Settings => self.settings(),
+            Modal::ClearCache => self.confirm_clear_cache(),
             Modal::More => self.more(),
             Modal::Arrange => self.arrange(),
             Modal::Context => self.context(),

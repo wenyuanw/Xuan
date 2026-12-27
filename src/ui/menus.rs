@@ -1,7 +1,7 @@
 use super::*;
 
 impl Ui<'_> {
-    fn popover(&mut self, x: f32, y: f32, w: f32, h: f32) -> Rect {
+    pub(super) fn popover(&mut self, x: f32, y: f32, w: f32, h: f32) -> Rect {
         let area = self.l.window;
         let r = rect(
             x.clamp(10., (area.w - w - 10.).max(10.)),
@@ -9,7 +9,11 @@ impl Ui<'_> {
             w,
             h,
         );
-        self.hit(area, Action::Cancel);
+        // A context menu near the top edge can cover a header button.
+        self.hits.retain(|h| {
+            let overlap = h.rect.intersection(r);
+            h.action == Action::Cancel || overlap.w <= 0. || overlap.h <= 0.
+        });
         self.hit(r, Action::None);
         for (offset, opacity) in [(8., 9), (5., 14), (2., 20)] {
             self.c.rounded(
@@ -23,7 +27,15 @@ impl Ui<'_> {
         r
     }
 
-    fn menu_row(&mut self, r: Rect, action: Action, icon: Icon, label: &str, key: &str, tint: u32) {
+    pub(super) fn menu_row(
+        &mut self,
+        r: Rect,
+        action: Action,
+        icon: Icon,
+        label: &str,
+        key: &str,
+        tint: u32,
+    ) {
         self.button_bg(r, action, 0, HOVER, 6.);
         self.c.icon(rect(r.x + 8., r.y, 24., r.h), icon, 17., tint);
         self.c.text(
@@ -47,7 +59,7 @@ impl Ui<'_> {
     }
 
     pub(super) fn more(&mut self) {
-        let r = self.popover(self.m.menu_pos.x - 206., BAR - 4., 254., 445.);
+        let r = self.popover(self.m.menu_pos.x - 206., BAR - 4., 254., 389.);
         let mut row = rect(r.x + 7., r.y + 7., r.w - 14., 27.);
         for (filter, ico, text, n) in [
             (Filter::All, Icon::Image, "全部照片", self.m.review.total()),
@@ -78,11 +90,6 @@ impl Ui<'_> {
             .fill(rect(row.x + 7., row.y + 5., row.w - 14., 1.), LINE);
         row.y += 11.;
         let pace = format!("{} 张/秒", self.m.prefs.pace.rate());
-        let auto = if self.m.prefs.auto_advance {
-            "已开启"
-        } else {
-            "已关闭"
-        };
         for (a, icon, label, key) in [
             (
                 Action::Arrange,
@@ -91,7 +98,6 @@ impl Ui<'_> {
                 self.m.prefs.order.by.label(),
             ),
             (Action::Speed, Icon::Fast, "连翻速度", pace.as_str()),
-            (Action::ToggleAdvance, Icon::Bolt, "标记后前进", auto),
             (Action::ToggleInfo, Icon::Info, "照片信息", "I"),
             (Action::Raw, Icon::Camera, "原生 RAW", "R"),
             (
@@ -109,7 +115,6 @@ impl Ui<'_> {
             (Action::Reveal, Icon::Folder, "定位到文件", "Ctrl + R"),
             (Action::Assist, Icon::Spark, "辅助选片", "B"),
             (Action::Sidecars, Icon::Copy, "同步 XMP", "M"),
-            (Action::Help, Icon::Keys, "快捷键", "F1"),
         ] {
             self.menu_row(row, a, icon, label, key, TEXT);
             row.y += 28.;
@@ -205,76 +210,6 @@ impl Ui<'_> {
             } else {
                 TEXT
             },
-        );
-    }
-
-    pub(super) fn appearance(&mut self) {
-        let r = self.popover(self.m.menu_pos.x - 110., BAR - 4., 220., 255.);
-        self.c.text(
-            rect(r.x + 18., r.y + 6., 147., 31.),
-            "外观",
-            12.,
-            true,
-            MUTED,
-            Left,
-        );
-        self.c.text(
-            rect(r.r() - 65., r.y + 6., 45., 31.),
-            "L",
-            12.,
-            false,
-            MUTED,
-            Right,
-        );
-        for (i, theme) in [Theme::Light, Theme::Dark, Theme::System]
-            .into_iter()
-            .enumerate()
-        {
-            let row = rect(r.x + 7., r.y + 38. + i as f32 * 40., r.w - 14., 38.);
-            let active = self.m.prefs.theme == theme;
-            let a = Action::SetTheme(theme);
-            if active {
-                self.c.rounded(row, 6., 0x393026);
-            }
-            self.menu_row(
-                row,
-                a,
-                theme_icon(theme),
-                theme.label(),
-                "",
-                if active { ACCENT } else { INK },
-            );
-            if active {
-                self.c.icon(
-                    rect(row.r() - 34., row.y, 24., row.h),
-                    Icon::Check,
-                    16.,
-                    ACCENT,
-                );
-            }
-        }
-        self.c
-            .fill(rect(r.x + 15., r.y + 163., r.w - 30., 1.), LINE);
-        let row = rect(r.x + 7., r.y + 170., r.w - 14., 38.);
-        self.menu_row(
-            row,
-            Action::ToggleCache,
-            Icon::Grid,
-            "本机网格缓存",
-            if self.m.prefs.cache_grid {
-                "开"
-            } else {
-                "关"
-            },
-            TEXT,
-        );
-        self.menu_row(
-            row.shift(0., 39.),
-            Action::ClearCache,
-            Icon::Refresh,
-            "清理缩略图缓存",
-            "",
-            TEXT,
         );
     }
 

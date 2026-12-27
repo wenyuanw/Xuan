@@ -122,6 +122,8 @@ pub enum Modal {
     SaveStars,
     Folders(usize),
     Appearance,
+    Settings,
+    ClearCache,
     Arrange,
     More,
     Context,
@@ -133,6 +135,20 @@ pub enum Modal {
         target: Target,
         scope: Scope,
     },
+}
+
+impl Modal {
+    pub fn popover(self) -> bool {
+        matches!(
+            self,
+            Self::Appearance
+                | Self::Settings
+                | Self::More
+                | Self::Arrange
+                | Self::Folders(_)
+                | Self::Context
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -156,6 +172,7 @@ pub enum Action {
     ScaleGrid,
     RemoveFolder(usize),
     Appearance,
+    Settings,
     SetTheme(Theme),
     ToggleCache,
     ClearCache,
@@ -242,7 +259,8 @@ impl Action {
             Folders => "管理文件夹  ·  打开或添加多个目录",
             Catalog => "显示或隐藏侧栏",
             ScaleGrid => "拖动调整缩略图大小  ·  Ctrl + 滚轮",
-            Appearance => "外观与本机缓存  ·  L 切换深浅色",
+            Appearance => "外观  ·  L 切换深浅色",
+            Settings => "设置  ·  选片、存储与快捷键",
             TileCheck(_) => "多选  ·  Ctrl 单选 / Shift 连选",
             TilePick(_) => "保留这张照片或取消保留",
             SelectAll => "全选当前列表  ·  Ctrl + A",
@@ -358,6 +376,8 @@ pub struct Model {
     pub grid: bool,
     pub light: bool,
     pub menu_pos: Point,
+    pub cache_bytes: Option<u64>,
+    pub cache_pending: bool,
     pub marquee: Option<Rect>,
     pub info: bool,
     pub full: bool,
@@ -404,6 +424,8 @@ impl Model {
             grid: false,
             light,
             menu_pos: Point::default(),
+            cache_bytes: None,
+            cache_pending: false,
             marquee: None,
             info: false,
             full: false,

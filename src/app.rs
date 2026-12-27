@@ -331,7 +331,17 @@ impl App {
                     self.refresh();
                     self.notify(s);
                 }
-                Event::Cleared(s) => self.notify(s),
+                Event::CacheUsage(size) => {
+                    self.m.cache_bytes = size;
+                    self.m.cache_pending = false;
+                    if self.m.modal == Modal::Settings {
+                        self.invalidate();
+                    }
+                }
+                Event::Cleared(s) => {
+                    self.m.cache_bytes = None;
+                    self.notify(s);
+                }
                 Event::Exported(s) => {
                     self.m.busy = None;
                     self.cancel_timer(PROGRESS);
@@ -848,14 +858,23 @@ impl App {
             }
             return Effect::None;
         }
-        if matches!(
-            self.m.modal,
-            Modal::Appearance | Modal::More | Modal::Arrange | Modal::Folders(_) | Modal::Context
-        ) {
-            self.m.modal = Modal::None;
+        if self.m.modal.popover() {
+            let previous = self.m.modal;
+            let keep_open = previous == Modal::Settings
+                && matches!(a, Action::ToggleAdvance | Action::ToggleCache);
+            if !keep_open {
+                self.m.modal = Modal::None;
+            }
             self.m.hover = Action::None;
             self.invalidate();
-            if a == Action::Cancel {
+            if matches!(
+                (previous, a),
+                (_, Action::Cancel)
+                    | (Modal::Settings, Action::Settings)
+                    | (Modal::Appearance, Action::Appearance)
+                    | (Modal::More, Action::More)
+                    | (Modal::Folders(_), Action::Folders)
+            ) {
                 return Effect::None;
             }
         } else if self.m.modal == Modal::Parameters {
@@ -892,6 +911,12 @@ impl App {
                     self.m.modal = Modal::SaveStars
                 }
                 Action::Confirm => match self.m.modal {
+                    Modal::ClearCache => {
+                        self.m.modal = Modal::None;
+                        if let Some(cache) = self.m.loader.thumbnails() {
+                            self.worker.send(Job::ClearCache(cache.clone()));
+                        }
+                    }
                     Modal::ReadStars => self.apply_sidecars(false),
                     Modal::SaveStars => self.apply_sidecars(true),
                     Modal::Delete { .. } => self.start_operation(None),
@@ -1006,13 +1031,22 @@ impl App {
                 }
             }
             Action::SetOrder(o) => self.set_order(o),
-            Action::Appearance | Action::More | Action::Arrange => {
+            Action::Appearance | Action::Settings | Action::More | Action::Arrange => {
                 self.m.menu_pos = self
                     .hits
                     .iter()
                     .find(|h| h.action == a)
                     .map_or(self.m.pointer, |h| h.rect.center());
-                self.m.modal = if a == Action::Arrange {
+                self.m.modal = if a == Action::Settings {
+                    if !self.m.cache_pending
+                        && let Some(cache) = self.m.loader.thumbnails()
+                    {
+                        self.m.cache_bytes = None;
+                        self.m.cache_pending = true;
+                        self.worker.send(Job::CacheUsage(cache.clone()));
+                    }
+                    Modal::Settings
+                } else if a == Action::Arrange {
                     Modal::Arrange
                 } else if a == Action::More {
                     Modal::More
@@ -1028,17 +1062,8 @@ impl App {
                     cache.enable(on);
                 }
                 self.mark_dirty();
-                self.notify(if on {
-                    "已开启本机网格缓存"
-                } else {
-                    "已停用网格缓存 · 可在外观菜单清理已有缩略图"
-                });
             }
-            Action::ClearCache => {
-                if let Some(cache) = self.m.loader.thumbnails() {
-                    self.worker.send(Job::ClearCache(cache.clone()));
-                }
-            }
+            Action::ClearCache => self.m.modal = Modal::ClearCache,
             Action::OpenPhoto | Action::ShowGrid => {
                 let grid = a == Action::ShowGrid;
                 if self.m.grid != grid {
@@ -1148,11 +1173,13 @@ impl App {
             }
             Action::ToggleAdvance => {
                 self.m.prefs.auto_advance = !self.m.prefs.auto_advance;
-                self.notify(if self.m.prefs.auto_advance {
-                    "标记后自动前进 · 已开启"
-                } else {
-                    "标记后自动前进 · 已关闭"
-                });
+                if self.m.modal != Modal::Settings {
+                    self.notify(if self.m.prefs.auto_advance {
+                        "标记后自动前进 · 已开启"
+                    } else {
+                        "标记后自动前进 · 已关闭"
+                    });
+                }
                 self.mark_dirty();
             }
             Action::Parameters => return self.open_parameters(),

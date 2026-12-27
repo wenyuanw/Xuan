@@ -35,6 +35,7 @@ pub struct Album {
 
 pub enum Job {
     Read(Open),
+    CacheUsage(Arc<xuan::thumbnails::Thumbnails>),
     ClearCache(Arc<xuan::thumbnails::Thumbnails>),
     Save(Snapshot),
     Recycle(Vec<Asset>, Progress),
@@ -45,6 +46,7 @@ pub enum Job {
 pub enum Event {
     Album(Result<Box<Album>, String>),
     SaveFailed(String),
+    CacheUsage(Option<u64>),
     Cleared(String),
     Recycled(String),
     Exported(String),
@@ -73,6 +75,7 @@ impl Worker {
                                 continue;
                             }
                         }
+                        Job::CacheUsage(cache) => Event::CacheUsage(cache.usage().ok()),
                         Job::ClearCache(cache) => Event::Cleared(match cache.clear() {
                             Ok(n) => format!("已清理 {n} 个本机缩略图"),
                             Err(e) => format!("部分缩略图未能清理 · {e}"),
