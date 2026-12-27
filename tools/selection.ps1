@@ -80,12 +80,40 @@ Invoke-XuanBenchmark $PSScriptRoot $Binary {
             Wait-CullingState 'modal=Arrange' 'reopen arrange menu'
             $handle.Click(146,220)
             Wait-CullingState 'order=Size ' 'sort by size'
+            $handle.Key(36)
+            $handle.Key(53)
+            Wait-CullingState 'stars=1 rejects=1 pos=0 .*rating=5 min_rating=0' 'rate a pick'
+            $handle.Key(39)
+            $handle.Key(51)
+            Wait-CullingState 'stars=1 rejects=1 pos=1 .*rating=3 min_rating=0' 'rate a reject independently'
+            $handle.Key(79)
+            Wait-CullingState 'modal=Arrange' 'rating menu'
+            $handle.Click(186,387)
+            Wait-CullingState 'count=1 .*rating=5 min_rating=4' 'at least four stars'
+            $handle.Key(79)
+            Wait-CullingState 'modal=Arrange' 'reset rating filter'
+            $handle.Click(35,387)
+            Wait-CullingState 'count=36 .*min_rating=0' 'all ratings'
+            $handle.Key(79)
+            Wait-CullingState 'modal=Arrange' 'sort by stars'
+            $handle.Click(146,256)
+            Wait-CullingState 'order=Rating desc=true .*rating=5 ' 'highest rating first'
             $handle.Key(71)
-            Wait-CullingState 'grid=false .*order=Size' 'return to viewer'
+            Wait-CullingState 'grid=false .*order=Rating' 'return to viewer'
         } else {
-            Wait-CullingState 'stars=1 rejects=1 .*order=Size' 'restore marks and order'
+            Wait-CullingState 'stars=1 rejects=1 .*order=Rating .*rating=5 ' 'restore marks, ratings and order'
             $handle.Key(71)
             Wait-CullingState 'grid=true .*grid_hits=[1-9]\d* grid_ready=true' 'read persistent thumbnails'
+            $handle.Click(323,190)
+            $handle.Click(706,190,8)
+            Wait-CullingState 'selected=2 ' 'select two photos'
+            $handle.Key(52)
+            Wait-CullingState 'selected=2 .*rating=4 ' 'batch rate with two flags intact'
+            $handle.Click(92,270)
+            $handle.Key(79)
+            Wait-CullingState 'modal=Arrange' 'verify batch rating'
+            $handle.Click(186,387)
+            Wait-CullingState 'count=2 .*stars=1 rejects=1 .*rating=4 min_rating=4' 'exactly two photos at four stars'
         }
         Stop-XuanBenchmark
     }

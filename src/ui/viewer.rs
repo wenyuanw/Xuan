@@ -269,12 +269,56 @@ impl Ui<'_> {
             );
         }
     }
+    pub(super) fn stars(&mut self, r: Rect, dark: bool) {
+        let rev = &self.m.review;
+        let rating = if self.m.grid && !rev.selection.is_empty() {
+            let first = rev.ratings[*rev.selection.ids.first().unwrap()];
+            if rev.selection.ids.iter().all(|&i| rev.ratings[i] == first) {
+                first
+            } else {
+                0
+            }
+        } else {
+            rev.rating()
+        };
+        let preview = if let Action::Rate(n) = self.m.hover {
+            if n > 0 { n } else { rating }
+        } else {
+            rating
+        };
+        let w = r.w / 5.;
+        for n in 1..=5u8 {
+            let b = rect(r.x + (n - 1) as f32 * w, r.y, w, r.h);
+            let choice = if n == rating { 0 } else { n };
+            let act = Action::Rate(choice);
+            self.hit(b, act);
+            let color = if preview >= n || self.hot(act) {
+                if dark { 0xffdb9e } else { ACCENT }
+            } else if dark {
+                0x9fb8b0
+            } else {
+                DIM
+            };
+            self.c.icon(
+                b,
+                if n <= preview {
+                    Icon::Starred
+                } else {
+                    Icon::Star
+                },
+                15.5,
+                color,
+            );
+        }
+    }
+
     pub(super) fn review_buttons(&mut self, r: Rect) -> Rect {
         let compact = r.w < 1060.;
         let bw = if compact { 70. } else { 96. };
-        let group = r.centered(bw * 2. + 55., 34.);
+        let group = r.centered(bw * 2. + 55. + 112., 34.);
+        self.stars(rect(group.x, group.y, 100., group.h), false);
         for (i, (mark, label, key, icon, fg, bg)) in [
-            (Mark::Pick, "星标", "P", Icon::Star, ACCENT, 0x393026),
+            (Mark::Pick, "保留", "P", Icon::Flag, ACCENT, 0x393026),
             (Mark::Reject, "待删", "X", Icon::Reject, DANGER, 0x432c30),
         ]
         .into_iter()
@@ -282,7 +326,7 @@ impl Ui<'_> {
         {
             let active = self.m.review.current_mark() == mark;
             let a = Action::Mark(mark);
-            let cell = rect(group.x + (bw + 4.) * i as f32, group.y, bw, group.h);
+            let cell = rect(group.x + 112. + (bw + 4.) * i as f32, group.y, bw, group.h);
             self.button_bg(
                 cell,
                 a,
@@ -294,7 +338,7 @@ impl Ui<'_> {
             self.c.icon(
                 rect(cell.x + 10., cell.y, 17., cell.h),
                 if active && mark == Mark::Pick {
-                    Icon::Starred
+                    Icon::Flagged
                 } else {
                     icon
                 },

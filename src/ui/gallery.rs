@@ -5,7 +5,7 @@ impl Ui<'_> {
         match mark {
             Mark::Pick => {
                 self.c.rounded(r, 4.5, ACCENT);
-                self.c.icon(r, Icon::Starred, r.w * 0.66, 0x3a2712);
+                self.c.icon(r, Icon::Flagged, r.w * 0.66, 0x3a2712);
             }
             Mark::Reject => {
                 self.c.rounded(r, 4.5, 0xe0a33f43);

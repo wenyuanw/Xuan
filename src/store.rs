@@ -101,6 +101,7 @@ struct Album {
     dir: PathBuf,
     last_file: String,
     decisions: BTreeMap<String, Mark>,
+    ratings: BTreeMap<String, u8>,
 }
 
 #[derive(Clone, Debug)]
@@ -112,6 +113,7 @@ pub struct Store {
 pub struct Snapshot {
     pub catalog: Arc<Catalog>,
     pub marks: Vec<Mark>,
+    pub ratings: Vec<u8>,
     pub current: Option<usize>,
     pub prefs: Preferences,
 }
@@ -166,23 +168,29 @@ impl Store {
 
     pub fn restore(&self, catalog: &Catalog, focus: Option<&Path>) -> io::Result<Review> {
         let mut marks = vec![Mark::None; catalog.photos.len()];
+        let mut ratings = vec![0; marks.len()];
         let mut start = focus.and_then(|path| catalog.locate(path));
         for folder in &catalog.folders {
             let album = self.load_album(&folder.path)?;
             if start.is_none() && !album.last_file.is_empty() {
                 start = catalog.locate(&folder.path.join(&album.last_file));
             }
-            if !album.decisions.is_empty() {
+            if !album.decisions.is_empty() || !album.ratings.is_empty() {
                 for i in folder.range.clone() {
-                    marks[i] = album
-                        .decisions
-                        .get(&catalog.photos[i].key())
+                    let key = catalog.photos[i].key();
+                    ratings[i] = album
+                        .ratings
+                        .get(&key)
                         .copied()
+                        .filter(|&r| r <= 5)
                         .unwrap_or_default();
+                    marks[i] = album.decisions.get(&key).copied().unwrap_or_default();
                 }
             }
         }
-        Ok(Review::new(marks, start.unwrap_or(0)))
+        let mut review = Review::new(marks, start.unwrap_or(0));
+        review.restore_ratings(ratings);
+        Ok(review)
     }
 
     pub fn save(&self, snapshot: &Snapshot) -> io::Result<()> {
@@ -192,8 +200,19 @@ impl Store {
         for folder in &catalog.folders {
             let old = self.load_album(&folder.path)?;
             let mut decisions = BTreeMap::new();
+            let mut ratings = BTreeMap::new();
             for id in folder.range.clone() {
                 let photo = &catalog.photos[id];
+                if snapshot.ratings[id] > 0 {
+                    let rating = snapshot.ratings[id];
+                    ratings.insert(photo.key(), rating);
+                    if photo.jpeg.is_some() {
+                        for f in photo.files() {
+                            ratings
+                                .insert(format!("{}|{}|{}|", f.name(), f.len, f.modified), rating);
+                        }
+                    }
+                }
                 let mark = snapshot.marks[id];
                 if mark == Mark::None {
                     continue;
@@ -219,6 +238,7 @@ impl Store {
                 dir: folder.path.clone(),
                 last_file,
                 decisions,
+                ratings,
             };
             if album != old {
                 write(&self.album(&folder.path), &album)?;
@@ -293,6 +313,7 @@ mod tests {
         let snap = Snapshot {
             catalog: Arc::new(catalog),
             current: Some(2),
+            ratings: vec![1, 3, 2, 5],
             marks: vec![Mark::Reject, Mark::None, Mark::Pick, Mark::None],
             prefs: Preferences {
                 theme: Theme::Light,
@@ -308,6 +329,7 @@ mod tests {
         let restored = store.restore(&snap.catalog, Some(&p.last_photo)).unwrap();
         assert_eq!(restored.pos, 2);
         assert_eq!(restored.marks, snap.marks);
+        assert_eq!(restored.ratings, snap.ratings);
         let a = store
             .restore(&Catalog::read(&first).unwrap(), None)
             .unwrap();
@@ -349,16 +371,19 @@ mod tests {
             catalog: catalog.clone(),
             marks: vec![Mark::Reject, Mark::Pick],
             current: Some(1),
+            ratings: vec![5, 4],
             prefs: Preferences::default(),
         };
         store.save(&snap).unwrap();
         store.save(&snap).unwrap();
         let restored = store.restore(&catalog, None).unwrap();
         assert_eq!(restored.marks, snap.marks);
+        assert_eq!(restored.ratings, snap.ratings);
         assert_eq!(restored.pos, 1);
         fs::write(dir.join("A.ARW"), b"other capture").unwrap();
         let restored = store.restore(&Catalog::read(&dir).unwrap(), None).unwrap();
         assert_eq!(restored.marks, vec![Mark::None, Mark::Pick]);
+        assert_eq!(restored.ratings, [0, 4]);
         fs::remove_dir_all(dir).unwrap();
     }
 }

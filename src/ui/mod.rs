@@ -78,7 +78,12 @@ impl Ui<'_> {
             );
         } else if self.m.review.is_empty() {
             let (icon, title, note) = match self.m.review.filter {
-                Filter::Picks => (Icon::Star, "还没有星标照片", "浏览时按 P 或空格添加星标"),
+                _ if self.m.review.min_rating > 0 => (
+                    Icon::Star,
+                    "当前条件下没有照片",
+                    "按 O 降低最低星级，或返回全部照片",
+                ),
+                Filter::Picks => (Icon::Flag, "还没有保留照片", "浏览时按 P 或空格标为保留"),
                 Filter::Rejects => (
                     Icon::Reject,
                     "没有待删照片",
@@ -87,7 +92,7 @@ impl Ui<'_> {
                 Filter::Unmarked => (
                     Icon::Check,
                     "这组照片已全部标记",
-                    "可以回看星标照片，或检查待删列表",
+                    "可以回看保留照片，或检查待删列表",
                 ),
                 Filter::All => (Icon::Search, "没有符合条件的照片", "试试其他筛选条件"),
             };
@@ -223,7 +228,7 @@ impl Ui<'_> {
         self.c.text(
             rect(r.x + 37., r.y, 76., r.h),
             if select {
-                "导出星标"
+                "导出保留"
             } else {
                 "清理待删"
             },

@@ -835,6 +835,38 @@ impl App {
                     }
                 }
             }
+            Action::MinRating(n) => {
+                self.m.review.set_min_rating(n);
+                self.m.changed();
+                self.changed();
+                if n > 0 {
+                    self.notify(format!("{} 星及以上 · {} 张", n, self.m.review.len()));
+                }
+            }
+            Action::Rate(n) => {
+                let batch = self.m.grid && !self.m.review.selection.is_empty();
+                let advance = (self.m.prefs.auto_advance || shift) && !batch && n > 0;
+                let before = self.m.review.id();
+                let filtered = self.m.review.filter != Filter::All || self.m.review.min_rating > 0;
+                if self.m.review.rate(n, batch) {
+                    if self.m.prefs.order.by == xuan::order::Sort::Rating {
+                        self.m.apply_order();
+                        self.changed();
+                    } else if filtered {
+                        self.m.changed();
+                        self.changed();
+                    } else {
+                        self.mark_dirty();
+                    }
+                    if advance
+                        && self.m.review.id() == before
+                        && self.m.prefs.order.by != xuan::order::Sort::Rating
+                    {
+                        self.go(1);
+                    }
+                    self.invalidate();
+                }
+            }
             Action::SetOrder(o) => self.set_order(o),
             Action::Appearance | Action::More | Action::Arrange => {
                 self.m.menu_pos = self
@@ -1077,7 +1109,7 @@ impl App {
                         scope: Scope::All,
                     };
                 } else {
-                    self.notify("请在网格中选择照片，或按 P 添加星标");
+                    self.notify("请在网格中选择照片，或按 P 标为保留");
                 }
             }
             _ => return Effect::None,

@@ -112,17 +112,17 @@ impl Ui<'_> {
                 ("全屏 / 退出", "F   Esc"),
             ],
             [
-                ("切换星标", "P  或空格"),
+                ("切换保留", "P  或空格"),
                 ("待删 / 取消待删", "X"),
                 ("清除标记", "U"),
-                ("撤销上次标记", "Ctrl + Z"),
+                ("撤销标记或评分", "Ctrl + Z"),
                 ("标记后自动前进", "A"),
                 ("删除当前或所选", "Delete"),
                 ("清理范围内待删", "Ctrl + Delete"),
-                ("导出星标或所选", "Ctrl + E"),
+                ("导出保留或所选", "Ctrl + E"),
                 ("打开文件夹", "Ctrl + O"),
                 ("追加文件夹", "Ctrl + Shift + O"),
-                ("在文件夹中显示", "Ctrl + R"),
+                ("评分 / 清除评分", "1–5   Shift + 0"),
                 ("网格全选 / 取消", "Ctrl + A / D"),
             ],
         ];
@@ -143,7 +143,7 @@ impl Ui<'_> {
             .fill(rect(r.x + 26., r.b() - 59., r.w - 52., 1.), LINE);
         self.c.text(
             rect(r.x + 26., r.b() - 47., r.w - 52., 28.),
-            "Ctrl + 1 / 2 / 3 / 4 显示全部、星标、待删或未标记。网格选两张按 C 对照。",
+            "O 排序与星级筛选    Ctrl + 1 / 2 / 3 / 4 全部、保留、待删、未标记",
             12.5,
             false,
             MUTED,
@@ -198,7 +198,7 @@ impl Ui<'_> {
             (true, _) if batch => "将所选照片移入回收站？".to_owned(),
             (true, Target::Current) if self.m.comparing() => "将右侧照片移入回收站？".to_owned(),
             (true, _) => "将照片移入回收站？".to_owned(),
-            (_, Target::Picks) => "导出星标照片".to_owned(),
+            (_, Target::Picks) => "导出保留照片".to_owned(),
             _ => "复制所选照片".to_owned(),
         };
         let tint = if deleting { DANGER } else { ACCENT };
@@ -350,7 +350,7 @@ impl Ui<'_> {
             "本次清理包含左侧参照图。可从 Windows 回收站还原。".to_owned()
         } else if deleting && starred > 0 {
             format!(
-                "包含 {} 张星标照片。可从 Windows 回收站还原。",
+                "包含 {} 张保留照片。可从 Windows 回收站还原。",
                 count(starred)
             )
         } else if deleting && count_files > 0 {

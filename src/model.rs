@@ -171,6 +171,8 @@ pub enum Action {
     Quit,
     Filter(Filter),
     Mark(Mark),
+    Rate(u8),
+    MinRating(u8),
     Next,
     Prev,
     Source(bool),
@@ -217,13 +219,13 @@ impl Action {
             ScaleGrid => "拖动调整缩略图大小  ·  Ctrl + 滚轮",
             Appearance => "外观与本机缓存  ·  L 切换深浅色",
             TileCheck(_) => "多选  ·  Ctrl 单选 / Shift 连选",
-            TilePick(_) => "切换这张照片的星标",
+            TilePick(_) => "保留这张照片或取消保留",
             SelectAll => "全选当前列表  ·  Ctrl + A",
             Deselect => "取消选择  ·  Esc",
             OpenPhoto => "单张看图  ·  Enter",
             ShowGrid => "网格选片  ·  G",
             More => "筛选、排序与设置",
-            Arrange => "排序方式  ·  O",
+            Arrange => "排序与星级筛选  ·  O",
             ToggleGrid if m.grid => "返回单张  ·  G",
             ToggleGrid => "网格视图  ·  G",
             ToggleInfo => "照片信息  ·  I",
@@ -232,12 +234,16 @@ impl Action {
             ToggleFull => "全屏看图  ·  F",
             Help => "快捷键  ·  ?",
             Reveal => "在资源管理器中显示  ·  Ctrl + R",
-            Mark(crate::review::Mark::Pick) => "添加或取消星标  ·  P / 空格",
+            Mark(crate::review::Mark::Pick) => "保留或取消保留  ·  P / 空格",
+            Rate(0) => "清除评分  ·  Shift + 0",
+            Rate(_) => "评分  ·  1 到 5    再点已选星级可清除",
+            MinRating(0) => "不限星级",
+            MinRating(_) => "只看这个星级及以上的照片",
             Mark(crate::review::Mark::Reject) => "标为待删或取消  ·  X",
             Delete(Target::Rejects) => "清理所有待删照片  ·  Ctrl + Delete",
             Delete(_) => "移入回收站  ·  Delete",
             Export(Target::Selection) => "复制当前选择  ·  Ctrl + E",
-            Export(_) => "复制星标照片到其他文件夹  ·  Ctrl + E",
+            Export(_) => "复制保留的照片到其他文件夹  ·  Ctrl + E",
             Next => "下一张  ·  →",
             Prev => "上一张  ·  ←",
             Scan if m.scanning => "暂停连翻  ·  S",
@@ -427,6 +433,7 @@ impl Model {
         Snapshot {
             catalog: self.catalog.clone(),
             marks: self.review.marks.clone(),
+            ratings: self.review.ratings.clone(),
             current: self.review.anchor(),
             prefs,
         }
@@ -701,14 +708,27 @@ impl Model {
         self.goto(self.review.pos.saturating_add_signed(n))
     }
     pub fn apply_order(&mut self) {
-        let ids = self.prefs.order.ids(&self.catalog, &self.shots);
+        let ids = self
+            .prefs
+            .order
+            .ids(&self.catalog, &self.shots, &self.review.ratings);
         self.review.set_order(ids);
         self.paging = Paging::default();
         self.changed();
     }
     pub fn filter(&mut self, which: Filter) {
+        if matches!(which, Filter::All | Filter::Unmarked) {
+            self.review.min_rating = 0;
+        }
         self.review.set_filter(which);
         self.changed();
+    }
+    pub fn decisions_changed(&mut self) {
+        if self.prefs.order.by == crate::order::Sort::Rating {
+            self.apply_order()
+        } else {
+            self.changed()
+        }
     }
     pub fn mark(&mut self, mark: Mark, advance: bool) -> bool {
         let previous = self.review.id();

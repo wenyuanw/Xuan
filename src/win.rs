@@ -750,7 +750,7 @@ impl Diagnostics {
     }
     pub fn state(&mut self, m: &xuan::model::Model) {
         let row = format!(
-            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={} compare={} pin={:?} link={} split={:.0} zoom={:.2} left={:.2} filter={:?} todo={} order={:?} desc={} indexed={} rewind={} recent={} item={:?} grid_hits={} grid_ready={}",
+            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={} compare={} pin={:?} link={} split={:.0} zoom={:.2} left={:.2} filter={:?} todo={} order={:?} desc={} indexed={} rewind={} recent={} item={:?} grid_hits={} grid_ready={} rating={} min_rating={}",
             m.catalog.folders.len(),
             m.review.len(),
             m.grid,
@@ -793,7 +793,9 @@ impl Diagnostics {
                         || m.loader
                             .thumbnail(key)
                             .is_some_and(|(source, _)| source.level >= key.level)
-                })
+                }),
+            m.review.rating(),
+            m.review.min_rating
         );
         if row != self.2 {
             if let Some(file) = self.1.as_mut() {

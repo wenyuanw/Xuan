@@ -28,6 +28,8 @@ pub enum Icon {
     ExitFullscreen,
     Star,
     Starred,
+    Flag,
+    Flagged,
     Reject,
     Trash,
     Close,
@@ -265,6 +267,24 @@ impl Canvas {
                         path(&[(a, b + 5. * e), (a, b), (a + 5. * d, b)]);
                     }
                 }
+            }
+            Flag | Flagged => {
+                let pts = [
+                    (5., 4.),
+                    (10., 2.8),
+                    (15., 4.7),
+                    (20., 3.7),
+                    (20., 14.),
+                    (15., 15.),
+                    (10., 13.),
+                    (5., 14.2),
+                    (5., 4.),
+                ];
+                if matches!(icon, Flagged) {
+                    self.polygon(&pts.map(|(a, b)| (x + a * s, y + b * s)), c);
+                }
+                path(&pts);
+                line(5., 4., 5., 21.);
             }
             Star | Starred => {
                 let pts = [

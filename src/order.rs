@@ -15,6 +15,7 @@ pub enum Sort {
     Taken,
     Modified,
     Size,
+    Rating,
 }
 
 impl Sort {
@@ -25,6 +26,7 @@ impl Sort {
             Self::Taken => "拍摄时间",
             Self::Modified => "修改时间",
             Self::Size => "文件大小",
+            Self::Rating => "星级",
         }
     }
 }
@@ -37,7 +39,7 @@ pub struct Order {
 }
 
 impl Order {
-    pub fn ids(self, catalog: &Catalog, info: &[Info]) -> Vec<usize> {
+    pub fn ids(self, catalog: &Catalog, info: &[Info], ratings: &[u8]) -> Vec<usize> {
         let mut ids: Vec<_> = (0..catalog.photos.len()).collect();
         let direction = |o: Ordering| if self.descending { o.reverse() } else { o };
         match self.by {
@@ -56,6 +58,7 @@ impl Order {
                     direction(natural_cmp(keys[a].as_bytes(), keys[b].as_bytes()))
                 });
             }
+            Sort::Rating => ids.sort_by(|&a, &b| direction(ratings[a].cmp(&ratings[b]))),
             Sort::Taken => {
                 let keys: Vec<_> = info.iter().map(|i| capture_seconds(&i.date)).collect();
                 ids.sort_by(|&a, &b| {
@@ -202,7 +205,8 @@ mod tests {
             date: date.into(),
             ..Default::default()
         });
-        let ids = |by, descending| Order { by, descending }.ids(&catalog, &dates);
+        let ids = |by, descending| Order { by, descending }.ids(&catalog, &dates, &[4, 5, 4]);
+        assert_eq!(ids(Sort::Rating, true), [1, 0, 2]);
         assert_eq!(ids(Sort::Name, false), [1, 0, 2]);
         assert_eq!(ids(Sort::Taken, false), [0, 2, 1]);
         assert_eq!(ids(Sort::Taken, true), [2, 0, 1]);

@@ -34,7 +34,8 @@ impl Filter {
 
 #[derive(Debug)]
 struct Edit {
-    values: Vec<(usize, Mark)>,
+    values: Vec<(usize, Mark, u8)>,
+    min_rating: u8,
     filter: Filter,
     focus: usize,
     folder: Option<(usize, Range<usize>)>,
@@ -64,6 +65,9 @@ impl Selection {
 #[derive(Debug, Default)]
 pub struct Review {
     pub marks: Vec<Mark>,
+    pub ratings: Vec<u8>,
+    pub min_rating: u8,
+    rated_only: usize,
     pub filter: Filter,
     pub visible: Vec<usize>,
     order: Vec<usize>,
@@ -81,6 +85,7 @@ pub struct Review {
 impl Review {
     pub fn new(marks: Vec<Mark>, start: usize) -> Self {
         Self {
+            ratings: vec![0; marks.len()],
             picks: marks.iter().filter(|&&m| m == Mark::Pick).count(),
             rejects: marks.iter().filter(|&&m| m == Mark::Reject).count(),
             visible: (0..marks.len()).collect(),
@@ -92,6 +97,11 @@ impl Review {
         }
     }
 
+    pub fn restore_ratings(&mut self, ratings: Vec<u8>) {
+        assert_eq!(ratings.len(), self.marks.len());
+        self.ratings = ratings;
+        self.restrict(self.folder.clone());
+    }
     pub fn id(&self) -> Option<usize> {
         self.visible.get(self.pos).copied()
     }
@@ -162,13 +172,17 @@ impl Review {
         self.bounds().len()
     }
     pub fn processed(&self) -> usize {
-        self.picks + self.rejects
+        self.picks + self.rejects + self.rated_only
     }
     pub fn unmarked(&self) -> usize {
         self.total().saturating_sub(self.processed())
     }
     fn restrict(&mut self, folder: Option<(usize, Range<usize>)>) {
         self.folder = folder;
+        self.rated_only = self
+            .bounds()
+            .filter(|&i| self.marks[i] == Mark::None && self.ratings[i] > 0)
+            .count();
         let marks = &self.marks[self.bounds()];
         self.picks = marks.iter().filter(|&&m| m == Mark::Pick).count();
         self.rejects = marks.iter().filter(|&&m| m == Mark::Reject).count();
@@ -177,6 +191,7 @@ impl Review {
         let old = self.anchor().unwrap_or(0);
         let folder =
             folder.filter(|(_, range)| range.start <= range.end && range.end <= self.marks.len());
+        self.min_rating = 0;
         self.restrict(folder);
         self.filter = Filter::All;
         let anchor = if self.bounds().contains(&old) {
@@ -214,12 +229,12 @@ impl Review {
         self.empty_anchor = anchor;
         self.visible.clear();
         let bounds = self.bounds();
-        self.visible.extend(
-            self.order
-                .iter()
-                .copied()
-                .filter(|id| bounds.contains(id) && self.filter.accepts(self.marks[*id])),
-        );
+        self.visible.extend(self.order.iter().copied().filter(|id| {
+            bounds.contains(id)
+                && self.filter.accepts(self.marks[*id])
+                && self.ratings[*id] >= self.min_rating
+                && (self.filter != Filter::Unmarked || self.ratings[*id] == 0)
+        }));
         let at = self.rank.get(anchor).copied().unwrap_or_default();
         self.goto(self.visible.partition_point(|&id| self.rank[id] < at));
     }
@@ -230,7 +245,10 @@ impl Review {
         self.rebuild(anchor);
     }
 
-    fn apply(&mut self, id: usize, mark: Mark) {
+    fn apply(&mut self, id: usize, mark: Mark, stars: u8) {
+        self.rated_only -= usize::from(self.marks[id] == Mark::None && self.ratings[id] > 0);
+        self.ratings[id] = stars;
+        self.rated_only += usize::from(mark == Mark::None && stars > 0);
         self.picks -= usize::from(self.marks[id] == Mark::Pick);
         self.rejects -= usize::from(self.marks[id] == Mark::Reject);
         self.marks[id] = mark;
@@ -238,63 +256,95 @@ impl Review {
         self.rejects += usize::from(mark == Mark::Reject);
     }
 
+    /// Apply one explicit action to a set of catalog IDs. A batch is always
+    /// undone together, including both decisions and star ratings from XMP.
+    pub fn edit(&mut self, changes: impl IntoIterator<Item = (usize, Mark, u8)>) -> usize {
+        let focus = self.anchor().unwrap_or_default();
+        let mut values = Vec::new();
+        let bounds = self.bounds();
+        for (id, mark, stars) in changes {
+            if !bounds.contains(&id)
+                || stars > 5
+                || (self.marks[id], self.ratings[id]) == (mark, stars)
+            {
+                continue;
+            }
+            values.push((id, self.marks[id], self.ratings[id]));
+            self.apply(id, mark, stars);
+        }
+        let count = values.len();
+        if count > 0 {
+            self.history.push(Edit {
+                values,
+                filter: self.filter,
+                min_rating: self.min_rating,
+                folder: self.folder.clone(),
+                focus,
+            });
+            if self.filter != Filter::All || self.min_rating > 0 {
+                self.rebuild(focus);
+            }
+        }
+        count
+    }
+
+    pub fn rate(&mut self, stars: u8, batch: bool) -> bool {
+        let changes: Vec<_> = if batch && !self.selection.is_empty() {
+            self.selection
+                .ids
+                .iter()
+                .map(|&i| (i, self.marks[i], stars))
+                .collect()
+        } else if let Some(i) = self.id() {
+            vec![(i, self.marks[i], stars)]
+        } else {
+            vec![]
+        };
+        self.edit(changes) > 0
+    }
+
+    pub fn rating(&self) -> u8 {
+        self.id().map_or(0, |i| self.ratings[i])
+    }
+    pub fn set_min_rating(&mut self, stars: u8) {
+        if self.filter == Filter::Unmarked && stars > 0 {
+            self.filter = Filter::All;
+        }
+        self.min_rating = stars.min(5);
+        self.set_filter(self.filter);
+    }
+
     pub fn toggle(&mut self, mark: Mark, advance: bool) -> bool {
         let Some(id) = self.id() else {
             return false;
         };
-        let old = self.marks[id];
-        let new_mark = if mark == old { Mark::None } else { mark };
-        if new_mark == old {
+        let new_mark = if mark == self.marks[id] {
+            Mark::None
+        } else {
+            mark
+        };
+        if self.edit([(id, new_mark, self.ratings[id])]) == 0 {
             return false;
         }
-        self.history.push(Edit {
-            values: vec![(id, old)],
-            filter: self.filter,
-            folder: self.folder.clone(),
-            focus: id,
-        });
-        self.apply(id, new_mark);
-        if self.filter != Filter::All {
-            self.rebuild(id);
-        } else if advance {
+        if advance && self.id() == Some(id) {
             self.step(1);
         }
         true
     }
 
     pub fn mark_selection(&mut self, mark: Mark) -> bool {
-        let Some(focus) = self.id() else {
-            return false;
-        };
         let next = if self.selection.ids.iter().all(|&id| self.marks[id] == mark) {
             Mark::None
         } else {
             mark
         };
-        let values: Vec<_> = self
+        let changes: Vec<_> = self
             .selection
             .ids
             .iter()
-            .copied()
-            .filter(|&id| self.marks[id] != next)
-            .map(|id| (id, self.marks[id]))
+            .map(|&i| (i, next, self.ratings[i]))
             .collect();
-        if values.is_empty() {
-            return false;
-        }
-        for &(id, _) in &values {
-            self.apply(id, next);
-        }
-        self.history.push(Edit {
-            values,
-            filter: self.filter,
-            folder: self.folder.clone(),
-            focus,
-        });
-        if self.filter != Filter::All {
-            self.rebuild(focus);
-        }
-        true
+        self.edit(changes) > 0
     }
 
     pub fn undo(&mut self) -> bool {
@@ -304,22 +354,53 @@ impl Review {
         if self.folder != edit.folder {
             self.restrict(edit.folder)
         }
-        for (id, old) in edit.values {
-            self.apply(id, old);
+        for (id, old, stars) in edit.values.into_iter().rev() {
+            self.apply(id, old, stars);
         }
+        self.min_rating = edit.min_rating;
         self.filter = edit.filter;
         self.rebuild(edit.focus);
         true
     }
 
     pub fn ids_marked(&self, mark: Mark) -> impl Iterator<Item = usize> + '_ {
-        self.bounds().filter(move |&id| self.marks[id] == mark)
+        self.bounds()
+            .filter(move |&id| self.marks[id] == mark && self.ratings[id] >= self.min_rating)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn batch_stars_and_decisions_are_independent_reversible_and_filterable() {
+        let mut r = Review::new(vec![Mark::Pick, Mark::None, Mark::Reject, Mark::None], 0);
+        r.select_at(0, false, false);
+        r.select_at(1, true, false);
+        assert!(r.rate(4, true));
+        assert_eq!(r.ratings, [4, 4, 0, 0]);
+        assert_eq!(r.processed(), 3);
+        r.set_min_rating(4);
+        assert_eq!(r.visible, [0, 1]);
+        r.set_filter(Filter::Picks);
+        assert_eq!(r.visible, [0]);
+        r.rate(2, false);
+        assert!(r.is_empty());
+        assert_eq!(r.marks[0], Mark::Pick);
+        assert!(r.undo());
+        assert_eq!(r.visible, [0]);
+        assert!(r.undo());
+        assert_eq!(r.ratings, [0; 4]);
+        assert_eq!(r.unmarked(), 2);
+        assert_eq!(r.min_rating, 0);
+        assert!(!r.rate(6, false));
+        r.edit([(0, Mark::Reject, 3), (1, Mark::None, 4), (1, Mark::Pick, 5)]);
+        assert_eq!(r.ratings, [3, 5, 0, 0]);
+        assert!(r.undo());
+        assert_eq!(r.ratings, [0; 4]);
+        assert_eq!(r.marks, [Mark::Pick, Mark::None, Mark::Reject, Mark::None]);
+    }
 
     #[test]
     fn order_never_changes_file_ids_folder_scopes_or_undo_targets() {

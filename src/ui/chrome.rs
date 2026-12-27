@@ -180,7 +180,9 @@ impl Ui<'_> {
             (
                 Action::More,
                 Icon::More,
-                self.m.modal == Modal::More || self.m.review.filter != Filter::All,
+                self.m.modal == Modal::More
+                    || self.m.review.filter != Filter::All
+                    || self.m.review.min_rating > 0,
             ),
             (
                 Action::Appearance,

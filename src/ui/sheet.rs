@@ -76,7 +76,7 @@ impl Ui<'_> {
         let review = &self.m.review;
         let filters = [
             (Filter::All, "全部", Icon::Image, review.total()),
-            (Filter::Picks, "星标", Icon::Star, review.picks),
+            (Filter::Picks, "保留", Icon::Flag, review.picks),
             (Filter::Rejects, "待删", Icon::Reject, review.rejects),
             (
                 Filter::Unmarked,
@@ -102,7 +102,7 @@ impl Ui<'_> {
             if matches!(review.filter, Filter::Picks | Filter::Rejects) {
                 let r = rect(self.l.window.w - 143., BAR + 6., 118., 33.);
                 if review.filter == Filter::Picks {
-                    self.button(r, Action::Export(Target::Picks), "导出星标", 0, JADE);
+                    self.button(r, Action::Export(Target::Picks), "导出保留", 0, JADE);
                 } else {
                     self.button(r, Action::Delete(Target::Rejects), "清理待删", 0, DANGER);
                 }
@@ -198,7 +198,7 @@ impl Ui<'_> {
             (
                 Action::Export(Target::Picks),
                 Icon::Export,
-                "导出星标",
+                "导出保留",
                 review.picks > 0,
             ),
             (
@@ -241,7 +241,14 @@ impl Ui<'_> {
         }
         let n = selection.len();
         let previews = view.w > 900.;
-        let w = if previews { 580. } else { 480. };
+        let show_stars = view.w >= 620.;
+        let w = if previews {
+            684.
+        } else if show_stars {
+            584.
+        } else {
+            480.
+        };
         let r = rect(view.cx() - w * 0.5, view.b() - 69., w, 53.);
         for (offset, opacity) in [(10., 8), (6., 12), (3., 17)] {
             self.c.rounded(
@@ -275,6 +282,9 @@ impl Ui<'_> {
             }
         }
         let line = r.r() - 371.;
+        if show_stars {
+            self.stars(rect(line - 101., y, 100., 35.), true);
+        }
         self.c
             .fill(rect(line + 6., r.cy() - 10., 1., 20.), 0x32f3faf6);
         let all = n == self.m.review.len();
@@ -291,8 +301,8 @@ impl Ui<'_> {
             (Action::SelectAll, Icon::Select, "全选", 0xe3f4ed, all),
             (
                 Action::Mark(Mark::Pick),
-                if star { Icon::Starred } else { Icon::Star },
-                "星标",
+                if star { Icon::Flagged } else { Icon::Flag },
+                "保留",
                 0xffdb9e,
                 star,
             ),
@@ -400,6 +410,25 @@ impl Ui<'_> {
                     self.c.rounded(r.centered(26., 2.), 1., LINE);
                 }
             }
+            let rating = self.m.review.ratings[id];
+            if rating > 0 && r.w >= 72. && r.h >= 50. {
+                let badge = rect(r.x + 6., r.b() - 24., 33., 18.);
+                self.c.rounded(badge, 4., 0xc61b1a18);
+                self.c.icon(
+                    rect(badge.x + 3., badge.y, 13., 18.),
+                    Icon::Starred,
+                    12.,
+                    0xffcf7d,
+                );
+                self.c.text(
+                    rect(badge.x + 16., badge.y, 14., 18.),
+                    &rating.to_string(),
+                    11.,
+                    true,
+                    0xffedd4,
+                    Center,
+                );
+            }
             let small = r.w < 76. || r.h < 72.;
             let wh = if small { 17. } else { 21. };
             let margin = if small { 4. } else { 8. };
@@ -438,9 +467,9 @@ impl Ui<'_> {
                     self.c.icon(
                         badge,
                         if mark == Mark::Pick {
-                            Icon::Starred
+                            Icon::Flagged
                         } else {
-                            Icon::Star
+                            Icon::Flag
                         },
                         wh * 0.72,
                         if mark == Mark::Pick || self.hot(Action::TilePick(pos)) {

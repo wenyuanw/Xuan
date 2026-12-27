@@ -51,7 +51,7 @@ impl Ui<'_> {
         let mut row = rect(r.x + 7., r.y + 7., r.w - 14., 31.);
         for (filter, ico, text, n) in [
             (Filter::All, Icon::Image, "全部照片", self.m.review.total()),
-            (Filter::Picks, Icon::Star, "星标", self.m.review.picks),
+            (Filter::Picks, Icon::Flag, "保留", self.m.review.picks),
             (Filter::Rejects, Icon::Reject, "待删", self.m.review.rejects),
             (
                 Filter::Unmarked,
@@ -87,7 +87,7 @@ impl Ui<'_> {
             (
                 Action::Arrange,
                 Icon::Down,
-                "排序方式",
+                "排序与星级",
                 self.m.prefs.order.by.label(),
             ),
             (Action::Speed, Icon::Fast, "连翻速度", pace.as_str()),
@@ -116,7 +116,7 @@ impl Ui<'_> {
 
     pub(super) fn arrange(&mut self) {
         use crate::order::{Order, Sort};
-        let r = self.popover(self.m.menu_pos.x - 194., BAR - 4., 242., 302.);
+        let r = self.popover(self.m.menu_pos.x - 194., BAR - 4., 242., 418.);
         let order = self.m.prefs.order;
         let mut row = rect(r.x + 7., r.y + 7., r.w - 14., 34.);
         for by in [
@@ -125,6 +125,7 @@ impl Ui<'_> {
             Sort::Taken,
             Sort::Modified,
             Sort::Size,
+            Sort::Rating,
         ] {
             let active = order.by == by;
             if active {
@@ -132,7 +133,14 @@ impl Ui<'_> {
             }
             self.menu_row(
                 row,
-                Action::SetOrder(Order { by, ..order }),
+                Action::SetOrder(Order {
+                    by,
+                    descending: if by == Sort::Rating && !active {
+                        true
+                    } else {
+                        order.descending
+                    },
+                }),
                 if active { Icon::Check } else { Icon::Image },
                 by.label(),
                 if by == Sort::Taken { "EXIF" } else { "" },
@@ -160,6 +168,27 @@ impl Ui<'_> {
                 label,
                 if on { TINT } else { RAISED },
                 if on { JADE } else { INK },
+            );
+        }
+        self.c
+            .fill(rect(row.x + 7., row.y + 46., row.w - 14., 1.), LINE);
+        self.c.text(
+            rect(row.x + 10., row.y + 53., 212., 25.),
+            "最低星级",
+            12.,
+            true,
+            MUTED,
+            Left,
+        );
+        for n in 0..=5u8 {
+            let b = rect(row.x + f32::from(n) * 38., row.y + 83., 35., 30.);
+            let active = self.m.review.min_rating == n;
+            self.button(
+                b,
+                Action::MinRating(n),
+                ["不限", "1", "2", "3", "4", "5"][n as usize],
+                if active { TINT } else { RAISED },
+                if active { JADE } else { TEXT },
             );
         }
         let n = self.m.review.total();
@@ -383,7 +412,15 @@ impl Ui<'_> {
     pub(super) fn context(&mut self) {
         let p = self.m.menu_pos;
         let target = self.m.focus_target();
-        let r = self.popover(p.x, p.y, 240., 293.);
+        let r = self.popover(p.x, p.y, 240., 332.);
+        self.stars(rect(r.x + 13., r.y + 37., 126., 31.), false);
+        self.button(
+            rect(r.x + 150., r.y + 37., 76., 31.),
+            Action::Rate(0),
+            "清除评分",
+            0,
+            MUTED,
+        );
         let n = self.m.review.selection.len();
         let label = if n > 1 {
             format!("已选中 {} 张照片", count(n))
@@ -419,11 +456,11 @@ impl Ui<'_> {
             (Action::OpenPhoto, Icon::Viewer, "打开照片", "Enter", INK),
             (
                 Action::Mark(Mark::Pick),
-                Icon::Star,
+                Icon::Flag,
                 if all_picked {
-                    "取消星标"
+                    "取消保留"
                 } else {
-                    "添加星标"
+                    "标为保留"
                 },
                 "P",
                 INK,
@@ -465,7 +502,7 @@ impl Ui<'_> {
         .into_iter()
         .enumerate()
         {
-            let y = r.y + 37. + i as f32 * 34. + if i == 6 { 9. } else { 0. };
+            let y = r.y + 76. + i as f32 * 34. + if i == 6 { 9. } else { 0. };
             if i == 6 {
                 self.c.fill(rect(r.x + 15., y - 5., r.w - 30., 1.), LINE);
             }

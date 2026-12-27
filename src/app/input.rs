@@ -114,11 +114,11 @@ impl App {
                 VK_DELETE => Action::Delete(Target::Rejects),
                 VK_Z => {
                     if self.m.review.undo() {
-                        self.m.changed();
+                        self.m.decisions_changed();
                         self.changed();
-                        self.notify("已撤销上次标记");
+                        self.notify("已撤销上次标记或评分");
                     } else {
-                        self.notify("没有可以撤销的标记");
+                        self.notify("没有可以撤销的标记或评分");
                     }
                     return Effect::None;
                 }
@@ -168,7 +168,11 @@ impl App {
                 VK_ESCAPE if self.m.grid && !self.m.review.selection.is_empty() => Action::Deselect,
                 VK_ESCAPE if self.m.grid => Action::ToggleGrid,
                 VK_ESCAPE if self.m.info => Action::ToggleInfo,
-                VK_ESCAPE if self.m.review.filter != Filter::All => Action::Filter(Filter::All),
+                VK_ESCAPE
+                    if self.m.review.filter != Filter::All || self.m.review.min_rating > 0 =>
+                {
+                    Action::Filter(Filter::All)
+                }
                 VK_RETURN if self.m.grid => Action::ToggleGrid,
                 VK_RETURN => Action::ToggleFull,
                 VK_L => {
@@ -197,8 +201,14 @@ impl App {
                 VK_X => Action::Mark(Mark::Reject),
                 VK_U => Action::Mark(Mark::None),
                 VK_DELETE => Action::Delete(self.m.focus_target()),
+                VK_0 | VK_NUMPAD0 if shift => Action::Rate(0),
                 VK_0 | VK_NUMPAD0 => Action::Fit,
-                VK_1 | VK_NUMPAD1 | VK_Z => Action::ToggleZoom,
+                VK_1 | VK_NUMPAD1 => Action::Rate(1),
+                VK_2 | VK_NUMPAD2 => Action::Rate(2),
+                VK_3 | VK_NUMPAD3 => Action::Rate(3),
+                VK_4 | VK_NUMPAD4 => Action::Rate(4),
+                VK_5 | VK_NUMPAD5 => Action::Rate(5),
+                VK_Z => Action::ToggleZoom,
                 VK_OEM_PLUS | VK_ADD => {
                     if self.m.grid {
                         Action::GridLarger
