@@ -39,8 +39,9 @@ impl Ui<'_> {
         let tw = if labels { 78. } else { 42. };
         let tabs = r.centered(tw * modes.len() as f32 + 6., 36.);
         self.c.rounded(tabs, 9., WELL);
-        for (i, (action, icon, title, on)) in modes.into_iter().enumerate() {
-            let cell = rect(tabs.x + 3. + i as f32 * tw, cy - 15., tw, 30.);
+        let mut row = Row::new(tabs.inset(3., 3.), 0.);
+        for (action, icon, title, on) in modes {
+            let cell = row.take(tw);
             if on {
                 self.hit(cell, action);
                 self.c.rounded(

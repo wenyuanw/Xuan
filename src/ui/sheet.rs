@@ -470,7 +470,7 @@ impl Ui<'_> {
             }
             let rating = self.m.review.ratings[id];
             if rating > 0 && r.w >= 72. && r.h >= 50. {
-                let badge = rect(r.x + 6., r.b() - 24., 33., 18.);
+                let badge = Stack(r.inset(6., 6.)).bottom_left(33., 18.);
                 self.c.rounded(badge, 4., 0xc61b1a18);
                 self.c.icon(
                     rect(badge.x + 3., badge.y, 13., 18.),
@@ -490,7 +490,8 @@ impl Ui<'_> {
             let small = r.w < 76. || r.h < 72.;
             let wh = if small { 17. } else { 21. };
             let margin = if small { 4. } else { 8. };
-            let check = rect(r.x + margin, r.y + margin, wh, wh);
+            let overlay = Stack(r.inset(margin, margin));
+            let check = overlay.top_left(wh, wh);
             self.hit(
                 check.inset(-4., -4.).intersection(view),
                 Action::TileCheck(pos),
@@ -507,9 +508,9 @@ impl Ui<'_> {
                 self.c.icon(check, Icon::Check, wh * 0.72, DARK)
             }
             let badge = if small {
-                rect(r.r() - wh - margin, r.b() - wh - margin, wh, wh)
+                overlay.bottom_right(wh, wh)
             } else {
-                rect(r.r() - 31., r.y + 7., 24., 24.)
+                Stack(r.inset(7., 7.)).top_right(24., 24.)
             };
             // Keep the corner target stable between the first mouse move,
             // the hover repaint and mouse-up, even when removing a star.

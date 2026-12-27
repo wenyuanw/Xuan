@@ -62,12 +62,13 @@ impl Ui<'_> {
                 if current { 2. } else { 1. },
             );
         }
+        let overlay = Stack(r.inset(5., 5.));
         if pin {
-            let badge = rect(r.r() - 22., r.y + 5., 17., 17.);
+            let badge = overlay.top_right(17., 17.);
             self.c.rounded(badge, 4., TINT);
             self.c.icon(badge, Icon::Pin, 13., JADE);
         }
-        self.badge(rect(r.x + 5., r.y + 5., 17., 17.), mark);
+        self.badge(overlay.top_left(17., 17.), mark);
     }
 
     pub(super) fn recent_strip(&mut self) {

@@ -7,11 +7,9 @@ impl Ui<'_> {
         let head = rect(r.x + 18., r.y + 7., r.w - 36., 32.);
         self.c.text(head, "外观", 14., true, INK, Left);
         self.c.text(head, "L", 12., false, MUTED, Right);
-        for (i, theme) in [Theme::Light, Theme::Dark, Theme::System]
-            .into_iter()
-            .enumerate()
-        {
-            let card = rect(r.x + 13. + i as f32 * 102., r.y + 46., 96., 99.);
+        let mut cards = Row::new(rect(r.x + 13., r.y + 46., r.w - 26., 99.), 6.);
+        for theme in [Theme::Light, Theme::Dark, Theme::System] {
+            let card = cards.take(96.);
             let selected = self.m.prefs.theme == theme;
             let a = Action::SetTheme(theme);
             self.button_bg(card, a, if selected { ACCENT_BG } else { 0 }, RAISED, 8.);

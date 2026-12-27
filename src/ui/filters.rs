@@ -57,16 +57,14 @@ impl Ui<'_> {
             );
         }
         let y = r.y + 49. + extra;
-        for (i, (flag, title, n)) in [
+        let mut states = Row::new(rect(left, y, width, 58.), 6.);
+        for (flag, title, n) in [
             (Filter::All, "全部", review.total()),
             (Filter::Picks, "保留", review.picks),
             (Filter::Rejects, "待删", review.rejects),
             (Filter::Unmarked, "未处理", review.unmarked()),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let b = rect(left + i as f32 * 75., y, 69., 58.);
+        ] {
+            let b = states.take(69.);
             let active = review.filter == flag;
             let fg = if active { ACCENT } else { INK };
             self.button_bg(
@@ -204,19 +202,17 @@ impl Ui<'_> {
             15.,
             false,
         );
-        for (i, by) in [
+        let mut options = Column::new(rect(r.x + 9., r.y + 49., r.w - 18., r.h - 116.), 2.);
+        for by in [
             Sort::Folders,
             Sort::Name,
             Sort::Taken,
             Sort::Modified,
             Sort::Size,
             Sort::Rating,
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        ] {
             let active = by == order.by;
-            let b = rect(r.x + 9., r.y + 49. + i as f32 * 38., r.w - 18., 36.);
+            let b = options.take(36.);
             let next = Order {
                 by,
                 descending: order.descending || by == Sort::Rating && !active,
@@ -255,14 +251,10 @@ impl Ui<'_> {
             .fill(rect(r.x + 16., r.b() - 67., r.w - 32., 1.), LINE);
         let group = rect(r.x + 15., r.b() - 53., r.w - 30., 38.);
         self.c.rounded(group, 8., WELL);
+        let mut directions = Row::new(group.inset(3., 3.), 0.);
         for (descending, label) in [(false, "升序"), (true, "降序")] {
             let on = descending == order.descending;
-            let cell = rect(
-                group.x + 3. + if descending { 145. } else { 0. },
-                group.y + 3.,
-                145.,
-                32.,
-            );
+            let cell = directions.take((group.w - 6.) * 0.5);
             self.button_bg(
                 cell,
                 Action::SetOrder(Order {

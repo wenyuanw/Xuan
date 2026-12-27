@@ -92,8 +92,9 @@ impl Ui<'_> {
             &format!("{} 张", count(self.m.catalog.photos.len())),
             if global { JADE } else { TEXT },
         );
-        for (slot, (i, dir)) in dirs.iter().enumerate().skip(start).take(page).enumerate() {
-            let row = rect(all.x, r.y + 85. + slot as f32 * 49., all.w, 47.);
+        let mut rows = Column::new(rect(all.x, r.y + 85., all.w, r.h - 201.), 2.);
+        for (i, dir) in dirs.iter().enumerate().skip(start).take(page) {
+            let row = rows.take(47.);
             let selected = self.m.review.folder() == Some(i);
             let main = rect(row.x, row.y, row.w - 81., row.h);
             self.button_bg(

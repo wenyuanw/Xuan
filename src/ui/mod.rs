@@ -11,6 +11,8 @@ use crate::{
 
 mod assist;
 mod chrome;
+mod components;
+use components::*;
 mod compare;
 mod dialog;
 mod facets;

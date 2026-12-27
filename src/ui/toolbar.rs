@@ -280,11 +280,9 @@ impl Ui<'_> {
     }
     pub(super) fn pace_menu(&mut self) {
         let r = self.photo_popover(236., 239., "连翻速度", "Shift + S");
-        for (i, pace) in [Pace::Slow, Pace::Normal, Pace::Fast]
-            .into_iter()
-            .enumerate()
-        {
-            let row = rect(r.x + 8., r.y + 44. + i as f32 * 36., r.w - 16., 34.);
+        let mut options = Column::new(rect(r.x + 8., r.y + 44., r.w - 16., r.h - 44.), 2.);
+        for pace in [Pace::Slow, Pace::Normal, Pace::Fast] {
+            let row = options.take(34.);
             let on = pace == self.m.prefs.pace;
             self.button_bg(
                 row,
