@@ -1,5 +1,5 @@
-# Bundle only the release EXE and QuickStart.txt. Run build.ps1 -Installer
-# to refresh both first. TestId selects an isolated installer test identity.
+# Bundle the release EXE, decoder and guides. Run build.ps1 -Installer
+# to refresh the application first. TestId selects an isolated installer test identity.
 param(
     [ValidatePattern('^[0-9a-f]{32}$')][string]$TestId
 )
@@ -19,7 +19,8 @@ try {
     if (!$iscc -or !(Test-Path -LiteralPath $iscc -PathType Leaf)) {
         throw 'Install Inno Setup 6.7.3 (or newer 6.x), or set XUAN_ISCC to the full path to ISCC.exe.'
     }
-    $exe=Get-Item -LiteralPath 'dist\Xuan.exe'
+    & .\tools\prepare-libraw.ps1 -Destination dist
+$exe=Get-Item -LiteralPath 'dist\Xuan.exe'
     $version=$exe.VersionInfo.ProductVersion
     if ($exe.VersionInfo.ProductName -ne 'Xuan' -or $version -notmatch '^\d+\.\d+\.\d+$') {
         throw 'Invalid Xuan release version.'

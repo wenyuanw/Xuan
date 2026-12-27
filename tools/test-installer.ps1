@@ -17,6 +17,8 @@ try {
     $target=Join-Path $root '安装测试 & Xuan'
     $viewer=Join-Path $target 'Xuan.exe'
     $guide=Join-Path $target 'QuickStart.txt'
+    $library=Join-Path $target 'Xuan.LibRaw.dll'
+    $notice=Join-Path $target 'Xuan.LibRaw.txt'
     $uninstaller=Join-Path $target 'unins000.exe'
     $startLink=Join-Path $root 'Test Start Menu\Xuan.lnk'
     $desktopLink=Join-Path $root 'Test Desktop\Xuan.lnk'
@@ -32,7 +34,7 @@ try {
         if (($p.ExitCode -ne 0) -ne $ExpectBlock.IsPresent) {throw "$Name exit $($p.ExitCode) -- $log"}
     }
     function Assert-SetupPayload {
-        foreach ($path in @($viewer,$guide)) {
+        foreach ($path in @($viewer,$guide,$library,$notice)) {
             $original=Join-Path 'dist' (Split-Path -Leaf $path)
             if ((Get-FileHash -LiteralPath $path).Hash -ne (Get-FileHash -LiteralPath $original).Hash) {
                 throw "Payload mismatch for $original"
@@ -77,7 +79,7 @@ try {
             Invoke-SetupTest 'uninstall' -Remove
         }
     }
-    foreach ($path in @($viewer,$guide,$key,$uninstaller,$desktopLink,$startLink)) {
+    foreach ($path in @($viewer,$guide,$library,$notice,$key,$uninstaller,$desktopLink,$startLink)) {
         if (Test-Path -LiteralPath $path) {throw "Uninstall left $path"}
     }
     if ([IO.File]::ReadAllText($keep) -ne 'unrelated') {throw 'Uninstall removed an unrelated file'}

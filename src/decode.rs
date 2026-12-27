@@ -1,5 +1,6 @@
 //! WIC instances stay on the thread that owns their COM apartment. Only owned
 //! pixel buffers cross threads. Orientation is applied by D2D, without a copy.
+mod libraw;
 mod screen;
 use crate::{
     catalog::{Asset, Kind, Photo},
@@ -54,6 +55,7 @@ impl Level {
 pub enum Source {
     Embedded,
     Sensor,
+    LibRaw,
     Native,
     Companion,
     Thumbnail,
@@ -195,6 +197,14 @@ impl Decoder {
             if cancel.load(Ordering::Relaxed) {
                 return Err("已取消".into());
             }
+            if level == Level::Sensor
+                && let Some(frame) = libraw::decode(asset, index.info.clone(), level, cancel)
+            {
+                return Ok(frame);
+            }
+            if cancel.load(Ordering::Relaxed) {
+                return Err("已取消".into());
+            }
             // The WIC RAW codec has already applied its own output transform.
             // Do not apply the camera's embedded JPEG profile to it again.
             index.info.adobe_rgb = false;
@@ -220,14 +230,22 @@ impl Decoder {
             // A third-party RAW decoder can already have converted to sRGB.
             index.info.adobe_rgb = false;
         }
-        self.decode_path(&asset.path, level, index.info)
-            .map_err(|e| {
-                if raw {
-                    format!("找不到可用的 RAW 预览 · {e}")
-                } else {
-                    format!("无法解码图像 · {e}")
-                }
-            })
+        let frame = self.decode_path(&asset.path, level, index.info.clone());
+        if raw
+            && (frame.is_err()
+                || (level >= Level::Fast
+                    && frame.as_ref().is_ok_and(|f| f.width.max(f.height) < 640)))
+            && let Some(decoded) = libraw::decode(asset, index.info, level, cancel)
+        {
+            return Ok(decoded);
+        }
+        frame.map_err(|e| {
+            if raw {
+                format!("找不到可用的 RAW 预览 · {e}")
+            } else {
+                format!("无法解码图像 · {e}")
+            }
+        })
     }
 
     pub(crate) fn cached_thumbnail(&self, data: &[u8], info: Info) -> Option<Frame> {

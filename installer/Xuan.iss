@@ -71,6 +71,8 @@ Name: "desktopicon"; Description: "创建桌面快捷方式"; Flags: unchecked
 [Files]
 Source: "{#Viewer}"; DestDir: "{app}"; Flags: replacesameversion
 Source: "..\dist\QuickStart.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Xuan.LibRaw.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\dist\Xuan.LibRaw.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{#Programs}\Xuan"; Filename: "{app}\Xuan.exe"; WorkingDir: "{app}"
@@ -157,8 +159,9 @@ begin
   { Do not claim existing portable copies or an unrelated quick-start file.
     Otherwise a later uninstall could delete files we did not install. }
   if Previous = '' then begin
-    if FileExists(Target + 'Xuan.exe') or FileExists(Target + 'QuickStart.txt') then
-      Result := '此文件夹已有 Xuan.exe 或 QuickStart.txt。请选择其他文件夹，以保留原来的文件。';
+    if FileExists(Target + 'Xuan.exe') or FileExists(Target + 'QuickStart.txt') or
+       FileExists(Target + 'Xuan.LibRaw.dll') or FileExists(Target + 'Xuan.LibRaw.txt') then
+      Result := '此文件夹已包含 Xuan 同名文件。请选择其他文件夹，以保留原来的文件。';
   end else if CompareText(Target, AddBackslash(Previous)) <> 0 then
     Result := '请在原位置更新 Xuan。如需更换目录，请先卸载已安装的版本。'
   else if GetPackedVersion(Target + 'Xuan.exe', Installed) and

@@ -55,9 +55,10 @@ try {
     $out = Join-Path $PSScriptRoot 'dist\QuickStart.txt'
     [IO.File]::WriteAllText($out, ($guide -replace '\r?\n', "`r`n"), [Text.UTF8Encoding]::new($true))
     if ($Package) {
+        & .\tools\prepare-libraw.ps1 -Destination dist
         # Whitelist the deliverables. Test screenshots may contain private photos.
         $archive = Join-Path $PSScriptRoot 'dist\Xuan-Windows-x64.zip'
-        Compress-Archive -LiteralPath @('dist\Xuan.exe', $out) -DestinationPath $archive -Force
+        Compress-Archive -LiteralPath @('dist\Xuan.exe', $out,'dist\Xuan.LibRaw.dll','dist\Xuan.LibRaw.txt') -DestinationPath $archive -Force
         Write-Output $archive
     }
     if ($Installer) { & .\tools\build-installer.ps1 }

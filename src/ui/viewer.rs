@@ -70,6 +70,7 @@ impl Ui<'_> {
                 r,
                 match source {
                     Some(Source::Sensor) => "14 位 RAW  ·  R 返回",
+                    Some(Source::LibRaw) => "LibRaw  ·  R 返回",
                     Some(_) => "系统 RAW  ·  R 返回",
                     None => "正在解码 RAW…",
                 },
@@ -462,6 +463,7 @@ impl Ui<'_> {
                         Source::Thumbnail => "本机缩略图",
                         Source::Embedded => "内嵌 JPEG 预览",
                         Source::Sensor => "14 位 RAW · Xuan",
+                        Source::LibRaw => "RAW · LibRaw",
                         Source::Native if current.level.is_raw() => "系统 RAW 解码",
                         Source::Native => "Windows 解码",
                     },

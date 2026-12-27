@@ -58,8 +58,8 @@ public static class Resources {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive=[IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath 'dist\Xuan-Windows-x64.zip').Path)
     try {
-        if($archive.Entries.Count -ne 2){throw 'Unexpected files in package'}
-        foreach ($name in @('Xuan.exe','QuickStart.txt')){
+        if($archive.Entries.Count -ne 4){throw 'Unexpected files in package'}
+        foreach ($name in @('Xuan.exe','QuickStart.txt','Xuan.LibRaw.dll','Xuan.LibRaw.txt')){
             $entry=$archive.GetEntry($name)
             if (!$entry){throw "Missing $name"}
             $stream=$entry.Open()
@@ -68,5 +68,5 @@ public static class Resources {
             } finally {$stream.Dispose()}
         }
     } finally {$archive.Dispose()}
-    Write-Output "OK Xuan $($exe.VersionInfo.FileVersion) and QuickStart.txt match the package"
+    Write-Output "OK Xuan $($exe.VersionInfo.FileVersion) and the offline decoder and guides match the package"
 } finally {Pop-Location}
