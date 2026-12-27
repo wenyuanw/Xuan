@@ -119,7 +119,10 @@ body,.va{
 .quick{bottom:17px;padding:6px 12px;min-height:38px;border-radius:40px;box-shadow:0 4px 17px #0002;gap:11px;left:50%;transform:translateX(-50%);white-space:nowrap;font:500 12px var(--number)}
 .quick .ticker{width:6px;height:6px;border-radius:50%;background:var(--focus)}
 .quick .pause{height:25px;width:25px;min-width:25px;border-radius:50%;background:#ffffff1c;color:#fff;margin-right:-5px}
-.quick .pause:hover{background:#ffffff38;color:#fff}
+.quick [data-quick]{font:inherit;color:#fff;letter-spacing:.01em}
+.quick [data-quick]:enabled{border-radius:99px;margin:0 -4px;padding:5px 9px;background:#ffffff1c}
+.quick [data-quick]:disabled{opacity:1}
+.quick [data-quick]:enabled:hover,.quick [data-quick]:focus-visible,.quick .pause:hover{background:#ffffff38;color:#fff}
 .quick .pause svg{width:14px;height:14px}
 .darkProjector>.stage{margin:16px var(--gap) 0}
 .edgeNav{position:absolute;inset-inline:6px;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:space-between;pointer-events:none}
@@ -196,7 +199,7 @@ kbd{display:inline-flex;align-items:center;justify-content:center;min-width:18px
 .dual .file strong,.dual header>strong,.referenceMini strong{font:500 13px var(--number);letter-spacing:.18px}
 .flag{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;letter-spacing:.5px;color:var(--muted);background:var(--soft);padding:4px 8px;border-radius:4px}
 .candidate .flag{color:var(--accent);background:var(--wash)}
-.dual .pager{gap:1px;margin-right:-5px}
+.dual .pager{gap:1px}
 .swap{color:var(--muted);font-size:12px}
 .swap svg{width:15px}
 .dual .lens,.dual .stage{background:#0a0f13}
