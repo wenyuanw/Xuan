@@ -482,31 +482,34 @@ impl App {
                 Ok(hits) => {
                     self.hits = hits;
                     if let Some(diag) = self.diagnostics.as_mut() {
+                        let drawn = started.elapsed();
+                        let elapsed = self.navigation_at.elapsed();
+                        let image = self.m.image();
                         diag.state(&self.m);
                         if let Some(t) = canvas.times.as_ref() {
                             diag.phases(
-                                self.m.image().map(|(k, _)| k),
+                                image.map(|(k, _)| k),
                                 initialized,
-                                started.elapsed(),
+                                drawn,
+                                started.elapsed().saturating_sub(drawn),
                                 t,
                             );
                         }
-                    }
-                    if let Some(diag) = self.diagnostics.as_mut()
-                        && let Some((key, frame)) = self.m.image()
-                        && key.level >= Level::Fast
-                        && !self.m.grid
-                        && self.presented != Some(key)
-                    {
-                        self.presented = Some(key);
-                        diag.present(
-                            key,
-                            frame.source,
-                            started.elapsed(),
-                            self.navigation_at.elapsed(),
-                            self.m.loader.memory_bytes(),
-                            canvas.texture_bytes(),
-                        );
+                        if let Some((key, frame)) = image
+                            && key.level >= Level::Fast
+                            && !self.m.grid
+                            && self.presented != Some(key)
+                        {
+                            self.presented = Some(key);
+                            diag.present(
+                                key,
+                                frame.source,
+                                drawn,
+                                elapsed,
+                                self.m.loader.memory_bytes(),
+                                canvas.texture_bytes(),
+                            );
+                        }
                     }
                     // Do one upload only after submitting the foreground image.
                     // If the next key has already arrived, it takes precedence.

@@ -658,7 +658,46 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
 }
 
 // Opt-in measurements for UI tests. No filenames or pixel data are logged.
-pub struct Diagnostics(File, Option<File>, String);
+// File writes may be blocked by the filesystem for hundreds of ms. Keep
+// the two optional profiling streams independent and off the UI thread.
+struct Trace {
+    tx: Option<std::sync::mpsc::Sender<String>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+impl Trace {
+    fn new(mut file: File) -> Option<Self> {
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let thread = std::thread::Builder::new()
+            .name("profile-log".to_owned())
+            .spawn(move || {
+                for mut line in rx {
+                    line.push('\n');
+                    if file.write_all(line.as_bytes()).is_err() {
+                        break;
+                    }
+                }
+            })
+            .ok()?;
+        Some(Self {
+            tx: Some(tx),
+            thread: Some(thread),
+        })
+    }
+    fn write(&self, line: String) {
+        if let Some(tx) = &self.tx {
+            let _ = tx.send(line);
+        }
+    }
+}
+impl Drop for Trace {
+    fn drop(&mut self) {
+        self.tx.take();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+pub struct Diagnostics(Trace, Option<Trace>, String);
 impl Diagnostics {
     pub fn new() -> Option<Self> {
         std::env::var_os("XUAN_PROFILE")?;
@@ -667,11 +706,15 @@ impl Diagnostics {
         let mut file = File::create_new(path).ok()?;
         writeln!(
             file,
-            "id,level,paint_ms,elapsed_ms,cpu_bytes,texture_bytes,source"
+            "id,level,paint_ms,elapsed_ms,cpu_bytes,texture_bytes,source,submitted_qpc"
         )
         .ok()?;
         let path = std::env::temp_dir().join(format!("xuan-actions-{}.log", std::process::id()));
-        Some(Self(file, File::create_new(path).ok(), String::new()))
+        Some(Self(
+            Trace::new(file)?,
+            File::create_new(path).ok().and_then(Trace::new),
+            String::new(),
+        ))
     }
     pub fn state(&mut self, m: &xuan::model::Model) {
         let row = format!(
@@ -703,11 +746,13 @@ impl Diagnostics {
         );
         if row != self.2 {
             if let Some(file) = self.1.as_mut() {
-                let _ = writeln!(file, "{row}");
+                file.write(row.clone());
                 #[cfg(feature = "disk-bench")]
                 {
                     let (reads, misses, forced) = xuan::decode::disk_counts();
-                    let _ = writeln!(file, "unbuffered={reads} fallback={misses} forced={forced}");
+                    file.write(format!(
+                        "unbuffered={reads} fallback={misses} forced={forced}"
+                    ));
                 }
             }
             self.2 = row;
@@ -715,7 +760,7 @@ impl Diagnostics {
     }
     pub fn input(&mut self, kind: &str, p: Point, hit: Action, down: Action) {
         if let Some(file) = self.1.as_mut() {
-            let _ = writeln!(file, "{kind} ({}, {}) {hit:?} {down:?}", p.x, p.y);
+            file.write(format!("{kind} ({}, {}) {hit:?} {down:?}", p.x, p.y));
         }
     }
     pub fn phases(
@@ -723,22 +768,25 @@ impl Diagnostics {
         image: Option<Key>,
         init: Duration,
         frame: Duration,
+        state_log: Duration,
         t: &xuan::paint::DrawTimes,
     ) {
         if let Some(file) = self.1.as_mut() {
             let level = image.map(|k| k.level);
             let id = image.map(|k| k.id).unwrap_or_default();
             let ms = |v: Duration| v.as_secs_f64() * 1000.;
-            let _ = writeln!(
-                file,
-                "stage {id} {level:?} at={:.2} init={:.2} total={:.2} texture={:.2} present={:.2} bytes={}",
+            file.write(format!(
+                "stage {id} {level:?} at={:.2} init={:.2} total={:.2} texture={:.2} present={:.2} bytes={} images={:.2} text={:.2} state_log={:.2}",
                 ms(uptime()),
                 ms(init),
                 ms(frame),
                 ms(t.transfer),
                 ms(t.present),
-                t.uploaded
-            );
+                t.uploaded,
+                ms(t.images),
+                ms(t.text),
+                ms(state_log)
+            ));
         }
     }
     pub fn present(
@@ -750,15 +798,19 @@ impl Diagnostics {
         cpu: usize,
         tex: usize,
     ) {
-        let _ = writeln!(
-            self.0,
-            "{},{:?},{:.2},{:.2},{},{},{source:?}",
+        // Stopwatch.GetTimestamp in the external test driver uses this
+        // same Windows counter. A delayed CSV write remains observable
+        // without being mistaken for a delayed Direct2D submission.
+        let mut qpc = 0_i64;
+        let _ = unsafe { windows::Win32::System::Performance::QueryPerformanceCounter(&mut qpc) };
+        self.0.write(format!(
+            "{},{:?},{:.2},{:.2},{},{},{source:?},{qpc}",
             key.id,
             key.level,
             paint.as_secs_f64() * 1000.,
             elapsed.as_secs_f64() * 1000.,
             cpu,
             tex
-        );
+        ));
     }
 }

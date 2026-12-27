@@ -99,24 +99,26 @@ public class Window {
         }
         var ticks=System.Diagnostics.Stopwatch.Frequency/1000.0;
         double period=1000.0/hz;
-        double[] result=new double[count*2];
+        // Keep legacy observation times in the first two columns. Modern
+        // builds also log the QPC timestamp at D2D submission. This third
+        // series is independent of the time taken to write/read the CSV.
+        double[] result=new double[count*3];
         for(int j=0;j<result.Length;j++) result[j]=-1;
         byte[] bytes=new byte[8192];
         string tail="";
-        var timer=System.Diagnostics.Stopwatch.StartNew();
         using(var file=new System.IO.FileStream(log,System.IO.FileMode.Open,System.IO.FileAccess.Read,System.IO.FileShare.ReadWrite,1)) {
             file.Seek(0,System.IO.SeekOrigin.End);
             bool high=timeBeginPeriod(1)==0;
             try {
                 int sent=0;
                 double next=0;
-                timer.Restart();
-                while(sent<count || timer.Elapsed.TotalMilliseconds<next+250) {
-                    double now=timer.ElapsedTicks/ticks;
+                long start=System.Diagnostics.Stopwatch.GetTimestamp();
+                while(sent<count || (System.Diagnostics.Stopwatch.GetTimestamp()-start)/ticks<next+250) {
+                    double now=(System.Diagnostics.Stopwatch.GetTimestamp()-start)/ticks;
                     if(sent<count && now>=next) {
                         Check();
                         int code=route[sent+1]<route[sent] ? 37 : 39;
-                        result[2*sent]=timer.ElapsedTicks/ticks;
+                        result[2*sent]=(System.Diagnostics.Stopwatch.GetTimestamp()-start)/ticks;
                         if(!PostMessage(hwnd,0x100,(IntPtr)code,(IntPtr)1) ||
                            !PostMessage(hwnd,0x101,(IntPtr)code,(IntPtr)unchecked((int)0xc0000001)))
                             throw new Exception("Input delivery failed");
@@ -125,7 +127,7 @@ public class Window {
                     }
                     int n=file.Read(bytes,0,bytes.Length);
                     if(n>0) {
-                        double seen=timer.ElapsedTicks/ticks;
+                        double seen=(System.Diagnostics.Stopwatch.GetTimestamp()-start)/ticks;
                         string[] rows=(tail+Encoding.ASCII.GetString(bytes,0,n)).Split('\n');
                         tail=rows[rows.Length-1];
                         for(int i=0;i<rows.Length-1;i++){
@@ -135,6 +137,16 @@ public class Window {
                             // A target can occur several times on the 12/4 route.
                             // Never credit a later revisit to an earlier missed key.
                             int j=backtrack ? sent-1 : (reverse ? route[1]-id : id-route[1]);
+                            long stamp;
+                            if(fields.Length>=8 && long.TryParse(fields[7],out stamp) && stamp>=start) {
+                                double submitted=(stamp-start)/ticks;
+                                int at=j;
+                                // Attribute repeat visits to the most recent
+                                // request at submit time, never at log time.
+                                if(backtrack) while(at>=0 && result[2*at]>submitted) at--;
+                                if(at>=0 && at<sent && route[at+1]==id && submitted>=result[2*at] && submitted<=seen && result[2*count+at]<0)
+                                    result[2*count+at]=submitted;
+                            }
                             if(backtrack && (j<0 || route[j+1]!=id)) continue;
                             if(j>=0 && j<sent && result[2*j+1]<0) result[2*j+1]=seen;
                         }

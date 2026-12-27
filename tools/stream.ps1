@@ -98,7 +98,9 @@ Invoke-XuanBenchmark $Album $Binary {
         $rows=for($i=0;$i -lt $Frames;$i++){
             $delay=if($data[2*$i+1] -ge 0){ [math]::Round($data[2*$i+1]-$data[2*$i],3) }
             $id=$route[$i+1]
-            [PSCustomObject]@{id=$id; request_ms=[math]::Round($data[2*$i],3); observed_ms=[math]::Round($data[2*$i+1],3); latency_ms=$delay}
+            $submitted=$data[2*$Frames+$i]
+            $submitDelay=if($submitted -ge 0){[math]::Round($submitted-$data[2*$i],3)}
+            [PSCustomObject]@{id=$id; request_ms=[math]::Round($data[2*$i],3); observed_ms=[math]::Round($data[2*$i+1],3); latency_ms=$delay; submit_latency_ms=$submitDelay}
         }
         $valid=@($rows | Where-Object {$_.observed_ms -ge 0})
         $onTime=@($valid | Where-Object {$_.latency_ms -lt 1000/$Hz}).Count
@@ -125,6 +127,12 @@ Invoke-XuanBenchmark $Album $Binary {
         }
         Write-Output "$pass $rate requests/s, $($valid.Count)/$Frames previews, $onTime within one nominal input interval, CPU $util%, system $system%, first photo $launch ms, reached $final"
         if($valid.Count) { Measure-XuanDistribution 'Input to observed paint (ms)' $valid.latency_ms | Format-Table -AutoSize }
+        $drawn=@($rows|Where-Object {$null -ne $_.submit_latency_ms})
+        if ($drawn.Count) {
+            $within=@($drawn | Where-Object {$_.submit_latency_ms -lt 1000/$Hz}).Count
+            Write-Output "D2D submissions $($drawn.Count)/$Frames, $within within one nominal input interval"
+            Measure-XuanDistribution 'Input to D2D submission (ms)' $drawn.submit_latency_ms | Format-Table -AutoSize
+        }
         $spacing=for($i=1;$i -lt $Frames;$i++) { [math]::Round($data[2*$i]-$data[2*$i-2],3) }
         Measure-XuanDistribution 'Time between requests (ms)' $spacing | Format-Table -AutoSize
         Get-XuanMemory $pass | Format-Table -AutoSize

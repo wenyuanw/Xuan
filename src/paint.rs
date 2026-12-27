@@ -201,6 +201,8 @@ pub struct DrawTimes {
     pub uploaded: usize,
     pub transfer: Duration,
     pub present: Duration,
+    pub text: Duration,
+    pub images: Duration,
 }
 
 pub struct Canvas {
@@ -634,6 +636,7 @@ impl Canvas {
         if s.is_empty() || r.w < 2. || r.h < 2. {
             return;
         }
+        let clock = self.times.as_ref().map(|_| Instant::now());
         let font = Font {
             size: (size * 10.) as u16,
             bold,
@@ -666,6 +669,9 @@ impl Canvas {
                 self.pen(c),
                 D2D1_DRAW_TEXT_OPTIONS_CLIP,
             );
+        }
+        if let (Some(times), Some(clock)) = (&mut self.times, clock) {
+            times.text += clock.elapsed();
         }
     }
 
@@ -755,6 +761,7 @@ impl Canvas {
         let Some(bmp) = self.texture(key, f) else {
             return false;
         };
+        let clock = self.times.as_ref().map(|_| Instant::now());
         let (w, h) = f.oriented();
         let dst = if radius > 0. {
             bounds.cover(w as f32, h as f32)
@@ -801,6 +808,9 @@ impl Canvas {
                 }
                 self.target.SetTransform(&Matrix3x2::identity());
             }
+        }
+        if let (Some(times), Some(clock)) = (&mut self.times, clock) {
+            times.images += clock.elapsed();
         }
         true
     }
