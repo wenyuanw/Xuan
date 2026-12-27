@@ -363,6 +363,17 @@ impl App {
         }
     }
 
+    // Do not move a tile between a click and the second click or while
+    // its selection, drag, context menu or scroll is still in progress.
+    fn grid_in_use(&self) -> bool {
+        self.m.pressed != Action::None
+            || self.grid_click.is_some_and(|t| {
+                t.elapsed().as_millis() < u128::from(unsafe { GetDoubleClickTime() })
+            })
+            || self.m.marquee.is_some()
+            || self.scroll_target.is_some()
+            || self.m.modal != Modal::None
+    }
     pub fn ready(&mut self) {
         let keys = self.m.loader.receive();
         if keys.is_empty() {
@@ -370,8 +381,16 @@ impl App {
             return;
         }
         self.m.finish_eye_zoom();
-        if self.m.learn_dimensions(&keys) && self.m.grid {
-            self.timer(REFLOW, 60);
+        let measured = self.m.learn_dimensions(&keys);
+        if self.m.grid && self.m.grid_pending() {
+            if !self.grid_in_use() && self.m.visible_grid_loaded() {
+                self.cancel_timer(REFLOW);
+                if self.m.settle_grid() {
+                    self.invalidate();
+                }
+            } else if measured {
+                self.timer(REFLOW, 60);
+            }
         }
         let l = self.m.layout();
         let visible = if self.m.grid {
@@ -1288,16 +1307,7 @@ impl App {
             }
             REFLOW => {
                 if self.m.grid {
-                    // Keep targets stable between mouse-up and the second
-                    // click even if a different aspect ratio just arrived.
-                    if self.m.pressed != Action::None
-                        || self.grid_click.is_some_and(|t| {
-                            t.elapsed().as_millis() < u128::from(unsafe { GetDoubleClickTime() })
-                        })
-                        || self.m.marquee.is_some()
-                        || self.scroll_target.is_some()
-                        || self.m.modal != Modal::None
-                    {
+                    if self.grid_in_use() {
                         self.timer(REFLOW, 90);
                     } else if self.m.settle_grid() {
                         self.invalidate();

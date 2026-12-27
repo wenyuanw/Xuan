@@ -792,16 +792,7 @@ impl Diagnostics {
             if m.recent.open { m.recent.ids.len() } else { 0 },
             m.review.id(),
             m.loader.thumbnails().map_or(0, |c| c.hits()),
-            m.grid
-                && !m.review.is_empty()
-                && m.grid_layout().range(m.review.len()).all(|i| {
-                    let key = m.key(m.review.visible[i], m.grid_level());
-                    m.loader.cached(key)
-                        || m.loader.failed(key).is_some()
-                        || m.loader
-                            .thumbnail(key)
-                            .is_some_and(|(source, _)| source.level >= key.level)
-                }),
+            m.visible_grid_loaded(),
             m.review.rating(),
             m.review.min_rating,
             m.sidecars.as_ref().map(|p| (p.changes.len(), p.writes())),

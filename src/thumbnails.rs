@@ -14,7 +14,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, OnceLock,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering},
         mpsc::{self, SyncSender},
     },
     thread,
@@ -27,6 +27,31 @@ const MAGIC: &[u8; 8] = b"XUANTH01";
 const MAX_FILE: u64 = 2 * 1024 * 1024;
 const LIMIT: u64 = 512 * 1024 * 1024;
 const MAX_SIDE: u32 = 850;
+// A full screen at the common 400 px size should fit in one write queue.
+// Constrain bytes too: fine tiles can be many times larger than strip tiles.
+const QUEUE_BYTES: usize = 24 * 1024 * 1024;
+struct Reservation {
+    queued: Arc<AtomicUsize>,
+    size: usize,
+}
+impl Reservation {
+    fn claim(queued: &Arc<AtomicUsize>, size: usize) -> Option<Self> {
+        queued
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+                used.checked_add(size).filter(|&n| n <= QUEUE_BYTES)
+            })
+            .ok()?;
+        Some(Self {
+            queued: queued.clone(),
+            size,
+        })
+    }
+}
+impl Drop for Reservation {
+    fn drop(&mut self) {
+        self.queued.fetch_sub(self.size, Ordering::Relaxed);
+    }
+}
 const HEADER: usize = 8 + 8 + 8 + 4 + 4 + 2;
 #[derive(Clone, Copy)]
 pub(crate) struct Ticket {
@@ -50,7 +75,8 @@ struct Storage {
 }
 pub struct Thumbnails {
     disk: Arc<Storage>,
-    sender: OnceLock<SyncSender<Pending>>,
+    sender: OnceLock<SyncSender<(Reservation, Pending)>>,
+    queued: Arc<AtomicUsize>,
 }
 fn hash(data: impl Hash) -> u64 {
     let mut digest = DefaultHasher::new();
@@ -68,6 +94,7 @@ impl Thumbnails {
                 hits: AtomicU64::new(0),
             }),
             sender: OnceLock::new(),
+            queued: Arc::new(AtomicUsize::new(0)),
         }
     }
     pub fn enable(&self, value: bool) {
@@ -148,8 +175,11 @@ impl Thumbnails {
         {
             return;
         }
+        let Some(slot) = Reservation::claim(&self.queued, f.size()) else {
+            return;
+        };
         let tx = self.sender.get_or_init(|| {
-            let (tx, rx) = mpsc::sync_channel::<Pending>(10);
+            let (tx, rx) = mpsc::sync_channel::<(Reservation, Pending)>(96);
             let disk = self.disk.clone();
             let _ = thread::Builder::new()
                 .name("grid-cache".into())
@@ -158,7 +188,7 @@ impl Thumbnails {
                         let _ = SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
                     }
                     let mut writes = 0usize;
-                    for p in rx {
+                    for (_slot, p) in rx {
                         if !disk.accept(p.ticket) {
                             continue;
                         }
@@ -177,14 +207,17 @@ impl Thumbnails {
                 });
             tx
         });
-        let _ = tx.try_send(Pending {
-            ticket: t,
-            width: f.width,
-            height: f.height,
-            original: (f.info.width, f.info.height),
-            orientation: f.info.orientation,
-            pixels: f.pixels.clone(),
-        });
+        let _ = tx.try_send((
+            slot,
+            Pending {
+                ticket: t,
+                width: f.width,
+                height: f.height,
+                original: (f.info.width, f.info.height),
+                orientation: f.info.orientation,
+                pixels: f.pixels.clone(),
+            },
+        ));
     }
 }
 impl Storage {
@@ -282,6 +315,20 @@ fn prune(root: &Path, limit: u64) -> io::Result<usize> {
 mod tests {
     use super::*;
     use crate::catalog::{Asset, Kind};
+    #[test]
+    fn queue_reserves_bytes_before_cloning_and_immediately_releases_dropped_jobs() {
+        let queued = Arc::new(AtomicUsize::new(0));
+        let loads: Vec<_> = (0..40)
+            .map(|_| Reservation::claim(&queued, 400 * 267 * 4).unwrap())
+            .collect();
+        assert!(Reservation::claim(&queued, QUEUE_BYTES).is_none());
+        assert!(Reservation::claim(&queued, usize::MAX).is_none());
+        drop(loads);
+        let (tx, _rx) = mpsc::sync_channel(0);
+        let _ = tx.try_send(Reservation::claim(&queued, QUEUE_BYTES).unwrap());
+        assert_eq!(queued.load(Ordering::Relaxed), 0);
+    }
+
     #[test]
     fn roundtrip_keeps_orientation_and_rejects_stale_and_corrupt_data() {
         let root = std::env::temp_dir().join(format!(

@@ -571,6 +571,20 @@ impl Model {
     pub fn grid_pending(&self) -> bool {
         self.sheet.pending()
     }
+    pub fn visible_grid_loaded(&self) -> bool {
+        if !self.grid || self.review.is_empty() {
+            return false;
+        }
+        let level = self.grid_level();
+        self.grid_layout().range(self.review.len()).all(|i| {
+            let key = self.key(self.review.visible[i], level);
+            self.loader.cached(key)
+                || self
+                    .loader
+                    .thumbnail(key)
+                    .is_some_and(|(k, _)| k.level >= level)
+        })
+    }
     pub fn settle_grid(&mut self) -> bool {
         if !self.grid {
             return false;
