@@ -12,6 +12,7 @@ mod assist;
 mod chrome;
 mod compare;
 mod dialog;
+mod facets;
 mod gallery;
 mod menus;
 mod sheet;

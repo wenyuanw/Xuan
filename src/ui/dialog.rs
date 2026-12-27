@@ -58,6 +58,7 @@ impl Ui<'_> {
         match self.m.modal {
             Modal::None => (),
             Modal::Assist => self.assist_panel(),
+            Modal::Parameters => self.parameters(),
             Modal::Sidecars | Modal::ReadStars | Modal::SaveStars => self.sidecar_dialog(),
             Modal::Help => self.help(),
             Modal::Delete { scope, target } | Modal::Export { scope, target } => {
@@ -250,7 +251,7 @@ impl Ui<'_> {
             .fill(rect(r.x + 26., r.b() - 59., r.w - 52., 1.), LINE);
         self.c.text(
             rect(r.x + 26., r.b() - 47., r.w - 52., 28.),
-            "O 排序与星级筛选    B 辅助选片    M 同步 XMP    Ctrl + 1 全部",
+            "O 排序和星级    D 拍摄参数    B 辅助选片    M 同步 XMP    Ctrl + 1 全部",
             12.5,
             false,
             MUTED,

@@ -749,8 +749,16 @@ impl Diagnostics {
         ))
     }
     pub fn state(&mut self, m: &xuan::model::Model) {
+        let targets = if m.grid && !m.grid_pending() && m.review.len() >= 2 {
+            let grid = m.grid_layout();
+            let a = grid.item(0).center();
+            let b = grid.item(1).center();
+            format!("{:.0},{:.0},{:.0},{:.0}", a.x, a.y, b.x, b.y)
+        } else {
+            String::new()
+        };
         let row = format!(
-            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={} compare={} pin={:?} link={} split={:.0} zoom={:.2} left={:.2} filter={:?} todo={} order={:?} desc={} indexed={} rewind={} recent={} item={:?} grid_hits={} grid_ready={} rating={} min_rating={} xmp={:?} inspecting={} paused={} measured={:?} view={:?} swept={}",
+            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={} compare={} pin={:?} link={} split={:.0} zoom={:.2} left={:.2} filter={:?} todo={} order={:?} desc={} indexed={} rewind={} recent={} item={:?} grid_hits={} grid_ready={} rating={} min_rating={} xmp={:?} inspecting={} paused={} measured={:?} view={:?} swept={} tiles={targets}",
             m.catalog.folders.len(),
             m.review.len(),
             m.grid,

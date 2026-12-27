@@ -22,6 +22,7 @@ use std::{
 pub enum View {
     #[default]
     All,
+    Exif,
     Bursts,
     Similar,
     Copies,
@@ -37,6 +38,7 @@ impl View {
     pub fn title(self) -> &'static str {
         match self {
             Self::All => "全部照片",
+            Self::Exif => "参数筛选",
             Self::Bursts => "连拍组",
             Self::Similar => "相似组",
             Self::Copies => "相同预览",

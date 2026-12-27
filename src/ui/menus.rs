@@ -193,18 +193,18 @@ impl Ui<'_> {
                 if active { JADE } else { TEXT },
             );
         }
-        let n = self.m.review.total();
-        self.c.text(
-            rect(r.x + 10., r.b() - 58., r.w - 20., 48.),
-            &format!(
-                "已标记 {} / {} 张",
-                count(self.m.review.processed()),
-                count(n)
-            ),
-            12.,
-            false,
-            MUTED,
-            Center,
+        let key = rect(r.x + 7., r.b() - 45., r.w - 14., 37.);
+        self.menu_row(
+            key,
+            Action::Parameters,
+            Icon::Search,
+            "按拍摄参数筛选",
+            "D",
+            if self.m.review.criteria().is_some() {
+                JADE
+            } else {
+                TEXT
+            },
         );
     }
 

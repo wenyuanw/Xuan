@@ -229,6 +229,14 @@ fn main() -> Result<()> {
         m.assist.report = Some(report);
         m.shots = shots;
         shot(&mut m, "assistant", 1152, 720, 1.)?;
+        m.modal = Modal::Parameters;
+        let mut panel = xuan::facets::Panel::default();
+        panel.field = 5;
+        panel.refresh(&m.catalog, &m.shots, m.review.bounds());
+        panel.toggle(0);
+        panel.refresh(&m.catalog, &m.shots, m.review.bounds());
+        m.parameters = Some(panel);
+        shot(&mut m, "parameters", 1060, 690, 1.)?;
         m.modal = Modal::None;
         for (i, stars) in [5, 3, 0, 4, 2, 0]
             .into_iter()

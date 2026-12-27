@@ -61,6 +61,9 @@ impl ContactSheet {
         self.pending = true;
         true
     }
+    pub fn pending(&self) -> bool {
+        self.pending
+    }
     pub fn settle(&mut self) -> bool {
         if !std::mem::take(&mut self.pending) {
             return false;

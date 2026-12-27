@@ -82,11 +82,14 @@ impl Ui<'_> {
         }
         let view = self.m.review.view();
         let scoped = view != crate::analysis::View::All;
-        let name = if scoped {
+        let mut name = if scoped {
             format!("{}  ·  {}", view.title(), count(self.m.review.len()))
         } else {
             self.m.active_folder_name()
         };
+        if self.m.review.min_rating > 0 {
+            name = format!("{}★+  ·  {name}", self.m.review.min_rating);
+        }
         let active = !self.m.catalog.folders.is_empty();
         let end = tabs.x - if self.m.grid { 98. } else { 22. };
         if self.m.grid && !self.m.review.is_empty() {
@@ -209,6 +212,7 @@ impl Ui<'_> {
                 Action::More,
                 Icon::More,
                 self.m.modal == Modal::More
+                    || view == crate::analysis::View::Exif
                     || self.m.review.filter != Filter::All
                     || self.m.review.min_rating > 0,
             ),
@@ -224,7 +228,9 @@ impl Ui<'_> {
             (
                 Action::Assist,
                 Icon::Spark,
-                self.m.modal == Modal::Assist || self.m.assist.progress.is_some() || scoped,
+                self.m.modal == Modal::Assist
+                    || self.m.assist.progress.is_some()
+                    || scoped && view != crate::analysis::View::Exif,
             ),
             (Action::ToggleInfo, Icon::Info, self.m.info),
             (Action::ToggleZoom, Icon::Search, self.m.zoom.active()),

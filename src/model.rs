@@ -116,6 +116,7 @@ pub enum Modal {
     None,
     Help,
     Assist,
+    Parameters,
     Sidecars,
     ReadStars,
     SaveStars,
@@ -172,6 +173,11 @@ pub enum Action {
     ToggleFull,
     Help,
     Assist,
+    Parameters,
+    Field(usize),
+    Value(usize),
+    Page(isize),
+    ResetQuery,
     Study,
     PauseStudy,
     StudyEyes,
@@ -244,7 +250,8 @@ impl Action {
             OpenPhoto => "单张看图  ·  Enter",
             ShowGrid => "网格选片  ·  G",
             More => "筛选、排序与设置",
-            Arrange => "排序与星级筛选  ·  O",
+            Arrange => "排序、星级和拍摄参数筛选  ·  O",
+            Parameters => "按相机、镜头及拍摄参数筛选  ·  D",
             ToggleGrid if m.grid => "返回单张  ·  G",
             ToggleGrid => "网格视图  ·  G",
             ToggleInfo => "照片信息  ·  I",
@@ -341,6 +348,7 @@ pub struct Model {
     pub review: Review,
     pub assist: Assistance,
     pub shots: Vec<crate::metadata::Info>,
+    pub parameters: Option<crate::facets::Panel>,
     pub loader: Loader,
     pub size: Point,
     pub dpi: f32,
@@ -385,6 +393,7 @@ impl Model {
             catalog: Arc::new(Catalog::default()),
             review: Review::default(),
             shots: Vec::new(),
+            parameters: None,
             assist: Assistance::default(),
             loader: Loader::new(wakeup),
             size: pt(1280., 800.),
@@ -447,6 +456,7 @@ impl Model {
         self.catalog = catalog;
         self.review = review;
         self.shots.clear();
+        self.parameters = None;
         self.assist = Assistance::default();
         self.recent = Recent::default();
         self.loading = false;
@@ -554,6 +564,9 @@ impl Model {
             }
         }
         changed
+    }
+    pub fn grid_pending(&self) -> bool {
+        self.sheet.pending()
     }
     pub fn settle_grid(&mut self) -> bool {
         if !self.grid {

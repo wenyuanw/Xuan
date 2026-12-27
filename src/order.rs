@@ -60,7 +60,12 @@ impl Order {
             }
             Sort::Rating => ids.sort_by(|&a, &b| direction(ratings[a].cmp(&ratings[b]))),
             Sort::Taken => {
-                let keys: Vec<_> = info.iter().map(|i| capture_seconds(&i.date)).collect();
+                let keys: Vec<_> = info
+                    .iter()
+                    .map(|i| {
+                        capture_seconds(&i.date).map(|seconds| (seconds, i.millis.unwrap_or(0)))
+                    })
+                    .collect();
                 ids.sort_by(|&a, &b| {
                     match (
                         keys.get(a).copied().flatten(),
@@ -210,6 +215,19 @@ mod tests {
         assert_eq!(ids(Sort::Name, false), [1, 0, 2]);
         assert_eq!(ids(Sort::Taken, false), [0, 2, 1]);
         assert_eq!(ids(Sort::Taken, true), [2, 0, 1]);
+        let same_second = [300, 4, 42].map(|ms| Info {
+            date: "2025:07:08 09:10:11".into(),
+            millis: Some(ms),
+            ..Default::default()
+        });
+        assert_eq!(
+            Order {
+                by: Sort::Taken,
+                descending: false
+            }
+            .ids(&catalog, &same_second, &[0; 3]),
+            [1, 2, 0]
+        );
         assert_eq!(ids(Sort::Size, false), [2, 1, 0]);
         assert_eq!(ids(Sort::Modified, true), [2, 1, 0]);
     }

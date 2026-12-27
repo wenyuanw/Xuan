@@ -119,10 +119,25 @@ Invoke-XuanBenchmark $PSScriptRoot $Binary {
             Wait-CullingState 'modal=None .*rating=5 .*xmp=None' 'XMP round trip'
         } else {
             Wait-CullingState 'stars=1 rejects=1 .*order=Rating .*rating=5 ' 'restore marks, ratings and order'
+            $handle.Key(68)
+            Wait-CullingState 'modal=Parameters .*indexed=36' 'on-demand EXIF index'
+            $handle.Key(56)
+            $handle.Key(32)
+            $handle.Key(13)
+            Wait-CullingState 'count=36 .*modal=None .*view=Exif' 'filter by file kind'
+            $handle.Key(68)
+            $handle.Key(46)
+            $handle.Key(27)
+            Wait-CullingState 'modal=None .*view=Exif' 'cancel changes to filters'
+            $handle.Key(8)
+            Wait-CullingState 'modal=None .*view=All' 'leave EXIF scope without analysis'
             $handle.Key(71)
             Wait-CullingState 'grid=true .*grid_hits=[1-9]\d* grid_ready=true' 'read persistent thumbnails'
-            $handle.Click(323,190)
-            $handle.Click(706,190,8)
+            Wait-CullingState 'grid_ready=true .*tiles=\d+,\d+,\d+,\d+' 'settled grid hit targets'
+            $state=[regex]::Matches((Read-XuanLog $log),'(?m)^state .*')[-1].Value
+            if($state -notmatch 'tiles=(\d+),(\d+),(\d+),(\d+)'){throw 'Grid changed before selection'}
+            $handle.Click([double]$Matches[1],[double]$Matches[2])
+            $handle.Click([double]$Matches[3],[double]$Matches[4],8)
             Wait-CullingState 'selected=2 ' 'select two photos'
             $handle.Key(52)
             Wait-CullingState 'selected=2 .*rating=4 ' 'batch rate with two flags intact'
@@ -134,7 +149,10 @@ Invoke-XuanBenchmark $PSScriptRoot $Binary {
             $handle.Key(66)
             Wait-CullingState 'modal=Assist .*inspecting=false .*measured=None' 'local analysis opt-in'
             $handle.Key(13)
-            Wait-CullingState 'modal=Assist .*measured=Some\(36\)' 'analyse fixture previews'
+            $handle.Key(32)
+            Wait-CullingState 'modal=Assist .*inspecting=true paused=true' 'pause a live analysis'
+            $handle.Key(32)
+            Wait-CullingState 'modal=Assist .*measured=Some\(36\)' 'resume and analyse fixture previews'
             $handle.Key(55)
             Wait-CullingState 'count=2 .*grid=true .*view=Copies' 'find two identical previews'
             $handle.Key(66)

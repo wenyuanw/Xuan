@@ -90,7 +90,7 @@ impl App {
 
     pub(super) fn clear_study(&mut self) {
         if self.study.is_none() && self.m.assist.report.take().is_some() {
-            let scoped = self.m.review.view() != View::All;
+            let scoped = !matches!(self.m.review.view(), View::All | View::Exif);
             self.m.review.clear_groups();
             self.m.hover = Action::None;
             if scoped {
@@ -137,7 +137,12 @@ impl App {
             self.invalidate();
             return;
         }
-        self.m.view_assistance(view);
+        if view == View::All && self.m.review.view() == View::Exif {
+            self.m.review.set_view(View::All, vec![], None);
+            self.m.changed();
+        } else {
+            self.m.view_assistance(view);
+        }
         self.changed();
     }
     pub(super) fn assist_key(&mut self, key: VIRTUAL_KEY) -> Effect {

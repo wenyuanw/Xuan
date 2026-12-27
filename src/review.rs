@@ -8,6 +8,7 @@ use std::{collections::BTreeSet, ops::Range, sync::Arc};
 struct Scope {
     view: View,
     mask: Option<Arc<[bool]>>,
+    query: Option<Arc<crate::facets::Query>>,
     count: usize,
 }
 impl Scope {
@@ -227,6 +228,7 @@ impl Review {
             Scope {
                 view,
                 mask: Some(mask.into()),
+                query: None,
                 count,
             }
         };
@@ -236,11 +238,24 @@ impl Review {
         self.rebuild(anchor);
     }
     pub fn clear_groups(&mut self) {
-        if self.view() != View::All {
+        if !matches!(self.view(), View::All | View::Exif) {
             self.set_view(View::All, vec![], None)
         }
         for e in &mut self.history {
-            e.scope = Scope::default();
+            if e.scope.view != View::Exif {
+                e.scope = Scope::default();
+            }
+        }
+    }
+    pub fn criteria(&self) -> Option<&crate::facets::Query> {
+        self.scope.query.as_deref()
+    }
+    pub fn set_criteria(&mut self, query: crate::facets::Query, mask: Vec<bool>) {
+        if query.is_empty() {
+            self.set_view(View::All, vec![], None)
+        } else {
+            self.set_view(View::Exif, mask, None);
+            self.scope.query = Some(Arc::new(query));
         }
     }
     pub fn set_folder(&mut self, folder: Option<(usize, Range<usize>)>) {

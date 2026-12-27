@@ -31,6 +31,9 @@ impl App {
             {
                 return self.activate(Action::Cancel, false);
             }
+            if self.m.modal == Modal::Parameters {
+                return self.parameter_key(key);
+            }
             if self.m.modal == Modal::Assist {
                 return self.assist_key(key);
             }
@@ -201,6 +204,7 @@ impl App {
                     return Effect::None;
                 }
                 VK_O => Action::Arrange,
+                VK_D => Action::Parameters,
                 VK_M => Action::Sidecars,
                 VK_B => Action::Assist,
                 VK_E => Action::EyeZoom,
@@ -543,6 +547,12 @@ impl App {
         self.m.tip_visible = false;
         self.m.pointer = p;
         self.m.pressed = self.hit(p);
+        if matches!(
+            self.m.pressed,
+            Action::Tile(_) | Action::TilePick(_) | Action::TileCheck(_)
+        ) {
+            self.grid_click = Some(Instant::now());
+        }
         self.drag_pan = self.m.pane_zoom(self.m.pressed == Action::Reference).pan;
         if self.m.scanning && self.m.pressed == Action::Scan {
             self.pause_scan();
@@ -671,6 +681,10 @@ impl App {
         }
         self.m.recent.open = false;
         self.stop_motion();
+        if self.m.modal == Modal::Parameters {
+            self.edit_parameters(Action::Page(if delta > 0. { -1 } else { 1 }));
+            return;
+        }
         if let Modal::Folders(start) = self.m.modal {
             let next = start.saturating_add_signed(if delta > 0. { -1 } else { 1 });
             self.m.modal = Modal::Folders(next.min(self.m.catalog.folders.len().saturating_sub(5)));

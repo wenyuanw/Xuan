@@ -21,6 +21,7 @@ use xuan::{
 };
 
 mod assist;
+mod facets;
 mod input;
 mod playback;
 
@@ -69,6 +70,7 @@ pub struct App {
     dirty: bool,
     save_enabled: bool,
     closing: bool,
+    grid_click: Option<Instant>,
     drag_origin: Point,
     drag_base: Option<xuan::review::Selection>,
     drag_scroll: f32,
@@ -131,6 +133,7 @@ impl App {
             dirty: false,
             save_enabled: true,
             closing: false,
+            grid_click: None,
             drag_origin: Point::default(),
             drag_base: None,
             drag_scroll: 0.,
@@ -291,6 +294,7 @@ impl App {
                     match result {
                         Ok(album) => {
                             self.stop_study();
+                            self.grid_click = None;
                             self.indexer = None;
                             self.save_enabled = album.save_enabled;
                             if album.direct_photo {
@@ -605,25 +609,7 @@ impl App {
         self.m.prefs.order = order;
         if order.by == xuan::order::Sort::Taken && self.m.shots.len() != self.m.catalog.photos.len()
         {
-            if self.indexer.is_none() {
-                let album = self.m.catalog.clone();
-                match xuan::task::Task::spawn("photo-dates", move |gate| {
-                    let mut buf = Vec::new();
-                    album
-                        .photos
-                        .iter()
-                        .take_while(|_| gate.ready())
-                        .map(|p| xuan::order::read_info(p, &mut buf))
-                        .collect()
-                }) {
-                    Ok(task) => {
-                        self.indexer = Some(task);
-                        self.timer(INDEX, 100);
-                        self.notify("正在后台读取拍摄时间…");
-                    }
-                    Err(_) => self.notify("无法读取拍摄时间"),
-                }
-            }
+            self.start_index();
             return;
         }
         self.indexer = None;
@@ -633,7 +619,7 @@ impl App {
     fn poll_index(&mut self) {
         let Some(task) = &self.indexer else { return };
         if self.m.pressed != Action::None
-            || self.m.modal != Modal::None
+            || !matches!(self.m.modal, Modal::None | Modal::Parameters)
             || self.m.busy.is_some()
             || self.motion.is_some()
             || self.m.loading
@@ -647,14 +633,22 @@ impl App {
             Ok(info) => {
                 self.indexer = None;
                 self.m.shots = info;
-                self.m.apply_order();
-                self.changed();
-                self.notify("已按拍摄时间排序 · 无时间的照片排在最后");
+                if self.m.prefs.order.by == xuan::order::Sort::Taken {
+                    self.m.apply_order();
+                    self.changed();
+                    self.notify("已按拍摄时间排序 · 无时间的照片排在最后");
+                }
+                if self.m.modal == Modal::Parameters {
+                    self.load_parameters();
+                }
             }
             Err(std::sync::mpsc::TryRecvError::Empty) => self.timer(INDEX, 100),
             Err(_) => {
                 self.indexer = None;
-                self.notify("拍摄时间读取失败");
+                if self.m.modal == Modal::Parameters {
+                    self.m.modal = Modal::None;
+                }
+                self.notify("拍摄信息读取失败");
             }
         }
     }
@@ -842,6 +836,8 @@ impl App {
             if a == Action::Cancel {
                 return Effect::None;
             }
+        } else if self.m.modal == Modal::Parameters {
+            return self.edit_parameters(a);
         } else if self.m.modal != Modal::None {
             match a {
                 Action::StudyEyes if self.m.modal == Modal::Assist && self.study.is_none() => {
@@ -1137,6 +1133,7 @@ impl App {
                 });
                 self.mark_dirty();
             }
+            Action::Parameters => return self.open_parameters(),
             Action::ChooseMember(left) => self.choose_member(left),
             Action::EyeZoom => {
                 if self.m.focus_eyes() {
@@ -1288,7 +1285,12 @@ impl App {
             }
             REFLOW => {
                 if self.m.grid {
+                    // Keep targets stable between mouse-up and the second
+                    // click even if a different aspect ratio just arrived.
                     if self.m.pressed != Action::None
+                        || self.grid_click.is_some_and(|t| {
+                            t.elapsed().as_millis() < u128::from(unsafe { GetDoubleClickTime() })
+                        })
                         || self.m.marquee.is_some()
                         || self.scroll_target.is_some()
                         || self.m.modal != Modal::None
