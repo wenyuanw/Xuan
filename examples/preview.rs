@@ -48,7 +48,10 @@ fn main() -> Result<()> {
         m.request(true);
         let started = Instant::now();
         loop {
-            m.loader.receive();
+            let updates = m.loader.receive();
+            if m.learn_dimensions(&updates) && m.grid {
+                m.settle_grid();
+            }
             let done = if m.review.is_empty() {
                 true
             } else if m.grid {

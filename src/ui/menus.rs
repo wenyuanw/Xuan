@@ -50,12 +50,7 @@ impl Ui<'_> {
         let r = self.popover(self.m.menu_pos.x - 206., BAR - 4., 254., 404.);
         let mut row = rect(r.x + 7., r.y + 7., r.w - 14., 34.);
         for (filter, ico, text, n) in [
-            (
-                Filter::All,
-                Icon::Image,
-                "全部照片",
-                self.m.catalog.photos.len(),
-            ),
+            (Filter::All, Icon::Image, "全部照片", self.m.review.total()),
             (Filter::Picks, Icon::Star, "星标", self.m.review.picks),
             (Filter::Rejects, Icon::Reject, "待删", self.m.review.rejects),
         ] {

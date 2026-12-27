@@ -202,70 +202,10 @@ impl Layout {
         let count = (self.window.w / STRIDE).ceil() as usize + 2;
         first.min(len)..(first + count).min(len)
     }
-
-    pub fn grid(self, width: f32, scroll: f32, count: usize) -> Grid {
-        let view = rect(
-            0.,
-            self.header.b() + 54.,
-            self.window.w,
-            (self.window.h - self.header.b() - 54.).max(1.),
-        );
-        let space = view.w - 2. * RAIL;
-        let gap = 16.;
-        let cols = (((space + gap) / (width + gap)).round() as usize).clamp(2, 20);
-        let cell = (space + gap) / cols as f32;
-        let h = ((cell - gap) / 1.5).round();
-        let stride = h + 43.;
-        let rows = count.div_ceil(cols);
-        let max = (rows as f32 * stride + 10. - view.h).max(0.);
-        Grid {
-            view,
-            cols,
-            cell,
-            h,
-            stride,
-            max,
-            scroll: scroll.clamp(0., max),
-        }
-    }
 }
 
-#[derive(Clone, Copy, Debug)]
-pub struct Grid {
-    pub view: Rect,
-    pub cols: usize,
-    pub cell: f32,
-    pub h: f32,
-    pub stride: f32,
-    pub max: f32,
-    pub scroll: f32,
-}
-
-impl Grid {
-    pub fn range(self, len: usize) -> std::ops::Range<usize> {
-        let first = (self.scroll / self.stride).floor() as usize * self.cols;
-        let rows = (self.view.h / self.stride).ceil() as usize + 1;
-        first.min(len)..(first + rows * self.cols).min(len)
-    }
-    pub fn item(self, pos: usize) -> Rect {
-        rect(
-            RAIL + (pos % self.cols) as f32 * self.cell,
-            self.view.y + 6. + (pos / self.cols) as f32 * self.stride - self.scroll,
-            self.cell - 16.,
-            self.h,
-        )
-    }
-    pub fn reveal(self, pos: usize) -> f32 {
-        let y = (pos / self.cols) as f32 * self.stride;
-        if y < self.scroll {
-            y
-        } else if y + self.stride + 6. > self.scroll + self.view.h {
-            (y + self.stride + 6. - self.view.h).clamp(0., self.max)
-        } else {
-            self.scroll
-        }
-    }
-}
+mod sheet;
+pub use sheet::{ContactSheet, Grid};
 
 #[cfg(test)]
 mod tests {
@@ -304,8 +244,10 @@ mod tests {
             let l = Layout::new(1270., 800., false, false, true, false);
             let offset = l.strip_centered(n - 1, n);
             assert!(l.strip_range(offset, n).contains(&(n - 1)));
-            let grid = l.grid(216., 0., n);
-            let end = l.grid(216., grid.reveal(n - 1), n);
+            let sheet = ContactSheet::default();
+            let ids = (0..n).collect::<Vec<_>>();
+            let grid = sheet.layout(l.stage, 216., 0., &ids, 0);
+            let end = sheet.layout(l.stage, 216., grid.reveal(n - 1), &ids, 0);
             assert!(end.range(n).contains(&(n - 1)));
             assert!(end.item(n - 1).b() <= end.view.b());
         }

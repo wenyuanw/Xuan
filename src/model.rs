@@ -124,6 +124,9 @@ pub enum Action {
     Add,
     Folders,
     Jump(usize),
+    Folder(Option<usize>),
+    Catalog,
+    ScaleGrid,
     RemoveFolder(usize),
     Appearance,
     SetTheme(Theme),
@@ -178,6 +181,8 @@ impl Action {
             Open => "打开文件夹  ·  Ctrl + O",
             Add => "添加文件夹  ·  Ctrl + Shift + O",
             Folders => "管理文件夹  ·  打开或添加多个目录",
+            Catalog => "显示或隐藏侧栏",
+            ScaleGrid => "拖动调整缩略图大小  ·  Ctrl + 滚轮",
             Appearance => "外观  ·  浅色、深色或跟随系统  ·  L",
             TileCheck(_) => "多选  ·  Ctrl 单选 / Shift 连选",
             TilePick(_) => "切换这张照片的星标",
@@ -259,6 +264,8 @@ pub struct Model {
     pub zoom: Zoom,
     pub strip_offset: f32,
     pub grid_offset: f32,
+    pub folder_offset: usize,
+    sheet: ContactSheet,
     pub modal: Modal,
     pub busy: Option<Operation>,
     pub loading: bool,
@@ -296,6 +303,8 @@ impl Model {
             zoom: Zoom::fit(),
             strip_offset: 0.,
             grid_offset: 0.,
+            folder_offset: 0,
+            sheet: ContactSheet::default(),
             modal: Modal::None,
             busy: None,
             loading: false,
@@ -314,6 +323,8 @@ impl Model {
     }
     pub fn install(&mut self, catalog: Arc<Catalog>, review: Review, prefer_jpg: bool) {
         self.loader.reset();
+        self.sheet = ContactSheet::default();
+        self.folder_offset = 0;
         self.paging = Paging::default();
         self.prefs.folders = catalog.paths();
         self.prefs.last_folder = self.prefs.folders.first().cloned().unwrap_or_default();
@@ -356,9 +367,104 @@ impl Model {
             self.full,
         )
     }
+    pub fn sidebar_width(&self) -> f32 {
+        if !self.grid || !self.prefs.sidebar || self.size.x < 935. {
+            0.
+        } else if self.size.x < 1090. {
+            176.
+        } else {
+            209.
+        }
+    }
+    pub fn folder_slots(&self) -> usize {
+        (((self.size.y - BAR - 369.) / 40.).floor().max(1.) as usize)
+            .min(self.catalog.folders.len())
+    }
+    pub fn active_folder_name(&self) -> String {
+        self.review
+            .folder()
+            .and_then(|i| self.catalog.folders.get(i))
+            .map_or_else(|| self.catalog.folder_name(), |f| f.label())
+    }
+    pub fn grid_scale_rect(&self) -> Rect {
+        let width = self.size.x;
+        let sys = if width < 1090. { 39. } else { 45. };
+        let step = if width < 1090. { 34. } else { 39. };
+        let x = width - 3. * sys - 19. - step * 3.;
+        let w = if width >= 1110. {
+            94.
+        } else if width >= 935. {
+            62.
+        } else {
+            0.
+        };
+        rect(x - w - 44., BAR * 0.5 - 15., w, 30.)
+    }
     pub fn grid_layout(&self) -> Grid {
-        self.layout()
-            .grid(self.prefs.grid_width, self.grid_offset, self.review.len())
+        let side = self.sidebar_width();
+        let top = BAR + if side == 0. { 46. } else { 0. };
+        let view = rect(
+            side,
+            top,
+            (self.size.x - side).max(1.),
+            (self.size.y - top).max(1.),
+        );
+        self.sheet.layout(
+            view,
+            self.prefs.grid_width,
+            self.grid_offset,
+            &self.review.visible,
+            self.review.revision,
+        )
+    }
+    // Dimensions are sampled from work we already requested. Do not open
+    // thousands of files on the UI thread to lay out the first screen.
+    pub fn learn_dimensions(&mut self, keys: &[Key]) -> bool {
+        let mut changed = false;
+        for &key in keys {
+            if let Some(frame) = self.loader.get(key) {
+                changed |= self.sheet.measure(key.id, frame.oriented());
+            }
+        }
+        changed
+    }
+    pub fn settle_grid(&mut self) -> bool {
+        if !self.grid {
+            return false;
+        }
+        let old = self.grid_layout();
+        if !self.sheet.settle() {
+            return false;
+        }
+        self.anchor_grid(&old);
+        self.request(false);
+        true
+    }
+    fn anchor_grid(&mut self, old: &Grid) {
+        let visible = old.range(self.review.len());
+        if visible.is_empty() {
+            self.grid_offset = 0.;
+            return;
+        }
+        let first = visible.start;
+        let anchor = if visible.contains(&self.review.pos) {
+            self.review.pos
+        } else {
+            first
+        };
+        let offset = old.item(anchor).y - old.view.y;
+        let new = self.grid_layout();
+        self.grid_offset = if old.scroll < 1. && new.range(self.review.len()).contains(&anchor) {
+            0.
+        } else {
+            new.restore(anchor, offset)
+        };
+    }
+    pub fn toggle_sidebar(&mut self) {
+        let old = self.grid_layout();
+        self.prefs.sidebar = !self.prefs.sidebar;
+        self.anchor_grid(&old);
+        self.request(false);
     }
     pub fn current(&self) -> Option<&Photo> {
         self.catalog.photos.get(self.review.id()?).map(Arc::as_ref)
@@ -516,6 +622,9 @@ impl Model {
         self.review.selection.clear();
         self.marquee = None;
         self.grid = value;
+        if value {
+            self.sheet.settle();
+        }
         self.zoom = Zoom::fit();
         self.reveal();
         self.request(false);
@@ -532,10 +641,8 @@ impl Model {
     }
     pub fn resize_grid(&mut self, change: f32) {
         let old = self.grid_layout();
-        let anchor = old.range(self.review.len()).start;
         self.prefs.grid_width = (self.prefs.grid_width + change).clamp(136., 380.);
-        let new = self.grid_layout();
-        self.grid_offset = ((anchor / new.cols) as f32 * new.stride).clamp(0., new.max);
+        self.anchor_grid(&old);
         self.request(false);
     }
     pub fn scrub_rect(&self) -> Rect {
@@ -563,8 +670,7 @@ impl Model {
     // a high-DPI monitor can use a finer source without starving other rows.
     pub fn grid_level(&self) -> Level {
         let grid = self.grid_layout();
-        let demand =
-            (grid.cols * ((grid.view.h / grid.stride).ceil() as usize + 1)).min(self.review.len());
+        let demand = grid.range(self.review.len()).len();
         if (grid.cell - 16.) * self.dpi > 530. && demand <= 25 {
             Level::GridFine
         } else if demand > 90 {

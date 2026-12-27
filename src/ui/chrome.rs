@@ -14,7 +14,17 @@ impl Ui<'_> {
         let edge = if compact { 16. } else { 21. };
         self.c.brand(pt(edge + 12., cy), 26.);
         self.separator(edge + 40., cy - 9., 18.);
-        let start = edge + 51.;
+        let mut start = edge + 51.;
+        if self.m.grid && w >= 935. {
+            self.tool(
+                rect(start, cy - 16., 32., 32.),
+                Action::Catalog,
+                Icon::Sidebar,
+                18.,
+                self.m.sidebar_width() > 0.,
+            );
+            start += 39.;
+        }
         let modes = [
             (Action::OpenPhoto, Icon::Viewer, "单张", !self.m.grid),
             (Action::ShowGrid, Icon::Grid, "网格", self.m.grid),
@@ -50,9 +60,24 @@ impl Ui<'_> {
                 );
             }
         }
-        let name = self.m.catalog.folder_name();
+        let name = self.m.active_folder_name();
         let active = !self.m.catalog.folders.is_empty();
-        let end = tabs.x - 22.;
+        let end = tabs.x - if self.m.grid { 98. } else { 22. };
+        if self.m.grid && !self.m.review.is_empty() {
+            let all = rect(tabs.x - 83., cy - 16., 68., 32.);
+            self.button_bg(all, Action::SelectAll, 0, HOVER, 6.);
+            self.c
+                .icon(rect(all.x + 5., all.y, 18., 32.), Icon::Select, 16., TEXT);
+            self.c.text(
+                rect(all.x + 29., all.y, 34., 32.),
+                "全选",
+                12.5,
+                false,
+                TEXT,
+                Left,
+            );
+            self.size_control();
+        }
         let fw = (estimated(&name, 14.) + 54.).clamp(102., (end - start - 40.).max(102.));
         let folder = rect(start, cy - 17., fw, 34.);
         self.button_bg(
@@ -157,6 +182,17 @@ impl Ui<'_> {
             }
             self.tool(rect(x, cy - 16., 32., 32.), a, ico, 18., on);
             x -= step;
+        }
+        if self.m.grid && end - folder.r() > 134. {
+            let text = format!("{} 张照片", count(self.m.review.len()));
+            self.c.text(
+                rect(folder.r() + 48., cy - 16., end - folder.r() - 51., 32.),
+                &text,
+                12.,
+                false,
+                MUTED,
+                Left,
+            );
         }
         if !self.m.grid && !self.m.review.is_empty() {
             let playing = self.m.scanning;

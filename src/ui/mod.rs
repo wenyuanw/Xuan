@@ -12,6 +12,7 @@ mod chrome;
 mod dialog;
 mod gallery;
 mod menus;
+mod sheet;
 mod viewer;
 
 pub fn draw(c: &mut Canvas, m: &Model) -> windows::core::Result<Vec<Hit>> {
@@ -47,6 +48,9 @@ impl Ui<'_> {
         if !self.m.full {
             self.header();
         }
+        if self.m.grid && !self.m.full && !self.m.catalog.photos.is_empty() {
+            self.sidebar();
+        }
         if self.m.loading && self.m.catalog.photos.is_empty() {
             self.empty(Icon::Folder, "正在打开文件夹", "", None);
         } else if self.m.catalog.photos.is_empty() {
@@ -60,6 +64,13 @@ impl Ui<'_> {
                     Some(("打开其他文件夹", Action::Open)),
                 );
             }
+        } else if self.m.review.total() == 0 && self.m.review.folder().is_some() {
+            self.empty(
+                Icon::Folder,
+                "此文件夹没有照片",
+                "切换到所有文件夹查看其余照片",
+                Some(("所有文件夹", Action::Folder(None))),
+            );
         } else if self.m.review.is_empty() {
             let (title, note) = if self.m.review.filter == Filter::Picks {
                 ("还没有星标照片", "浏览时按 P 或空格添加星标")
@@ -247,7 +258,7 @@ impl Ui<'_> {
     }
 
     fn empty(&mut self, icon: Icon, title: &str, note: &str, action: Option<(&str, Action)>) {
-        let x = self.l.window.cx();
+        let x = self.l.window.cx() + self.m.sidebar_width() * 0.5;
         let y = self.l.window.cy();
         self.c
             .rounded(rect(x - 32., y - 96., 64., 64.), 17., 0x292620);

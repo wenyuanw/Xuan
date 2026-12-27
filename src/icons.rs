@@ -35,6 +35,7 @@ pub enum Icon {
     Check,
     Export,
     Fit,
+    Sidebar,
     More,
     Fast,
     Pause,
@@ -66,6 +67,10 @@ impl Canvas {
         let ring = |a, b, rad| self.ring(p(a, b), rad * s, c, w);
         let tile = |a, b, tw, th, rd| self.outline(r(a, b, tw, th), s * rd, c, w);
         match icon {
+            Sidebar => {
+                tile(2.7, 4., 18.6, 16., 2.2);
+                line(9., 4., 9., 20.);
+            }
             More => {
                 for x in [5., 12., 19.] {
                     self.circle(p(x, 12.), 1.65 * s, c);

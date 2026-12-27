@@ -105,15 +105,29 @@ try {
     Wait-XuanState 'folders=2 count=10 ' 'reopen both folders'
     $window.Key(71)
     Wait-XuanState 'grid=true selected=0 ' 'grid'
-    $window.Click(130,190)
+    # Switch scope before selection. The two test folders share a name but not a path.
+    $window.Click(94,204)
+    Wait-XuanState 'folders=2 count=5 grid=true selected=0' 'restrict to one source'
+    $window.Key(88)
+    Wait-XuanState 'count=5 grid=true .*rejects=1' 'local reject'
+    $window.Click(94,166)
+    Wait-XuanState 'count=5 grid=true .*rejects=0' 'out-of-scope reject is not a batch target'
+    $window.Click(94,204)
+    Wait-XuanState 'count=5 grid=true .*rejects=1' 'restore scoped mark count'
+    $window.Key(85)
+    $window.Click(80,124)
+    Wait-XuanState 'folders=2 count=10 grid=true selected=0 .*rejects=0' 'all folders'
+    # Allow the asynchronous square samples to settle into five columns.
+    Start-Sleep -Milliseconds 290
+    $window.Click(323,190)
     Wait-XuanState 'grid=true selected=1 .*pos=0 ' 'single selection'
-    $window.Click(590,190,8)
+    $window.Click(706,190,8)
     Wait-XuanState 'selected=2 .*pos=2 ' 'Ctrl-click'
     $window.Click(1060,190,4)
     Wait-XuanState 'selected=3 .*pos=4 ' 'Shift-click range'
-    $window.Drag(12,118,470,244,0)
+    $window.Drag(219,70,515,205,0)
     Wait-XuanState 'selected=2 .*pos=1 ' 'drag rectangle'
-    $window.Click(458,84)
+    $window.Click(732,716)
     Wait-XuanState 'selected=2 stars=2 rejects=0 ' 'two stars'
     $window.Inspect(350,188,$true)
     $window.Inspect(350,188,$false)
@@ -122,20 +136,20 @@ try {
     Wait-XuanState 'selected=2 stars=0 rejects=2 .*modal=None' 'mark selection via context menu'
     $window.Key(85)
     Wait-XuanState 'selected=2 stars=0 rejects=0 ' 'clear marks'
-    $window.Click(742,84)
+    $window.Click(915,716)
     Wait-XuanState 'selected=2 .*modal=Delete .*Selection' 'toolbar delete targets current selection'
     $window.Key(27)
     Wait-XuanState 'selected=2 .*modal=None' 'cancel retains selection'
     $window.Key(27)
     Wait-XuanState 'grid=true selected=0 ' 'Esc clears selection first'
-    $window.Click(176,85)
+    $window.Click(463,30)
     Wait-XuanState 'selected=10 ' 'select all'
-    $window.Click(222,137)
+    $window.Click(256,105)
     Wait-XuanState 'selected=9 ' 'toggle checkbox'
-    $window.Click(130,190)
-    $window.Click(130,380,8)
+    $window.Click(323,190)
+    $window.Click(323,380,8)
     Wait-XuanState 'selected=2 .*pos=5 ' 'select across folders'
-    $window.Click(645,84)
+    $window.Click(856,716)
     Wait-XuanState 'modal=Export .*Selection' 'copy the selection'
     $window.Key(27)
     Wait-XuanState 'selected=2 .*modal=None' 'cancel copy'
@@ -144,8 +158,9 @@ try {
     Stop-XuanInteraction
     Start-XuanInteraction -Resume
     Wait-XuanState 'folders=2 count=10 grid=true selected=0 stars=2 rejects=0 pos=5 theme=Light light=true ' 'restart restores both rolls, marks, grid, theme and position'
-    $window.Click(130,190)
-    $window.Click(130,380,8)
+    Start-Sleep -Milliseconds 290
+    $window.Click(323,190)
+    $window.Click(323,380,8)
     Wait-XuanState 'selected=2 .*pos=5 ' 'selection after restart'
     $window.Key(46)
     Wait-XuanState 'selected=2 .*modal=Delete .*Selection' 'Delete from grid'

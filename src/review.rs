@@ -1,7 +1,7 @@
 //! Selection and navigation are independent of rendering and IO. A position
 //! indexes the filtered list; photo IDs always index the immutable catalog.
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::{collections::BTreeSet, ops::Range};
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mark {
@@ -34,6 +34,7 @@ struct Edit {
     values: Vec<(usize, Mark)>,
     filter: Filter,
     focus: usize,
+    folder: Option<(usize, Range<usize>)>,
 }
 
 /// Selection is temporary and never serialized. IDs refer to the catalog
@@ -66,6 +67,8 @@ pub struct Review {
     pub picks: usize,
     pub rejects: usize,
     empty_anchor: usize,
+    folder: Option<(usize, Range<usize>)>,
+    pub(crate) revision: u64,
     history: Vec<Edit>,
     pub selection: Selection,
 }
@@ -140,16 +143,45 @@ impl Review {
         true
     }
 
+    pub fn folder(&self) -> Option<usize> {
+        self.folder.as_ref().map(|(id, _)| *id)
+    }
+    fn bounds(&self) -> Range<usize> {
+        self.folder
+            .as_ref()
+            .map_or(0..self.marks.len(), |(_, bounds)| bounds.clone())
+    }
+    pub fn total(&self) -> usize {
+        self.bounds().len()
+    }
+    fn restrict(&mut self, folder: Option<(usize, Range<usize>)>) {
+        self.folder = folder;
+        let marks = &self.marks[self.bounds()];
+        self.picks = marks.iter().filter(|&&m| m == Mark::Pick).count();
+        self.rejects = marks.iter().filter(|&&m| m == Mark::Reject).count();
+    }
+    pub fn set_folder(&mut self, folder: Option<(usize, Range<usize>)>) {
+        let old = self.anchor().unwrap_or(0);
+        let folder =
+            folder.filter(|(_, range)| range.start <= range.end && range.end <= self.marks.len());
+        self.restrict(folder);
+        self.filter = Filter::All;
+        let anchor = if self.bounds().contains(&old) {
+            old
+        } else {
+            self.bounds().start
+        };
+        self.rebuild(anchor);
+    }
+
     fn rebuild(&mut self, anchor: usize) {
+        self.revision = self.revision.wrapping_add(1);
         self.selection.clear();
         self.empty_anchor = anchor;
         self.visible.clear();
         self.visible.extend(
-            self.marks
-                .iter()
-                .enumerate()
-                .filter(|(_, m)| self.filter.accepts(**m))
-                .map(|(id, _)| id),
+            self.bounds()
+                .filter(|&id| self.filter.accepts(self.marks[id])),
         );
         self.goto(self.visible.partition_point(|&id| id < anchor));
     }
@@ -180,6 +212,7 @@ impl Review {
         self.history.push(Edit {
             values: vec![(id, old)],
             filter: self.filter,
+            folder: self.folder.clone(),
             focus: id,
         });
         self.apply(id, new_mark);
@@ -217,6 +250,7 @@ impl Review {
         self.history.push(Edit {
             values,
             filter: self.filter,
+            folder: self.folder.clone(),
             focus,
         });
         if self.filter != Filter::All {
@@ -229,6 +263,9 @@ impl Review {
         let Some(edit) = self.history.pop() else {
             return false;
         };
+        if self.folder != edit.folder {
+            self.restrict(edit.folder)
+        }
         for (id, old) in edit.values {
             self.apply(id, old);
         }
@@ -238,17 +275,39 @@ impl Review {
     }
 
     pub fn ids_marked(&self, mark: Mark) -> impl Iterator<Item = usize> + '_ {
-        self.marks
-            .iter()
-            .enumerate()
-            .filter(move |(_, m)| **m == mark)
-            .map(|(i, _)| i)
+        self.bounds().filter(move |&id| self.marks[id] == mark)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folder_filter_limits_batches_and_undo_restores_the_previous_scope() {
+        let mut r = Review::new(vec![Mark::Reject, Mark::Pick, Mark::Reject, Mark::None], 1);
+        r.select_all();
+        r.set_folder(Some((1, 2..4)));
+        assert!(r.selection.is_empty());
+        assert_eq!(r.visible, vec![2, 3]);
+        assert_eq!((r.id(), r.picks, r.rejects), (Some(2), 0, 1));
+        assert_eq!(r.ids_marked(Mark::Reject).collect::<Vec<_>>(), [2]);
+        r.select_all();
+        assert!(r.mark_selection(Mark::Pick));
+        r.set_filter(Filter::Rejects);
+        assert!(r.is_empty());
+        r.set_folder(None);
+        assert_eq!((r.picks, r.rejects), (3, 1));
+        assert!(r.undo());
+        assert_eq!(
+            (r.folder(), r.id(), r.picks, r.rejects),
+            (Some(1), Some(2), 0, 1)
+        );
+        assert_eq!(r.marks[0], Mark::Reject);
+        r.set_folder(Some((2, 4..4)));
+        assert!(r.is_empty());
+        assert_eq!(r.total(), 0);
+    }
     #[test]
     fn range_toggle_and_grouped_undo() {
         let mut r = Review::new(vec![Mark::None; 9], 0);

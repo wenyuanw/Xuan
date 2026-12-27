@@ -69,6 +69,7 @@ pub struct Preferences {
     pub auto_advance: bool,
     pub pace: Pace,
     pub grid_width: f32,
+    pub sidebar: bool,
     pub maximized: bool,
 }
 
@@ -84,6 +85,7 @@ impl Default for Preferences {
             auto_advance: false,
             pace: Pace::default(),
             grid_width: 226.,
+            sidebar: true,
             maximized: false,
         }
     }

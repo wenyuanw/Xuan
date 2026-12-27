@@ -76,17 +76,20 @@ impl App {
             return Effect::None;
         }
         self.stop_motion();
-        let cols = if self.m.grid {
-            self.m.grid_layout().cols as isize
-        } else {
-            1
-        };
-        let page = if self.m.grid {
-            let g = self.m.grid_layout();
-            (g.view.h / g.stride).floor().max(1.) as isize * cols
-        } else {
-            10
-        };
+        if self.m.grid && !ctrl && matches!(key, VK_UP | VK_DOWN | VK_PRIOR | VK_NEXT) {
+            let dir = if matches!(key, VK_UP | VK_PRIOR) {
+                -1
+            } else {
+                1
+            };
+            let pos = self.m.grid_layout().vertical(
+                self.m.review.pos,
+                dir,
+                matches!(key, VK_PRIOR | VK_NEXT),
+            );
+            self.grid_move(pos, shift);
+            return Effect::None;
+        }
         let action = if ctrl {
             match key {
                 VK_O if shift => Action::Add,
@@ -116,11 +119,11 @@ impl App {
                 VK_LEFT => Action::Prev,
                 VK_RIGHT => Action::Next,
                 VK_UP | VK_DOWN => {
-                    self.go(if key == VK_UP { -cols } else { cols });
+                    self.go(if key == VK_UP { -1 } else { 1 });
                     return Effect::None;
                 }
                 VK_PRIOR | VK_NEXT => {
-                    self.go(if key == VK_PRIOR { -page } else { page });
+                    self.go(if key == VK_PRIOR { -10 } else { 10 });
                     return Effect::None;
                 }
                 VK_HOME | VK_END => {
@@ -266,6 +269,15 @@ impl App {
                 self.m.request(self.m.refined);
                 self.invalidate();
             }
+            Action::ScaleGrid if self.m.grid => {
+                let r = self.m.grid_scale_rect();
+                let to = 136. + 244. * ((p.x - r.x) / r.w.max(1.)).clamp(0., 1.);
+                if (self.m.prefs.grid_width - to).abs() >= 0.5 {
+                    self.m.resize_grid(to - self.m.prefs.grid_width);
+                    self.mark_dirty();
+                    self.invalidate();
+                }
+            }
             Action::GridScroll => {
                 let grid = self.m.grid_layout();
                 let track = (grid.view.h - self.m.scroll_rect().h).max(1.);
@@ -306,7 +318,7 @@ impl App {
             self.drag_origin.y + self.drag_scroll - grid.scroll,
         );
         let end = pt(
-            p.x.clamp(0., grid.view.r()),
+            p.x.clamp(grid.view.x, grid.view.r()),
             p.y.clamp(grid.view.y, grid.view.b()),
         );
         let area = xuan::geometry::rect(
@@ -316,15 +328,7 @@ impl App {
             (start.y - end.y).abs().max(1.),
         );
         self.m.marquee = Some(area.intersection(grid.view));
-        let first = (((area.y - grid.view.y + grid.scroll) / grid.stride)
-            .floor()
-            .max(0.) as usize)
-            * grid.cols;
-        let last = ((((area.b() - grid.view.y + grid.scroll) / grid.stride)
-            .floor()
-            .max(0.) as usize)
-            + 1)
-            * grid.cols;
+        let positions = grid.between(area.y, area.b());
         let review = &mut self.m.review;
         review.selection.clear();
         if self.drag_additive
@@ -333,8 +337,8 @@ impl App {
             review.selection.ids.extend(base.ids.iter().copied());
         }
         let mut focus = None;
-        for pos in first..last.min(review.len()) {
-            let hit = grid.item(pos).intersection(area);
+        for pos in positions {
+            let hit = grid.card(pos).intersection(area);
             if hit.w > 0. && hit.h > 0. {
                 review.selection.ids.insert(review.visible[pos]);
                 if focus.is_none() || end.y >= start.y {
@@ -466,6 +470,7 @@ impl App {
             diag.input("down", p, self.m.pressed, self.m.pressed);
         }
         match self.m.pressed {
+            Action::ScaleGrid => self.mouse_move(p),
             Action::Prev => self.hold_arrow(-1),
             Action::Next => self.hold_arrow(1),
             Action::Thumb(_) => self.scrub_strip(p, false),
@@ -576,6 +581,21 @@ impl App {
         let layout = self.m.layout();
         let delta = if horizontal { -delta } else { delta };
         if self.m.grid {
+            if self.m.sidebar_width() > 0. && p.x < self.m.sidebar_width() && !down(VK_CONTROL) {
+                let max = self
+                    .m
+                    .catalog
+                    .folders
+                    .len()
+                    .saturating_sub(self.m.folder_slots());
+                self.m.folder_offset = self
+                    .m
+                    .folder_offset
+                    .saturating_add_signed(if delta > 0. { -1 } else { 1 })
+                    .min(max);
+                self.invalidate();
+                return;
+            }
             if down(VK_CONTROL) {
                 self.m.resize_grid(26. * delta);
                 self.scroll_target = None;

@@ -20,6 +20,7 @@ pub struct Open {
     pub paths: Vec<PathBuf>,
     pub focus: Option<PathBuf>,
     pub after: Option<(Filter, usize, bool)>,
+    pub within: Option<PathBuf>,
 }
 
 pub struct Album {
@@ -177,6 +178,15 @@ fn read_album(store: &Store, req: Open) -> Result<Album, String> {
             warning = Some(format!("无法载入选片记录 · {e}"));
             Review::new(vec![Default::default(); catalog.photos.len()], 0)
         });
+    if let Some(path) = req.within
+        && let Some((i, f)) = catalog
+            .folders
+            .iter()
+            .enumerate()
+            .find(|(_, f)| f.path == path)
+    {
+        review.set_folder(Some((i, f.range.clone())));
+    }
     if let Some((filter, old_position, was_jpg)) = req.after {
         jpg = was_jpg;
         review.set_filter(filter);

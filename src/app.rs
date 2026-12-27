@@ -34,6 +34,7 @@ const MARQUEE: usize = 8;
 const INITIAL_PAINT: usize = 9;
 const DISPLAY_TIMEOUT: usize = 10;
 const MOTION: usize = 11;
+const REFLOW: usize = 12;
 
 #[derive(Default)]
 pub enum Effect {
@@ -134,6 +135,7 @@ impl App {
                 paths,
                 focus,
                 after: None,
+                within: None,
             });
         }
         app
@@ -199,6 +201,7 @@ impl App {
                 paths,
                 focus: None,
                 after: None,
+                within: None,
             });
         }
     }
@@ -223,6 +226,12 @@ impl App {
             paths,
             focus,
             after,
+            within: self
+                .m
+                .review
+                .folder()
+                .and_then(|i| self.m.catalog.folders.get(i))
+                .map(|f| f.path.clone()),
         });
     }
     fn refresh(&mut self) {
@@ -293,6 +302,9 @@ impl App {
         let keys = self.m.loader.receive();
         if keys.is_empty() {
             return;
+        }
+        if self.m.learn_dimensions(&keys) && self.m.grid {
+            self.timer(REFLOW, 60);
         }
         let l = self.m.layout();
         let visible = if self.m.grid {
@@ -671,13 +683,28 @@ impl App {
                     self.reload_paths(paths);
                 }
             }
+            Action::Folder(folder) => {
+                let scope = folder
+                    .and_then(|i| self.m.catalog.folders.get(i).map(|f| (i, f.range.clone())));
+                if folder.is_none() || scope.is_some() {
+                    self.m.review.set_folder(scope);
+                    self.m.grid_offset = 0.;
+                    self.m.changed();
+                    self.changed();
+                }
+            }
+            Action::Catalog => {
+                self.m.toggle_sidebar();
+                self.scroll_target = None;
+                self.mark_dirty();
+            }
             Action::Jump(i) => {
                 if let Some(folder) = self.m.catalog.folders.get(i) {
                     if folder.range.is_empty() {
                         self.notify("此文件夹没有可显示的照片");
                     } else {
                         let dest = folder.range.start;
-                        self.m.review.set_filter(Filter::All);
+                        self.m.review.set_folder(None);
                         self.m.review.goto(dest);
                         self.m.changed();
                         self.changed();
@@ -867,6 +894,19 @@ impl App {
         }
         match id {
             MOTION => self.motion_tick(),
+            REFLOW => {
+                if self.m.grid {
+                    if self.m.pressed != Action::None
+                        || self.m.marquee.is_some()
+                        || self.scroll_target.is_some()
+                        || self.m.modal != Modal::None
+                    {
+                        self.timer(REFLOW, 90);
+                    } else if self.m.settle_grid() {
+                        self.invalidate();
+                    }
+                }
+            }
             INITIAL_PAINT => self.invalidate(),
             DISPLAY_TIMEOUT => {
                 self.m.warming_display = false;
