@@ -1,0 +1,709 @@
+use crate::{
+    catalog::{Asset, Catalog, Kind, Photo},
+    decode::{Frame, Level},
+    files::Progress,
+    geometry::*,
+    loader::{Key, Loader, Work},
+    review::{Filter, Mark, Review},
+    store::{Preferences, Snapshot, Theme},
+};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+
+const FIT_LIMIT_PX: f32 = 3150.;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Scope {
+    #[default]
+    All,
+    Raw,
+    Jpeg,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Current,
+    Selection,
+    Picks,
+    Rejects,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Modal {
+    #[default]
+    None,
+    Help,
+    Folders(usize),
+    Appearance,
+    Context,
+    Delete {
+        target: Target,
+        scope: Scope,
+    },
+    Export {
+        target: Target,
+        scope: Scope,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Action {
+    #[default]
+    None,
+    Canvas,
+    Header,
+    Open,
+    Add,
+    Folders,
+    Jump(usize),
+    RemoveFolder(usize),
+    Appearance,
+    SetTheme(Theme),
+    GridBackground,
+    SelectAll,
+    Deselect,
+    OpenPhoto,
+    ToggleGrid,
+    ToggleInfo,
+    ToggleStrip,
+    ToggleFull,
+    Help,
+    Reveal,
+    Minimize,
+    Maximize,
+    Quit,
+    Filter(Filter),
+    Mark(Mark),
+    Next,
+    Prev,
+    Source(bool),
+    Raw,
+    ToggleAdvance,
+    Delete(Target),
+    Export(Target),
+    ZoomIn,
+    ZoomOut,
+    ToggleZoom,
+    Fit,
+    GridLarger,
+    GridSmaller,
+    Thumb(usize),
+    Tile(usize),
+    TilePick(usize),
+    TileCheck(usize),
+    Scrub,
+    GridScroll,
+    Choose(Scope),
+    Cancel,
+    Confirm,
+    StopOperation,
+}
+
+impl Action {
+    pub fn tip(self, m: &Model) -> &'static str {
+        use Action::*;
+        match self {
+            Open => "打开文件夹  ·  Ctrl + O",
+            Add => "添加文件夹  ·  Ctrl + Shift + O",
+            Folders => "管理文件夹  ·  打开或添加多个目录",
+            Appearance => "外观  ·  浅色、深色或跟随系统  ·  L",
+            TileCheck(_) => "多选  ·  Ctrl 单选 / Shift 连选",
+            TilePick(_) => "切换这张照片的星标",
+            SelectAll => "全选当前列表  ·  Ctrl + A",
+            Deselect => "取消选择  ·  Esc",
+            OpenPhoto => "打开照片  ·  Enter",
+            ToggleGrid if m.grid => "返回单张  ·  G",
+            ToggleGrid => "网格视图  ·  G",
+            ToggleInfo => "照片信息  ·  I",
+            ToggleStrip => "显示或隐藏胶片条  ·  T",
+            ToggleFull if m.full => "退出全屏  ·  Esc",
+            ToggleFull => "全屏看图  ·  F",
+            Help => "快捷键  ·  ?",
+            Reveal => "在资源管理器中显示  ·  Ctrl + R",
+            Mark(crate::review::Mark::Pick) => "添加或取消星标  ·  P / 空格",
+            Mark(crate::review::Mark::Reject) => "标为待删或取消  ·  X",
+            Delete(Target::Rejects) => "清理所有待删照片  ·  Ctrl + Delete",
+            Delete(_) => "移入回收站  ·  Delete",
+            Export(Target::Selection) => "复制当前选择  ·  Ctrl + E",
+            Export(_) => "复制星标照片到其他文件夹  ·  Ctrl + E",
+            Next => "下一张  ·  →",
+            Prev => "上一张  ·  ←",
+            ToggleAdvance if m.prefs.auto_advance => "关闭标记后自动前进  ·  A",
+            ToggleAdvance => "标记后自动前进  ·  A",
+            ZoomIn => "放大  ·  +",
+            ZoomOut => "缩小  ·  -",
+            ToggleZoom => "适应窗口 / 100%  ·  Z",
+            Fit => "适应窗口  ·  0",
+            Source(true) => "查看同名 JPEG  ·  J",
+            Source(false) => "查看 RAW 预览  ·  J",
+            Raw if m.raw.is_some() => "返回相机预览  ·  R",
+            Raw => "解码 RAW  ·  R     系统解码  ·  Shift + R",
+            GridLarger => "放大缩略图",
+            GridSmaller => "缩小缩略图",
+            _ => "",
+        }
+    }
+    pub fn pointer(self) -> bool {
+        !matches!(
+            self,
+            Self::None | Self::Header | Self::Canvas | Self::GridBackground
+        )
+    }
+}
+
+#[derive(Clone, Copy)]
+pub struct Hit {
+    pub rect: Rect,
+    pub action: Action,
+}
+
+#[derive(Clone)]
+pub struct Operation {
+    pub deleting: bool,
+    pub total: usize,
+    pub progress: Progress,
+}
+
+pub struct Model {
+    pub prefs: Preferences,
+    pub catalog: Arc<Catalog>,
+    pub review: Review,
+    pub loader: Loader,
+    pub size: Point,
+    pub dpi: f32,
+    pub grid: bool,
+    pub light: bool,
+    pub menu_pos: Point,
+    pub marquee: Option<Rect>,
+    pub info: bool,
+    pub full: bool,
+    pub jpg: bool,
+    pub raw: Option<Level>,
+    pub zoom: Zoom,
+    pub strip_offset: f32,
+    pub grid_offset: f32,
+    pub modal: Modal,
+    pub busy: Option<Operation>,
+    pub loading: bool,
+    pub toast: Option<(String, Instant)>,
+    pub hover: Action,
+    pub pressed: Action,
+    pub pointer: Point,
+    pub tip_visible: bool,
+    pub full_controls: bool,
+    pub direction: isize,
+    pub refined: bool,
+}
+
+impl Model {
+    pub fn new(prefs: Preferences, wakeup: impl Fn() + Send + Sync + 'static) -> Self {
+        let light = prefs.theme == Theme::Light;
+        Self {
+            prefs,
+            catalog: Arc::new(Catalog::default()),
+            review: Review::default(),
+            loader: Loader::new(wakeup),
+            size: pt(1280., 800.),
+            dpi: 1.,
+            grid: false,
+            light,
+            menu_pos: Point::default(),
+            marquee: None,
+            info: false,
+            full: false,
+            jpg: false,
+            raw: None,
+            zoom: Zoom::fit(),
+            strip_offset: 0.,
+            grid_offset: 0.,
+            modal: Modal::None,
+            busy: None,
+            loading: false,
+            toast: None,
+            hover: Action::None,
+            pressed: Action::None,
+            pointer: pt(-100., -100.),
+            tip_visible: false,
+            full_controls: true,
+            direction: 1,
+            refined: false,
+        }
+    }
+    pub fn install(&mut self, catalog: Arc<Catalog>, review: Review, prefer_jpg: bool) {
+        self.loader.reset();
+        self.prefs.folders = catalog.paths();
+        self.prefs.last_folder = self.prefs.folders.first().cloned().unwrap_or_default();
+        self.marquee = None;
+        self.catalog = catalog;
+        self.review = review;
+        self.loading = false;
+        self.jpg = prefer_jpg;
+        self.modal = Modal::None;
+        self.grid_offset = 0.;
+        self.strip_offset = 0.;
+        self.changed();
+    }
+    pub fn snapshot(&self) -> Snapshot {
+        let mut prefs = self.prefs.clone();
+        prefs.grid_view = self.grid;
+        prefs.last_photo = self
+            .review
+            .anchor()
+            .and_then(|i| self.catalog.photos.get(i))
+            .map(|p| p.primary.path.clone())
+            .unwrap_or_default();
+        Snapshot {
+            catalog: self.catalog.clone(),
+            marks: self.review.marks.clone(),
+            current: self.review.anchor(),
+            prefs,
+        }
+    }
+    pub fn notify(&mut self, msg: impl Into<String>) {
+        self.toast = Some((msg.into(), Instant::now() + Duration::from_millis(2350)));
+    }
+    pub fn layout(&self) -> Layout {
+        Layout::new(
+            self.size.x,
+            self.size.y,
+            self.grid,
+            self.info,
+            self.prefs.filmstrip,
+            self.full,
+        )
+    }
+    pub fn grid_layout(&self) -> Grid {
+        self.layout()
+            .grid(self.prefs.grid_width, self.grid_offset, self.review.len())
+    }
+    pub fn current(&self) -> Option<&Photo> {
+        self.catalog.photos.get(self.review.id()?).map(Arc::as_ref)
+    }
+    pub fn key(&self, id: usize, level: Level) -> Key {
+        Key {
+            epoch: self.loader.epoch(),
+            id,
+            jpg: level >= Level::Fast && self.jpg && self.catalog.photos[id].jpeg.is_some(),
+            level,
+        }
+    }
+    pub fn active_key(&self) -> Option<Key> {
+        Some(self.key(self.review.id()?, Level::Fast))
+    }
+    pub fn image(&self) -> Option<(Key, &Frame)> {
+        let key = self.active_key()?;
+        if let Some(level) = self.raw
+            && let Some(f) = self.loader.get(key.at(level))
+        {
+            return Some((key.at(level), f));
+        }
+        if !self.zoom.active() {
+            if let Some(f) = self.loader.get(key) {
+                let dest = self.layout().fitted(f.info.oriented());
+                if dest.w.max(dest.h) * self.dpi <= f.width.max(f.height) as f32 * 1.02 {
+                    return Some((key, f));
+                }
+            }
+            if let Some(f) = self.loader.get(key.at(Level::Fit)) {
+                // On a 4K screen a previously cached window-sized frame can
+                // be smaller than the fullscreen image we just decoded.
+                let dest = self.layout().fitted(f.info.oriented());
+                if dest.w.max(dest.h) * self.dpi <= FIT_LIMIT_PX {
+                    return Some((key.at(Level::Fit), f));
+                }
+            }
+        }
+        self.loader
+            .best(key)
+            .filter(|(k, _)| k.level >= Level::Fast || self.loader.failed(key).is_none())
+    }
+    pub fn native(&self) -> (u32, u32) {
+        self.image().map_or((3, 2), |(_, f)| f.info.oriented())
+    }
+    pub fn fitted(&self) -> Rect {
+        self.layout().fitted(self.native())
+    }
+    pub fn one_to_one(&self) -> f32 {
+        let (w, _) = self.native();
+        (w as f32 / (self.fitted().w * self.dpi).max(1.)).max(0.0001)
+    }
+    pub fn zoom_at(&mut self, to: f32, p: Point) {
+        if self.grid || self.image().is_none() {
+            return;
+        }
+        let native = self.one_to_one();
+        let max = (native * 4.).clamp(4., 256.);
+        self.zoom.zoom_at(
+            self.layout().stage,
+            self.fitted(),
+            to.clamp(native.min(1.), max),
+            p,
+        );
+        self.request(true);
+    }
+    pub fn zoom_toggle(&mut self, p: Point) {
+        let ratio = if self.zoom.active() {
+            1.
+        } else {
+            self.one_to_one()
+        };
+        self.zoom_at(ratio, p);
+    }
+    pub fn zoom_label(&self) -> String {
+        if !self.zoom.active() {
+            return "适应".to_owned();
+        }
+        format!("{:.0}%", self.zoom.ratio / self.one_to_one() * 100.)
+    }
+    pub fn changed(&mut self) {
+        self.raw = None;
+        self.zoom = Zoom::fit();
+        self.reveal();
+        self.request(false);
+    }
+    pub fn reveal(&mut self) {
+        if self.grid {
+            self.grid_offset = self.grid_layout().reveal(self.review.pos);
+        }
+        self.strip_offset = self
+            .layout()
+            .strip_centered(self.review.pos, self.review.len());
+    }
+    pub fn goto(&mut self, pos: usize) -> bool {
+        let direction = if pos < self.review.pos { -1 } else { 1 };
+        if !self.review.goto(pos) {
+            return false;
+        }
+        self.direction = direction;
+        self.changed();
+        true
+    }
+    pub fn step(&mut self, n: isize) -> bool {
+        self.goto(self.review.pos.saturating_add_signed(n))
+    }
+    pub fn filter(&mut self, which: Filter) {
+        self.review.set_filter(which);
+        self.changed();
+    }
+    pub fn mark(&mut self, mark: Mark, advance: bool) -> bool {
+        let previous = self.review.id();
+        if !self.review.toggle(mark, advance) {
+            return false;
+        }
+        if previous != self.review.id() {
+            self.changed();
+        } else if self.review.filter != Filter::All {
+            self.reveal();
+            self.request(false);
+        }
+        true
+    }
+    pub fn set_grid(&mut self, value: bool) {
+        self.raw = None;
+        self.review.selection.clear();
+        self.marquee = None;
+        self.grid = value;
+        self.zoom = Zoom::fit();
+        self.reveal();
+        self.request(false);
+    }
+    pub fn resize(&mut self, w: f32, h: f32, dpi: f32) {
+        let old = self.fitted();
+        let before = self.dpi;
+        self.dpi = dpi;
+        self.size = pt(w.max(1.), h.max(1.));
+        self.reveal();
+        self.zoom
+            .reframe(old, before, self.layout().stage, self.fitted(), dpi);
+        self.request(self.refined);
+    }
+    pub fn resize_grid(&mut self, change: f32) {
+        let old = self.grid_layout();
+        let anchor = old.range(self.review.len()).start;
+        self.prefs.grid_width = (self.prefs.grid_width + change).clamp(136., 380.);
+        let new = self.grid_layout();
+        self.grid_offset = ((anchor / new.cols) as f32 * new.stride).clamp(0., new.max);
+        self.request(false);
+    }
+    pub fn scrub_rect(&self) -> Rect {
+        let s = self.layout().strip;
+        let w = (s.w - 2. * RAIL).max(1.);
+        let length = (self.review.len() as f32 * STRIDE).max(1.);
+        let thumb = (w * w / length).clamp(44f32.min(w), w);
+        let x = RAIL
+            + (w - thumb) * self.strip_offset / self.layout().strip_max(self.review.len()).max(1.);
+        rect(x, s.b() - 14., thumb, 3.)
+    }
+    pub fn scroll_rect(&self) -> Rect {
+        let grid = self.grid_layout();
+        let view = grid.view;
+        let h = (view.h * view.h / (view.h + grid.max)).clamp(32f32.min(view.h), view.h);
+        rect(
+            view.r() - 10.,
+            view.y + (view.h - h) * grid.scroll / grid.max.max(1.),
+            4.,
+            h,
+        )
+    }
+
+    // Budget the visible area before scheduling adjacent rows. Large tiles on
+    // a high-DPI monitor can use a finer source without starving other rows.
+    pub fn grid_level(&self) -> Level {
+        let grid = self.grid_layout();
+        let demand =
+            (grid.cols * ((grid.view.h / grid.stride).ceil() as usize + 1)).min(self.review.len());
+        if (grid.cell - 16.) * self.dpi > 530. && demand <= 25 {
+            Level::GridFine
+        } else if demand > 90 {
+            Level::Strip
+        } else {
+            Level::Grid
+        }
+    }
+    // Highest priority first. Work is based on visible/adjacent indices only.
+    pub fn request(&mut self, refine: bool) {
+        self.refined = refine;
+        self.loader.set_view(self.active_key(), self.grid, self.raw);
+        let mut plan = Vec::new();
+        let layout = self.layout();
+        let n = self.review.len();
+        let pos = self.review.pos;
+        let mut add = |idx: usize, level: Level| {
+            if let Some(&id) = self.review.visible.get(idx) {
+                let key = self.key(id, level);
+                if (level == Level::Strip && self.loader.get(key.at(Level::Grid)).is_some())
+                    || (level < Level::GridFine
+                        && self.loader.get(key.at(Level::GridFine)).is_some())
+                {
+                    return;
+                }
+                plan.push(Work {
+                    key,
+                    photo: Arc::clone(&self.catalog.photos[id]),
+                });
+            }
+        };
+        if self.grid {
+            let grid = self.grid_layout();
+            let visible = grid.range(n);
+            let resolution = self.grid_level();
+            let capacity: usize = match resolution {
+                Level::GridFine => 25,
+                Level::Grid => 90,
+                _ => 355,
+            };
+            let spare = capacity.saturating_sub(visible.len());
+            for i in visible.clone() {
+                add(i, resolution);
+            }
+            let after = visible.end..(visible.end + grid.cols).min(n);
+            let before = visible.start.saturating_sub(grid.cols)..visible.start;
+            for i in after.chain(before.rev()).take(spare) {
+                add(i, resolution);
+            }
+        } else if !self.review.is_empty() {
+            add(pos, Level::Fast);
+            let fitted = self.fitted();
+            let maxside = fitted.w.max(fitted.h) * self.dpi;
+            if let Some(level) = self.raw {
+                add(pos, level);
+            } else if refine || self.zoom.active() {
+                let level = if self.zoom.active() || maxside > FIT_LIMIT_PX {
+                    Level::Full
+                } else {
+                    Level::Fit
+                };
+                if self.zoom.active() || maxside > 1540. || self.jpg {
+                    add(pos, level);
+                }
+            }
+            for d in [self.direction, -self.direction, self.direction * 2] {
+                if let Some(i) = pos.checked_add_signed(d) {
+                    add(i, Level::Fast);
+                }
+            }
+            if layout.strip.h > 0. {
+                let range = layout.strip_range(self.strip_offset, n);
+                let mut cells: Vec<_> = range.clone().collect();
+                cells.sort_by_key(|i| i.abs_diff(pos));
+                for i in cells {
+                    add(i, Level::Strip);
+                }
+                for i in range.end..(range.end + 4).min(n) {
+                    add(i, Level::Strip);
+                }
+                for i in range.start.saturating_sub(4)..range.start {
+                    add(i, Level::Strip);
+                }
+            }
+            for d in [3, -2, 4, -3, 5, 6] {
+                if let Some(i) = pos.checked_add_signed(d * self.direction) {
+                    add(i, Level::Fast);
+                }
+            }
+        }
+        self.loader.request(plan);
+    }
+
+    pub fn focus_target(&self) -> Target {
+        if self.grid && !self.review.selection.is_empty() {
+            Target::Selection
+        } else {
+            Target::Current
+        }
+    }
+
+    pub fn export_target(&self) -> Target {
+        if self.focus_target() == Target::Selection {
+            Target::Selection
+        } else {
+            Target::Picks
+        }
+    }
+
+    pub fn target_ids(&self, target: Target) -> Vec<usize> {
+        match target {
+            Target::Current => self.review.id().into_iter().collect(),
+            Target::Selection => self.review.selection.ids.iter().copied().collect(),
+            Target::Rejects => self.review.ids_marked(Mark::Reject).collect(),
+            Target::Picks => self.review.ids_marked(Mark::Pick).collect(),
+        }
+    }
+
+    pub fn modal_files(&self) -> Vec<Asset> {
+        let (target, scope) = match self.modal {
+            Modal::Delete { target, scope } | Modal::Export { target, scope } => (target, scope),
+            _ => return vec![],
+        };
+        let ids = self.target_ids(target);
+        ids.into_iter()
+            .flat_map(|id| self.catalog.photos[id].files())
+            .filter(|a| match scope {
+                Scope::All => true,
+                Scope::Raw => a.kind.raw(),
+                Scope::Jpeg => a.kind == Kind::Jpeg,
+            })
+            .cloned()
+            .collect()
+    }
+}
+
+pub fn count(n: usize) -> String {
+    if n < 1000 {
+        n.to_string()
+    } else {
+        format!("{},{:03}", count(n / 1000), n % 1000)
+    }
+}
+
+pub fn bytes(n: u64) -> String {
+    if n < 1024 {
+        format!("{n} B")
+    } else if n < 1024 * 1024 {
+        format!("{:.0} KB", n as f64 / 1024.)
+    } else if n < 1024 * 1024 * 1024 {
+        format!("{:.1} MB", n as f64 / 1_048_576.)
+    } else {
+        format!("{:.2} GB", n as f64 / 1_073_741_824.)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn asset(name: &str) -> Asset {
+        let path = std::path::PathBuf::from(name);
+        Asset {
+            kind: Kind::of(&path).unwrap(),
+            path,
+            len: 16,
+            modified: 0,
+        }
+    }
+
+    #[test]
+    fn large_high_dpi_tiles_get_better_previews_and_dense_grids_stay_bounded() {
+        let mut m = Model::new(Preferences::default(), || {});
+        m.review = Review::new(vec![Mark::None; 2100], 0);
+        m.grid = true;
+        m.prefs.grid_width = 360.;
+        m.dpi = 2.;
+        m.size = pt(1460., 920.);
+        assert_eq!(m.grid_level(), Level::GridFine);
+        m.size = pt(1920., 1080.);
+        assert_eq!(m.grid_level(), Level::GridFine);
+        m.dpi = 1.;
+        m.size = pt(3840., 2160.);
+        m.prefs.grid_width = 136.;
+        assert_eq!(m.grid_level(), Level::Strip);
+    }
+    #[test]
+    fn confirmed_files_match_scope_and_review_marks() {
+        // The confirmation UI and the file worker share this same file list.
+        // Build a catalog in memory, without opening a directory or a file.
+        let mut m = Model::new(Preferences::default(), || {});
+        m.catalog = Arc::new(Catalog {
+            photos: [
+                ("keep.ARW", Some("keep.JPG")),
+                ("pair.ARW", Some("pair.JPG")),
+                ("other.dng", None),
+                ("solo.jpeg", None),
+                ("untouched.ARW", None),
+            ]
+            .into_iter()
+            .map(|(raw, jpg)| {
+                Arc::new(Photo {
+                    primary: asset(raw),
+                    jpeg: jpg.map(asset),
+                })
+            })
+            .collect(),
+            ..Default::default()
+        });
+        m.review = Review::new(
+            vec![
+                Mark::Pick,
+                Mark::Reject,
+                Mark::Reject,
+                Mark::Reject,
+                Mark::None,
+            ],
+            0,
+        );
+        let mut selection = |modal| {
+            m.modal = modal;
+            m.modal_files()
+                .into_iter()
+                .map(|a| a.name().to_owned())
+                .collect::<Vec<_>>()
+        };
+        let batch = |scope| Modal::Delete {
+            target: Target::Rejects,
+            scope,
+        };
+        assert_eq!(
+            selection(batch(Scope::All)),
+            ["pair.ARW", "pair.JPG", "other.dng", "solo.jpeg"]
+        );
+        assert_eq!(selection(batch(Scope::Raw)), ["pair.ARW", "other.dng"]);
+        assert_eq!(selection(batch(Scope::Jpeg)), ["pair.JPG", "solo.jpeg"]);
+        assert_eq!(
+            selection(Modal::Delete {
+                target: Target::Current,
+                scope: Scope::Jpeg
+            }),
+            ["keep.JPG"]
+        );
+        assert_eq!(
+            selection(Modal::Export {
+                target: Target::Picks,
+                scope: Scope::Raw
+            }),
+            ["keep.ARW"]
+        );
+        assert!(selection(Modal::None).is_empty());
+    }
+}

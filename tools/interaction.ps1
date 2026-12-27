@@ -1,0 +1,167 @@
+# Isolated tests for native window input. No user directory is accepted.
+param([switch]$CheckRecycle)
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'window-test.ps1')
+Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
+$oldLocal=$env:LOCALAPPDATA
+$oldTemp=$env:TEMP
+$oldTmp=$env:TMP
+$oldProfile=$env:XUAN_PROFILE
+function Wait-XuanState([string]$Pattern, [string]$Label) {
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    $s=''
+    while ($timer.Elapsed.TotalSeconds -lt 8) {
+        if ($process.HasExited) {throw "Test process exited while checking $Label"}
+        if (Test-Path -LiteralPath $log) {
+            $s=Get-Content -LiteralPath $log -Encoding UTF8 | Where-Object { $_ -like 'state *' } | Select-Object -Last 1
+            if ($s -match $Pattern -and $s -match 'loading=false busy=false') {
+                Write-Output "OK $Label"
+                return
+            }
+        }
+        Start-Sleep -Milliseconds 30
+    }
+    Get-Content -LiteralPath $log -Tail 8
+    throw "Check failed for $Label ($s)"
+}
+function Start-XuanInteraction([switch]$Resume) {
+    $params=@{FilePath=$binary; PassThru=$true; WindowStyle='Hidden'}
+    if (!$Resume) { $params.ArgumentList = '"' + $first + '"' }
+    $script:window=$null
+    $script:process=Start-Process @params
+    $script:window=[XuanNativeTests.Window]::new($process.Id)
+    $process.Refresh()
+    if ($process.Path -ne $binary) {throw 'Wrong executable'}
+    $script:log=Join-Path $root "xuan-actions-$($process.Id).log"
+    $window.ShowBehind()
+    $window.Resize(1200,760)
+}
+function Stop-XuanInteraction {
+    if ($process -and $window -and !$process.HasExited -and $process.Path -eq $binary) {
+        $window.Close()
+        if (!$process.WaitForExit(5000) -or $process.ExitCode -ne 0) {throw 'Test window did not close cleanly'}
+    }
+}
+try {
+    $id=[Guid]::NewGuid().ToString("N")
+    $root=(New-Item -Path "target\interaction-$id" -ItemType Directory).FullName
+    Write-Output "Fixtures: $root"
+    $binary=Join-Path $root 'Xuan-interaction.exe'
+    Copy-Item -LiteralPath 'target\release\xuan.exe' -Destination $binary
+    $first=(New-Item -ItemType Directory -Path "$root\A\Roll & Test" -Force).FullName
+    $second=(New-Item -ItemType Directory -Path "$root\B\Roll & Test" -Force).FullName
+    $profileDir=(New-Item -ItemType Directory -Path "$root\State").FullName
+    $env:LOCALAPPDATA=$profileDir
+    $env:TEMP=$root
+    $env:TMP=$root
+    $env:XUAN_PROFILE='1'
+    $icon=Get-ChildItem -Path 'target\release\build\xuan\*\out\icon.png','target\release\build\xuan-*\out\icon.png' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (!$icon) {throw 'Run the release build first'}
+    $stem="A-Xuan-interaction-$id"
+    foreach ($dir in @($first,$second)) {
+        foreach ($name in @("$stem.ARW","$stem.JPG",'B.png','C.png','D.png','E.png')) {
+            Copy-Item -LiteralPath $icon.FullName -Destination (Join-Path $dir $name)
+        }
+    }
+    Start-XuanInteraction
+    Wait-XuanState 'folders=1 count=5 .*stars=0 rejects=0' 'empty local state'
+    $window.DropDirectories([string[]]@($first,$second,$first))
+    Wait-XuanState 'folders=2 count=10 ' 'two dropped folders, deduplicated'
+    $window.Click(945,29)
+    Wait-XuanState 'modal=Appearance' 'native theme popover'
+    $window.Click(900,151)
+    Wait-XuanState 'theme=Dark light=false .*modal=None' 'dark mode'
+    $window.Key(76)
+    Wait-XuanState 'theme=Light light=true ' 'L switches to light'
+    $window.Click(165,29)
+    Wait-XuanState 'modal=Folders' 'folder list'
+    $window.Click(290,235)
+    Wait-XuanState 'pos=5 .*modal=None' 'jump to second roll'
+    $window.Click(165,29)
+    Wait-XuanState 'modal=Folders' 'folder list reopened'
+    $window.Click(585,235)
+    Wait-XuanState 'folders=1 count=5 ' 'remove from view'
+    if (!(Test-Path -LiteralPath "$second\$stem.ARW")) {throw 'Folder removal affected a fixture'}
+    $window.DropDirectories([string[]]@($first,$second))
+    Wait-XuanState 'folders=2 count=10 ' 'reopen both folders'
+    $window.Key(71)
+    Wait-XuanState 'grid=true selected=0 ' 'grid'
+    $window.Click(130,190)
+    Wait-XuanState 'grid=true selected=1 .*pos=0 ' 'single selection'
+    $window.Click(590,190,8)
+    Wait-XuanState 'selected=2 .*pos=2 ' 'Ctrl-click'
+    $window.Click(1060,190,4)
+    Wait-XuanState 'selected=3 .*pos=4 ' 'Shift-click range'
+    $window.Drag(12,118,470,244,0)
+    Wait-XuanState 'selected=2 .*pos=1 ' 'drag rectangle'
+    $window.Click(458,84)
+    Wait-XuanState 'selected=2 stars=2 rejects=0 ' 'two stars'
+    $window.Inspect(350,188,$true)
+    $window.Inspect(350,188,$false)
+    Wait-XuanState 'selected=2 .*modal=Context' 'right-click keeps selection'
+    $window.Click(440,309)
+    Wait-XuanState 'selected=2 stars=0 rejects=2 .*modal=None' 'mark selection via context menu'
+    $window.Key(85)
+    Wait-XuanState 'selected=2 stars=0 rejects=0 ' 'clear marks'
+    $window.Click(742,84)
+    Wait-XuanState 'selected=2 .*modal=Delete .*Selection' 'toolbar delete targets current selection'
+    $window.Key(27)
+    Wait-XuanState 'selected=2 .*modal=None' 'cancel retains selection'
+    $window.Key(27)
+    Wait-XuanState 'grid=true selected=0 ' 'Esc clears selection first'
+    $window.Click(176,85)
+    Wait-XuanState 'selected=10 ' 'select all'
+    $window.Click(222,137)
+    Wait-XuanState 'selected=9 ' 'toggle checkbox'
+    $window.Click(130,190)
+    $window.Click(130,380,8)
+    Wait-XuanState 'selected=2 .*pos=5 ' 'select across folders'
+    $window.Click(645,84)
+    Wait-XuanState 'modal=Export .*Selection' 'copy the selection'
+    $window.Key(27)
+    Wait-XuanState 'selected=2 .*modal=None' 'cancel copy'
+    $window.Key(80)
+    Wait-XuanState 'selected=2 stars=2 ' 'two independent folder picks'
+    Stop-XuanInteraction
+    Start-XuanInteraction -Resume
+    Wait-XuanState 'folders=2 count=10 grid=true selected=0 stars=2 rejects=0 pos=5 theme=Light light=true ' 'restart restores both rolls, marks, grid, theme and position'
+    $window.Click(130,190)
+    $window.Click(130,380,8)
+    Wait-XuanState 'selected=2 .*pos=5 ' 'selection after restart'
+    $window.Key(46)
+    Wait-XuanState 'selected=2 .*modal=Delete .*Selection' 'Delete from grid'
+    $window.Click(735,358)
+    Wait-XuanState 'modal=Delete .*Selection.*Jpeg' 'only JPEGs from two folders'
+    # Only the two synthetic JPEGs created above may be recycled.
+    $manifest=Get-Content -LiteralPath "$profileDir\Xuan\PhotoBrowser\preferences.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($manifest.folders.Count -ne 2 -or $manifest.folders[0] -ne $first -or $manifest.folders[1] -ne $second -or $process.Path -ne $binary) { throw 'Unexpected test folders' }
+    foreach($dir in @($first,$second)) {
+        if ((Get-FileHash -LiteralPath "$dir\$stem.JPG").Hash -ne (Get-FileHash -LiteralPath $icon.FullName).Hash) {throw 'Fixture mismatch'}
+    }
+    if ($CheckRecycle) {
+        $window.Click(740,484)
+        Wait-XuanState 'folders=2 count=10 grid=true selected=0 stars=2 .*modal=None' 'partial deletion preserved both RAW files and stars'
+        $shell=New-Object -ComObject Shell.Application
+        $bin=$shell.NameSpace(10)
+        foreach($dir in @($first,$second)) {
+            if ((Test-Path -LiteralPath "$dir\$stem.JPG") -or !(Test-Path -LiteralPath "$dir\$stem.ARW")) {throw 'Incorrect partial delete'}
+            $matchesInBin=@($bin.Items() | Where-Object {($_.Name -eq "$stem.JPG" -or $_.Name -eq $stem) -and ($bin.GetDetailsOf($_,1) -eq $dir)})
+            if ($matchesInBin.Count -ne 1 -or (Get-FileHash -LiteralPath $matchesInBin[0].Path).Hash -ne (Get-FileHash -LiteralPath $icon.FullName).Hash) {throw 'Fixture not in recycle bin'}
+            $testOutput=(New-Item -ItemType Directory -Path "$dir\verified").FullName
+            $shell.NameSpace($testOutput).MoveHere($matchesInBin[0],0x614)
+        }
+        Write-Output 'OK verified both generated JPEGs in Recycle Bin'
+    } else {
+        $window.Key(27)
+        Wait-XuanState 'selected=2 .*modal=None' 'cancel preserved both pairs'
+    }
+    Stop-XuanInteraction
+    Write-Output 'All native interaction checks passed'
+} finally {
+    Stop-XuanInteraction
+    $env:LOCALAPPDATA=$oldLocal
+    $env:TEMP=$oldTemp
+    $env:TMP=$oldTmp
+    $env:XUAN_PROFILE=$oldProfile
+    Pop-Location
+}

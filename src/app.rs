@@ -1,0 +1,846 @@
+use crate::{
+    io_worker::{Event, Job, Open, Worker},
+    win,
+};
+use std::{path::PathBuf, time::Instant};
+use windows::Win32::{
+    Foundation::HWND,
+    Graphics::Gdi::InvalidateRect,
+    UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*},
+};
+use xuan::{
+    decode::{Apartment, Level},
+    files::Progress,
+    geometry::{Point, pt},
+    loader::Key,
+    model::{Action, Hit, Modal, Model, Operation, Scope, Target},
+    paint::{Canvas, HardwareTarget},
+    review::{Filter, Mark},
+    store::{Store, Theme},
+    ui,
+};
+
+mod input;
+
+const REFINE: usize = 1;
+const SAVE: usize = 2;
+const HINT: usize = 3;
+const NOTICE: usize = 4;
+const FULL_HIDE: usize = 5;
+const PROGRESS: usize = 6;
+const SCROLL: usize = 7;
+const MARQUEE: usize = 8;
+
+#[derive(Default)]
+pub enum Effect {
+    #[default]
+    None,
+    Open(PathBuf, bool),
+    Export,
+    Reveal(PathBuf),
+    Quit,
+    Minimize,
+    Maximize,
+    Full(bool),
+}
+
+pub struct App {
+    pub hwnd: HWND,
+    pub m: Model,
+    pub hits: Vec<Hit>,
+    canvas: Option<Canvas>,
+    gpu_pending: Option<std::sync::mpsc::Receiver<Option<HardwareTarget>>>,
+    gpu_failures: u8,
+    pixel_size: (u32, u32),
+    worker: Worker,
+    dirty: bool,
+    save_enabled: bool,
+    closing: bool,
+    drag_origin: Point,
+    drag_base: Option<xuan::review::Selection>,
+    drag_scroll: f32,
+    drag_additive: bool,
+    drag_shift: bool,
+    drag_pan: Point,
+    inspecting: bool,
+    grab: f32,
+    scroll_target: Option<f32>,
+    wheel: f32,
+    navigation_at: Instant,
+    presented: Option<Key>,
+    diagnostics: Option<win::Diagnostics>,
+}
+
+impl App {
+    pub fn new(hwnd: HWND, mut paths: Vec<PathBuf>) -> Self {
+        let store = Store::local();
+        let mut prefs = store.preferences();
+        if !prefs.grid_width.is_finite() {
+            prefs.grid_width = 226.;
+        }
+        prefs.grid_width = prefs.grid_width.clamp(136., 380.);
+        let grid = paths.first().is_some_and(|p| p.as_os_str() == "--grid");
+        if grid {
+            paths.remove(0);
+        }
+        let resume = paths.is_empty();
+        if resume {
+            paths = prefs.folders.clone();
+            if paths.is_empty() && !prefs.last_folder.as_os_str().is_empty() {
+                paths.push(prefs.last_folder.clone());
+            }
+        }
+        let focus =
+            (resume && !prefs.last_photo.as_os_str().is_empty()).then(|| prefs.last_photo.clone());
+        let window = hwnd.0 as usize;
+        let mut m = Model::new(prefs, move || win::wake(window, win::WM_READY));
+        m.grid = grid || (resume && m.prefs.grid_view);
+        m.light = win::update_theme(hwnd, m.prefs.theme);
+        let worker = Worker::new(store, hwnd);
+        let mut app = Self {
+            hwnd,
+            m,
+            hits: Vec::new(),
+            canvas: None,
+            gpu_pending: None,
+            gpu_failures: 0,
+            pixel_size: (0, 0),
+            worker,
+            dirty: false,
+            save_enabled: true,
+            closing: false,
+            drag_origin: Point::default(),
+            drag_base: None,
+            drag_scroll: 0.,
+            drag_additive: false,
+            drag_shift: false,
+            drag_pan: Point::default(),
+            inspecting: false,
+            grab: 0.,
+            scroll_target: None,
+            wheel: 0.,
+            navigation_at: Instant::now(),
+            presented: None,
+            diagnostics: win::Diagnostics::new(),
+        };
+        if !paths.is_empty() {
+            app.read(Open {
+                paths,
+                focus,
+                after: None,
+            });
+        }
+        app
+    }
+
+    pub fn invalidate(&self) {
+        unsafe {
+            let _ = InvalidateRect(Some(self.hwnd), None, false);
+        }
+    }
+    fn timer(&self, id: usize, ms: u32) {
+        unsafe {
+            SetTimer(Some(self.hwnd), id, ms, None);
+        }
+    }
+    fn cancel_timer(&self, id: usize) {
+        unsafe {
+            let _ = KillTimer(Some(self.hwnd), id);
+        }
+    }
+    fn changed(&mut self) {
+        self.inspecting = false;
+        self.navigation_at = Instant::now();
+        self.presented = None;
+        self.scroll_target = None;
+        self.m.tip_visible = false;
+        self.timer(REFINE, 100);
+        self.mark_dirty();
+        self.invalidate();
+    }
+    fn notify(&mut self, s: impl Into<String>) {
+        self.m.notify(s);
+        self.timer(NOTICE, 2400);
+        self.invalidate();
+    }
+    fn mark_dirty(&mut self) {
+        if self.save_enabled && !self.m.loading {
+            self.dirty = true;
+            self.timer(SAVE, 430);
+        }
+    }
+    fn flush(&mut self) {
+        self.cancel_timer(SAVE);
+        if self.dirty && self.save_enabled {
+            self.worker.send(Job::Save(self.m.snapshot()));
+            self.dirty = false;
+        }
+    }
+    pub fn open(&mut self, mut paths: Vec<PathBuf>, append: bool) {
+        if paths.is_empty()
+            || self.m.busy.is_some()
+            || self.m.loading
+            || matches!(self.m.modal, Modal::Delete { .. } | Modal::Export { .. })
+        {
+            return;
+        }
+        if append && !self.m.catalog.folders.is_empty() {
+            let mut old = self.m.catalog.paths();
+            old.append(&mut paths);
+            self.reload_paths(old);
+        } else {
+            self.read(Open {
+                paths,
+                focus: None,
+                after: None,
+            });
+        }
+    }
+    fn read(&mut self, request: Open) {
+        self.flush();
+        self.m.loading = true;
+        self.m.modal = Modal::None;
+        self.m.pressed = Action::None;
+        self.m.hover = Action::None;
+        self.m.tip_visible = false;
+        self.worker.send(Job::Read(request));
+        self.invalidate();
+    }
+    fn reload_paths(&mut self, paths: Vec<PathBuf>) {
+        if self.m.loading || paths.is_empty() {
+            return;
+        }
+        let focus = self.m.current().map(|p| p.primary.path.clone());
+        let after = Some((self.m.review.filter, self.m.review.pos, self.m.jpg));
+        self.read(Open {
+            paths,
+            focus,
+            after,
+        });
+    }
+    fn refresh(&mut self) {
+        self.reload_paths(self.m.catalog.paths());
+    }
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.m.prefs.theme = theme;
+        self.m.light = win::update_theme(self.hwnd, theme);
+        self.mark_dirty();
+        self.invalidate();
+    }
+    pub fn colors_changed(&mut self) {
+        if self.m.prefs.theme == Theme::System && self.m.light != win::system_light() {
+            self.m.light = win::update_theme(self.hwnd, Theme::System);
+            self.invalidate();
+        }
+    }
+    pub fn on_io(&mut self) -> Effect {
+        while let Some(ev) = self.worker.event() {
+            match ev {
+                Event::Album(result) => {
+                    self.m.loading = false;
+                    match result {
+                        Ok(album) => {
+                            self.save_enabled = album.save_enabled;
+                            if album.direct_photo {
+                                self.m.grid = false;
+                            }
+                            self.m.install(album.catalog, album.review, album.jpg);
+                            if let Some(canvas) = &mut self.canvas {
+                                canvas.textures_clear();
+                            }
+                            self.hits.clear();
+                            self.changed();
+                            win::title(self.hwnd, &self.m.catalog.folder_name());
+                            if let Some(s) = album.warning {
+                                self.notify(s);
+                            }
+                        }
+                        Err(e) => self.notify(e),
+                    }
+                }
+                Event::SaveFailed(e) => {
+                    self.dirty = true;
+                    self.notify(e);
+                }
+                Event::Recycled(s) => {
+                    self.m.busy = None;
+                    self.cancel_timer(PROGRESS);
+                    self.refresh();
+                    self.notify(s);
+                }
+                Event::Exported(s) => {
+                    self.m.busy = None;
+                    self.cancel_timer(PROGRESS);
+                    self.notify(s);
+                }
+            }
+        }
+        if self.closing && self.m.busy.is_none() {
+            Effect::Quit
+        } else {
+            Effect::None
+        }
+    }
+
+    pub fn ready(&mut self) {
+        let keys = self.m.loader.receive();
+        if keys.is_empty() {
+            return;
+        }
+        let l = self.m.layout();
+        let visible = if self.m.grid {
+            self.m.grid_layout().range(self.m.review.len())
+        } else if l.strip.h > 0. {
+            l.strip_range(self.m.strip_offset, self.m.review.len())
+        } else {
+            0..0
+        };
+        let current = self.m.review.id();
+        if let Some(level) = self.m.raw
+            && let Some(k) = self.m.active_key()
+            && self.m.loader.failed(k.at(level)).is_some()
+        {
+            self.m.raw = None;
+            self.m.request(true);
+            self.notify("RAW 解码不可用，已返回相机预览");
+        }
+        let ids = &self.m.review.visible[visible];
+        if keys
+            .iter()
+            .any(|k| Some(k.id) == current || k.is_thumb() && ids.contains(&k.id))
+        {
+            self.invalidate();
+        }
+    }
+
+    pub fn resize(&mut self, w: u32, h: u32, dpi: f32, maximized: bool) {
+        if w == 0 || h == 0 {
+            return;
+        }
+        if !self.m.full && maximized != self.m.prefs.maximized {
+            self.m.prefs.maximized = maximized;
+            self.mark_dirty();
+        }
+        if (w, h) == self.pixel_size && (self.m.dpi - dpi).abs() < 0.001 {
+            return;
+        }
+        self.pixel_size = (w, h);
+        self.m.resize(w as f32 / dpi, h as f32 / dpi, dpi);
+        if let Some(c) = &mut self.canvas
+            && c.resize(w, h, dpi).is_err()
+        {
+            self.canvas = None;
+        }
+        self.timer(REFINE, 130);
+        self.invalidate();
+    }
+
+    fn prepare_device(&mut self) {
+        if self.gpu_pending.is_some() || self.gpu_failures >= 2 {
+            return;
+        }
+        let window = self.hwnd.0 as usize;
+        let (w, h) = self.pixel_size;
+        let dpi = self.m.dpi;
+        let (tx, rx) = std::sync::mpsc::channel();
+        // Device creation may synchronously send window messages. Never join
+        // this thread or block the window procedure waiting for it.
+        if std::thread::Builder::new()
+            .name("display".into())
+            .spawn(move || {
+                let apartment = Apartment::new(windows::Win32::System::Com::COINIT_MULTITHREADED);
+                let target = apartment
+                    .as_ref()
+                    .ok()
+                    .and_then(|_| HardwareTarget::prepare(HWND(window as *mut _), w, h, dpi).ok());
+                if tx.send(target).is_ok() {
+                    win::wake(window, win::WM_DEVICE_READY);
+                }
+            })
+            .is_ok()
+        {
+            self.gpu_pending = Some(rx);
+        }
+    }
+
+    pub fn device_ready(&mut self) {
+        let Some(rx) = self.gpu_pending.as_ref() else {
+            return;
+        };
+        let Ok(prepared) = rx.try_recv() else {
+            return;
+        };
+        self.gpu_pending = None;
+        let (w, h) = self.pixel_size;
+        if let Some(canvas) = prepared.and_then(|t| t.attach(w, h, self.m.dpi).ok()) {
+            self.canvas = Some(canvas);
+            self.invalidate();
+        } else {
+            self.gpu_failures += 1;
+        }
+    }
+
+    pub fn paint(&mut self) -> windows::core::Result<()> {
+        let (w, h) = self.pixel_size;
+        if w == 0 || h == 0 {
+            return Ok(());
+        }
+        let started = Instant::now();
+        for retry in [false, true] {
+            if self.canvas.is_none() {
+                self.canvas = Some(Canvas::software(self.hwnd, w, h, self.m.dpi)?);
+                self.prepare_device();
+            }
+            let canvas = self.canvas.as_mut().unwrap();
+            let initialized = started.elapsed();
+            match ui::draw(canvas, &self.m) {
+                Ok(hits) => {
+                    self.hits = hits;
+                    if let Some(diag) = self.diagnostics.as_mut() {
+                        diag.state(&self.m);
+                        if let Some(t) = canvas.times.as_ref() {
+                            diag.phases(
+                                self.m.image().map(|(k, _)| k),
+                                initialized,
+                                started.elapsed(),
+                                t,
+                            );
+                        }
+                    }
+                    if let Some(diag) = self.diagnostics.as_mut()
+                        && let Some((key, frame)) = self.m.image()
+                        && key.level >= Level::Fast
+                        && !self.m.grid
+                        && self.presented != Some(key)
+                    {
+                        self.presented = Some(key);
+                        diag.present(
+                            key,
+                            frame.source,
+                            started.elapsed(),
+                            self.navigation_at.elapsed(),
+                            self.m.loader.memory_bytes(),
+                            canvas.texture_bytes(),
+                        );
+                    }
+                    // Do one upload only after submitting the foreground image.
+                    // If the next key has already arrived, it takes precedence.
+                    if !self.m.grid
+                        && self.m.raw.is_none()
+                        && !self.m.refined
+                        && self.gpu_pending.is_none()
+                        && self.gpu_failures == 0
+                        && started.elapsed().as_millis() < 9
+                        && let Some(pos) = self.m.review.pos.checked_add_signed(self.m.direction)
+                        && let Some(&id) = self.m.review.visible.get(pos)
+                    {
+                        let k = self.m.key(id, Level::Fast);
+                        if let Some(f) = self.m.loader.get(k)
+                            && unsafe { GetQueueStatus(QS_INPUT | QS_POSTMESSAGE) } >> 16 == 0
+                        {
+                            canvas.preload(k, f);
+                        }
+                    }
+                    return Ok(());
+                }
+                Err(e) => {
+                    self.canvas = None;
+                    self.gpu_failures = self.gpu_failures.saturating_add(1);
+                    if retry {
+                        return Err(e);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn go(&mut self, by: isize) {
+        if self.m.grid {
+            self.grid_move(
+                self.m.review.pos.saturating_add_signed(by),
+                input::down(VK_SHIFT),
+            );
+        } else if self.m.step(by) {
+            self.changed();
+        }
+    }
+    fn set_pos(&mut self, pos: usize) {
+        if self.m.goto(pos) {
+            self.changed();
+        }
+    }
+    fn mark(&mut self, mark: Mark, advance: bool) {
+        if self.m.grid && !self.m.review.selection.is_empty() {
+            let selected = self.m.review.selection.len();
+            if self.m.review.mark_selection(mark) {
+                if self.m.review.filter != Filter::All {
+                    self.m.changed();
+                    self.changed();
+                } else {
+                    self.mark_dirty();
+                    if selected == 1 && advance {
+                        self.grid_move(self.m.review.pos.saturating_add(1), false);
+                    }
+                }
+                self.invalidate();
+            }
+            return;
+        }
+        let before = self.m.review.id();
+        if self.m.mark(mark, advance) {
+            if before != self.m.review.id() {
+                self.changed();
+            } else {
+                self.mark_dirty();
+            }
+            self.invalidate();
+        }
+    }
+    fn toggle_full(&mut self) -> Effect {
+        self.m.full = !self.m.full;
+        if self.m.grid {
+            self.m.set_grid(false);
+        }
+        self.m.full_controls = true;
+        self.m.zoom = xuan::geometry::Zoom::fit();
+        self.m.reveal();
+        self.m.request(false);
+        self.changed();
+        self.timer(FULL_HIDE, 1600);
+        Effect::Full(self.m.full)
+    }
+
+    fn start_operation(&mut self, dest: Option<PathBuf>) {
+        let files = self.m.modal_files();
+        if files.is_empty() {
+            return;
+        }
+        let progress = Progress::default();
+        self.flush();
+        self.m.busy = Some(Operation {
+            deleting: dest.is_none(),
+            total: files.len(),
+            progress: progress.clone(),
+        });
+        if let Some(folder) = dest {
+            self.worker.send(Job::Export(files, folder, progress));
+        } else {
+            self.worker.send(Job::Recycle(files, progress));
+        }
+        self.m.modal = Modal::None;
+        self.m.hover = Action::None;
+        self.timer(PROGRESS, 85);
+        self.invalidate();
+    }
+
+    pub fn export_to(&mut self, path: PathBuf) {
+        if matches!(self.m.modal, Modal::Export { .. }) {
+            self.start_operation(Some(path));
+        }
+    }
+
+    pub fn close(&mut self) -> Effect {
+        if let Some(op) = &self.m.busy {
+            op.progress.cancel();
+            self.closing = true;
+            return Effect::None;
+        }
+        self.flush();
+        Effect::Quit
+    }
+
+    fn activate(&mut self, a: Action, shift: bool) -> Effect {
+        let center = self.m.layout().stage.center();
+        self.m.tip_visible = false;
+        self.cancel_timer(HINT);
+        if let Some(op) = &self.m.busy {
+            if a == Action::StopOperation {
+                op.progress.cancel();
+            }
+            return Effect::None;
+        }
+        if matches!(
+            self.m.modal,
+            Modal::Appearance | Modal::Folders(_) | Modal::Context
+        ) {
+            self.m.modal = Modal::None;
+            self.m.hover = Action::None;
+            self.invalidate();
+            if a == Action::Cancel {
+                return Effect::None;
+            }
+        } else if self.m.modal != Modal::None {
+            match a {
+                Action::Cancel => self.m.modal = Modal::None,
+                Action::Confirm => match self.m.modal {
+                    Modal::Delete { .. } => self.start_operation(None),
+                    Modal::Export { .. } if !self.m.modal_files().is_empty() => {
+                        return Effect::Export;
+                    }
+                    _ => {}
+                },
+                Action::Choose(choice) => match &mut self.m.modal {
+                    Modal::Delete { scope, .. } | Modal::Export { scope, .. } => *scope = choice,
+                    _ => {}
+                },
+                _ => {}
+            }
+            self.invalidate();
+            return Effect::None;
+        }
+        if self.m.loading && !matches!(a, Action::Quit | Action::Minimize | Action::Maximize) {
+            return Effect::None;
+        }
+        match a {
+            Action::Quit => return self.close(),
+            Action::Minimize => return Effect::Minimize,
+            Action::Maximize => return Effect::Maximize,
+            Action::Open | Action::Add => {
+                let start = self
+                    .m
+                    .current()
+                    .and_then(|p| p.primary.path.parent())
+                    .map(|p| p.to_owned())
+                    .or_else(|| self.m.prefs.folders.first().cloned())
+                    .unwrap_or_default();
+                return Effect::Open(start, a == Action::Add);
+            }
+            Action::Folders => {
+                let first = self
+                    .m
+                    .review
+                    .id()
+                    .and_then(|id| self.m.catalog.folder_index(id))
+                    .unwrap_or(0);
+                self.m.modal =
+                    Modal::Folders(first.min(self.m.catalog.folders.len().saturating_sub(5)));
+            }
+            Action::RemoveFolder(i) => {
+                let mut paths = self.m.catalog.paths();
+                if paths.len() > 1 && i < paths.len() {
+                    paths.remove(i);
+                    self.reload_paths(paths);
+                }
+            }
+            Action::Jump(i) => {
+                if let Some(folder) = self.m.catalog.folders.get(i) {
+                    if folder.range.is_empty() {
+                        self.notify("此文件夹没有可显示的照片");
+                    } else {
+                        let dest = folder.range.start;
+                        self.m.review.set_filter(Filter::All);
+                        self.m.review.goto(dest);
+                        self.m.changed();
+                        self.changed();
+                    }
+                }
+            }
+            Action::Appearance => {
+                self.m.menu_pos = self
+                    .hits
+                    .iter()
+                    .find(|h| h.action == a)
+                    .map_or(self.m.pointer, |h| h.rect.center());
+                self.m.modal = Modal::Appearance;
+            }
+            Action::SetTheme(theme) => self.set_theme(theme),
+            Action::OpenPhoto => {
+                self.m.set_grid(false);
+                self.changed();
+            }
+            Action::Deselect | Action::GridBackground => self.m.review.selection.clear(),
+            Action::SelectAll => {
+                if self.m.grid {
+                    self.m.review.select_all();
+                }
+            }
+            Action::Reveal => {
+                if let Some(p) = self.m.current() {
+                    return Effect::Reveal(p.source(self.m.jpg).path.clone());
+                }
+            }
+            Action::ToggleFull => return self.toggle_full(),
+            Action::ToggleGrid => {
+                if self.m.full {
+                    return self.toggle_full();
+                }
+                self.m.set_grid(!self.m.grid);
+                self.changed();
+            }
+            Action::ToggleInfo => {
+                let old = self.m.fitted();
+                if self.m.grid {
+                    self.m.set_grid(false);
+                    self.m.info = true;
+                } else {
+                    self.m.info = !self.m.info;
+                }
+                self.m.zoom.reframe(
+                    old,
+                    self.m.dpi,
+                    self.m.layout().stage,
+                    self.m.fitted(),
+                    self.m.dpi,
+                );
+                self.m.request(true);
+            }
+            Action::ToggleStrip => {
+                let old = self.m.fitted();
+                self.m.prefs.filmstrip = !self.m.prefs.filmstrip;
+                self.m.zoom.reframe(
+                    old,
+                    self.m.dpi,
+                    self.m.layout().stage,
+                    self.m.fitted(),
+                    self.m.dpi,
+                );
+                self.m.reveal();
+                self.m.request(true);
+                self.mark_dirty();
+            }
+            Action::ToggleAdvance => {
+                self.m.prefs.auto_advance = !self.m.prefs.auto_advance;
+                self.notify(if self.m.prefs.auto_advance {
+                    "标记后自动前进 · 已开启"
+                } else {
+                    "标记后自动前进 · 已关闭"
+                });
+                self.mark_dirty();
+            }
+            Action::Help => self.m.modal = Modal::Help,
+            Action::Next => self.go(1),
+            Action::Prev => self.go(-1),
+            Action::Thumb(pos) => self.set_pos(pos),
+            Action::Tile(pos) | Action::TileCheck(pos) => {
+                self.select_tile(
+                    pos,
+                    matches!(a, Action::TileCheck(_))
+                        || self.drag_additive
+                        || input::down(VK_CONTROL),
+                    shift || self.drag_shift,
+                );
+            }
+            Action::TilePick(pos) => {
+                self.m.review.selection.clear();
+                self.set_pos(pos);
+                self.mark(Mark::Pick, false);
+            }
+            Action::Filter(f) => {
+                self.m.filter(f);
+                self.changed();
+            }
+            Action::Mark(mark) => self.mark(mark, shift || self.m.prefs.auto_advance),
+            Action::ZoomIn => self.m.zoom_at(self.m.zoom.ratio * 1.25, center),
+            Action::ZoomOut => self.m.zoom_at(self.m.zoom.ratio / 1.25, center),
+            Action::ToggleZoom => self.m.zoom_toggle(center),
+            Action::Fit => self.m.zoom_at(1., center),
+            Action::GridLarger | Action::GridSmaller => {
+                self.m
+                    .resize_grid(if a == Action::GridLarger { 32. } else { -32. });
+                self.scroll_target = None;
+                self.mark_dirty();
+            }
+            Action::Raw => {
+                if self
+                    .m
+                    .current()
+                    .is_some_and(|p| p.primary.kind == xuan::catalog::Kind::Arw)
+                {
+                    if self.m.grid {
+                        self.m.set_grid(false);
+                    }
+                    self.m.jpg = false;
+                    self.navigation_at = Instant::now();
+                    self.presented = None;
+                    self.m.raw = match (shift, self.m.raw) {
+                        (true, Some(Level::SystemRaw)) | (false, Some(_)) => None,
+                        (true, _) => Some(Level::SystemRaw),
+                        (false, None) => Some(Level::Sensor),
+                    };
+                    self.m.zoom = xuan::geometry::Zoom::fit();
+                    self.m.request(true);
+                } else {
+                    self.notify("RAW 解码适用于 Sony ARW 文件");
+                }
+            }
+            Action::Source(jpg) => {
+                if self.m.current().is_some_and(|p| p.jpeg.is_some()) {
+                    if self.m.grid {
+                        self.m.set_grid(false);
+                    }
+                    self.m.jpg = jpg;
+                    self.m.changed();
+                    self.changed();
+                } else {
+                    self.notify("这张照片只有一个文件");
+                }
+            }
+            Action::Delete(target) => {
+                if target == Target::Rejects && self.m.review.rejects == 0 {
+                    self.notify("没有待删照片");
+                } else if self.m.grid && target == Target::Current {
+                    self.notify("先在网格里选择要删除的照片");
+                } else if !self.m.target_ids(target).is_empty() {
+                    self.m.modal = Modal::Delete {
+                        target,
+                        scope: Scope::All,
+                    };
+                }
+            }
+            Action::Export(target) => {
+                if !self.m.target_ids(target).is_empty() {
+                    self.m.modal = Modal::Export {
+                        target,
+                        scope: Scope::All,
+                    };
+                } else {
+                    self.notify("请在网格中选择照片，或按 P 添加星标");
+                }
+            }
+            _ => return Effect::None,
+        }
+        self.invalidate();
+        Effect::None
+    }
+
+    pub fn on_timer(&mut self, id: usize) {
+        if !matches!(id, PROGRESS | SCROLL | MARQUEE) {
+            self.cancel_timer(id);
+        }
+        match id {
+            REFINE => {
+                if !self.m.grid && !self.m.loading {
+                    self.m.request(true);
+                }
+            }
+            SAVE => self.flush(),
+            NOTICE => {
+                self.m.toast = None;
+                self.invalidate();
+            }
+            HINT => {
+                if !self.m.hover.tip(&self.m).is_empty() && self.m.pressed == Action::None {
+                    self.m.tip_visible = true;
+                    self.invalidate();
+                }
+            }
+            FULL_HIDE => {
+                if self.m.full && self.m.pressed == Action::None && !self.m.hover.pointer() {
+                    self.m.full_controls = false;
+                    self.invalidate();
+                }
+            }
+            PROGRESS => self.invalidate(),
+            SCROLL => self.scroll_tick(),
+            MARQUEE => self.marquee_tick(),
+            _ => {}
+        }
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        self.flush();
+    }
+}

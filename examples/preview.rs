@@ -1,0 +1,179 @@
+//! Offscreen UI regression fixture. Only writes to target/preview.
+use std::{
+    env, fs,
+    path::PathBuf,
+    sync::Arc,
+    thread,
+    time::{Duration, Instant},
+};
+use windows::{
+    Win32::{Graphics::Imaging::*, System::Com::*},
+    core::Result,
+};
+use xuan::{
+    catalog::Catalog,
+    decode::{Apartment, Level},
+    geometry::pt,
+    model::{Modal, Model, Scope, Target},
+    paint::Canvas,
+    review::{Filter, Mark, Review},
+    store::Preferences,
+    ui,
+};
+fn main() -> Result<()> {
+    let mut args = env::args_os().skip(1);
+    let path = args.next().map(PathBuf::from);
+    let focus = args
+        .next()
+        .and_then(|s| s.to_str()?.parse().ok())
+        .unwrap_or(0);
+    let _apartment = Apartment::new(COINIT_APARTMENTTHREADED)?;
+    let wic: IWICImagingFactory =
+        unsafe { CoCreateInstance(&CLSID_WICImagingFactory2, None, CLSCTX_INPROC_SERVER)? };
+    let dir = PathBuf::from("target/preview");
+    fs::create_dir_all(&dir).unwrap();
+    let mut m = Model::new(Preferences::default(), || {});
+    if let Some(path) = path {
+        let mut catalog = Catalog::read(&path).unwrap();
+        for extra in args {
+            catalog.append(Catalog::read(&PathBuf::from(extra)).unwrap());
+        }
+        let catalog = Arc::new(catalog);
+        let review = Review::new(vec![Mark::None; catalog.photos.len()], focus);
+        m.install(catalog, review, false);
+    }
+    m.light = env::var_os("XUAN_PREVIEW_LIGHT").is_some();
+    let shot = |m: &mut Model, name: &str, w: u32, h: u32, scale: f32| -> Result<()> {
+        m.resize(w as f32 / scale, h as f32 / scale, scale);
+        m.request(true);
+        let started = Instant::now();
+        loop {
+            m.loader.receive();
+            let done = if m.review.is_empty() {
+                true
+            } else if m.grid {
+                m.grid_layout().range(m.review.len()).all(|i| {
+                    let k = m.key(m.review.visible[i], m.grid_level());
+                    m.loader.cached(k)
+                        || m.loader
+                            .thumbnail(k)
+                            .is_some_and(|(source, _)| source.level >= k.level)
+                })
+            } else {
+                let l = m.layout();
+                let key = m.active_key().unwrap();
+                let need = if let Some(level) = m.raw {
+                    level
+                } else if m.zoom.active() || m.fitted().h.max(m.fitted().w) * scale > 3150. {
+                    Level::Full
+                } else if m.fitted().h.max(m.fitted().w) * scale > 1540. {
+                    Level::Fit
+                } else {
+                    Level::Fast
+                };
+                m.loader.cached(key.at(need))
+                    && (l.strip.h == 0.
+                        || l.strip_range(m.strip_offset, m.review.len()).all(|i| {
+                            let key = m.key(m.review.visible[i], Level::Strip);
+                            m.loader.cached(key)
+                                || m.loader.cached(key.at(Level::Grid))
+                                || m.loader.cached(key.at(Level::GridFine))
+                        }))
+            };
+            if done || started.elapsed() > Duration::from_secs(8) {
+                break;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        let (mut canvas, bmp) = Canvas::offscreen(&wic, w, h, scale)?;
+        let hits = ui::draw(&mut canvas, m)?;
+        let mut data = vec![0; w as usize * h as usize * 4];
+        unsafe {
+            bmp.CopyPixels(std::ptr::null(), w * 4, &mut data)?;
+        }
+        for p in data.as_chunks_mut::<4>().0 {
+            p.swap(0, 2);
+        }
+        let mut enc = png::Encoder::new(
+            fs::File::create(dir.join(format!("{name}.png"))).unwrap(),
+            w,
+            h,
+        );
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.set_compression(png::Compression::Fast);
+        let mut out = enc.write_header().unwrap();
+        out.write_image_data(&data).unwrap();
+        println!(
+            "{name}: {} hit boxes, {:.1} MB resident, {:.0} ms",
+            hits.len(),
+            m.loader.memory_bytes() as f32 / 1048576.,
+            started.elapsed().as_secs_f32() * 1000.
+        );
+        Ok(())
+    };
+    shot(&mut m, "viewer", 1440, 900, 1.)?;
+    if m.review.is_empty() {
+        return Ok(());
+    }
+    if env::var_os("XUAN_PREVIEW_4K").is_some() {
+        shot(&mut m, "4k", 3840, 2160, 2.)?;
+    }
+    m.mark(Mark::Pick, false);
+    m.info = true;
+    shot(&mut m, "info", 1280, 810, 1.)?;
+    if env::var_os("XUAN_PREVIEW_RAW").is_some() {
+        m.raw = Some(Level::Sensor);
+        shot(&mut m, "raw", 1280, 810, 1.)?;
+        m.raw = None;
+    }
+    m.info = false;
+    shot(&mut m, "compact", 840, 540, 1.)?;
+    m.modal = Modal::Delete {
+        target: Target::Current,
+        scope: Scope::All,
+    };
+    shot(&mut m, "confirm", 1010, 630, 1.)?;
+    m.modal = Modal::Help;
+    shot(&mut m, "help", 1000, 650, 1.)?;
+    m.modal = Modal::None;
+    m.zoom_toggle(pt(510., 320.));
+    shot(&mut m, "zoom", 1280, 800, 1.)?;
+    m.set_grid(true);
+    if m.review.len() > 3 {
+        let reject = if m.review.id() == Some(2) { 1 } else { 2 };
+        m.review.marks[reject] = Mark::Reject;
+        m.review.rejects = 1;
+        m.modal = Modal::Delete {
+            target: Target::Rejects,
+            scope: Scope::Jpeg,
+        };
+        shot(&mut m, "batch", 1100, 700, 1.)?;
+        m.modal = Modal::None;
+    }
+    shot(&mut m, "grid", 1340, 860, 1.)?;
+    if m.review.len() > 4 {
+        m.review.select_at(0, false, false);
+        m.review.select_at(3, false, true);
+        shot(&mut m, "select", 1200, 740, 1.)?;
+        shot(&mut m, "small", 820, 530, 1.)?;
+        m.menu_pos = pt(445., 220.);
+        m.modal = Modal::Context;
+        shot(&mut m, "context", 960, 630, 1.)?;
+        m.modal = Modal::Delete {
+            target: Target::Selection,
+            scope: Scope::All,
+        };
+        shot(&mut m, "selection-delete", 1000, 640, 1.)?;
+        m.modal = Modal::Folders(0);
+        shot(&mut m, "folders", 1080, 650, 1.)?;
+        m.menu_pos = pt(775., 25.);
+        m.modal = Modal::Appearance;
+        shot(&mut m, "appearance", 1024, 640, 1.)?;
+        m.modal = Modal::None;
+    }
+    m.set_grid(false);
+    m.filter(Filter::Picks);
+    shot(&mut m, "picks", 1024, 640, 1.)?;
+    Ok(())
+}

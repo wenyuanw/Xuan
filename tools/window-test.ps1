@@ -1,0 +1,173 @@
+# Win32 test helpers. Messages are restricted to the selected Xuan process.
+if (-not ('XuanNativeTests.Window' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+namespace XuanNativeTests {
+public class Window {
+    delegate bool EnumProc(IntPtr hwnd,IntPtr param);
+    [StructLayout(LayoutKind.Sequential)]
+    struct Rect { public int left,top,right,bottom; }
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc fn,IntPtr lp);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder buf,int length);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h,IntPtr after,int x,int y,int w,int ht,uint flags);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int cmd);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h,out Rect rect);
+    [DllImport("user32.dll")] static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode,SetLastError=true)] static extern IntPtr SendMessageTimeout(IntPtr h,uint m,IntPtr wp,IntPtr lp,uint flags,uint ms,out IntPtr result);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern bool PostMessage(IntPtr h,uint m,IntPtr wp,IntPtr lp);
+    [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+    [DllImport("kernel32.dll")] static extern IntPtr GlobalAlloc(uint flags,UIntPtr size);
+    [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr memory);
+    [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr memory);
+    [DllImport("kernel32.dll")] static extern IntPtr GlobalFree(IntPtr memory);
+    IntPtr hwnd;
+    uint id;
+    public Window(uint pid) {
+        id=pid;
+        for(int i=0;i<100;i++) {
+            EnumWindows(delegate(IntPtr h, IntPtr ignored){
+                uint number;
+                GetWindowThreadProcessId(h,out number);
+                if(number!=pid) return true;
+                var name=new StringBuilder(128);
+                GetClassName(h,name,128);
+                if(name.ToString()=="Xuan.NativePhotoBrowser" || name.ToString()=="Luma.NativePhotoBrowser"){hwnd=h;return false;}
+                return true;
+            },IntPtr.Zero);
+            if(hwnd!=IntPtr.Zero) return;
+            Thread.Sleep(30);
+        }
+        throw new Exception("Xuan window not found");
+    }
+    void Check() {
+        uint pid;
+        if(GetWindowThreadProcessId(hwnd,out pid)==0 || pid!=id) throw new Exception("Test process exited");
+    }
+    public long Handle { get {return hwnd.ToInt64();} }
+    public void ShowBehind() {
+        Check();
+        SetWindowPos(hwnd,(IntPtr)1,0,0,0,0,0x53);
+    }
+    public double Scale {get {Check();return GetDpiForWindow(hwnd)/96.0;}}
+    public string Size() {
+        Check();var old=SetThreadDpiAwarenessContext((IntPtr)(-4));
+        Rect rect;
+        GetClientRect(hwnd,out rect);
+        SetThreadDpiAwarenessContext(old);
+        return rect.right+" x "+rect.bottom+" scale="+Scale+" visible="+IsWindowVisible(hwnd);
+    }
+    public void Resize(int w,int h) {
+        Check();var old=SetThreadDpiAwarenessContext((IntPtr)(-4));
+        SetWindowPos(hwnd,(IntPtr)1,0,0,(int)(w*Scale),(int)(h*Scale),0x12);
+        SetThreadDpiAwarenessContext(old);
+    }
+    public long Send(uint msg,int wp,int lp) {
+        Check();IntPtr result;
+        if(SendMessageTimeout(hwnd,msg,(IntPtr)wp,(IntPtr)lp,2,5000,out result)==IntPtr.Zero)
+            throw new Exception("Window failed to respond");
+        return result.ToInt64();
+    }
+    public void Key(int code){Send(0x100,code,1);Send(0x101,code,unchecked((int)0xc0000001));}
+    [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint period);
+    [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint period);
+    // Fixed-rate posts do not slow down in response to the UI thread. Time
+    // through observation of the flushed CSV, including queueing + polling.
+    public double[] Stream(string log,int first,int count,int hz,bool reverse) {
+        Check();
+        int code=reverse ? 37 : 39;
+        var ticks=System.Diagnostics.Stopwatch.Frequency/1000.0;
+        double period=1000.0/hz;
+        double[] result=new double[count*2];
+        for(int j=0;j<result.Length;j++) result[j]=-1;
+        byte[] bytes=new byte[8192];
+        string tail="";
+        var timer=System.Diagnostics.Stopwatch.StartNew();
+        using(var file=new System.IO.FileStream(log,System.IO.FileMode.Open,System.IO.FileAccess.Read,System.IO.FileShare.ReadWrite,1)) {
+            file.Seek(0,System.IO.SeekOrigin.End);
+            bool high=timeBeginPeriod(1)==0;
+            try {
+                int sent=0;
+                double next=0;
+                timer.Restart();
+                while(sent<count || timer.Elapsed.TotalMilliseconds<next+250) {
+                    double now=timer.ElapsedTicks/ticks;
+                    if(sent<count && now>=next) {
+                        Check();
+                        result[2*sent]=timer.ElapsedTicks/ticks;
+                        if(!PostMessage(hwnd,0x100,(IntPtr)code,(IntPtr)1) ||
+                           !PostMessage(hwnd,0x101,(IntPtr)code,(IntPtr)unchecked((int)0xc0000001)))
+                            throw new Exception("Input delivery failed");
+                        sent++;
+                        next=Math.Max(next+period,now+period*0.8);
+                    }
+                    int n=file.Read(bytes,0,bytes.Length);
+                    if(n>0) {
+                        double seen=timer.ElapsedTicks/ticks;
+                        string[] rows=(tail+Encoding.ASCII.GetString(bytes,0,n)).Split('\n');
+                        tail=rows[rows.Length-1];
+                        for(int i=0;i<rows.Length-1;i++){
+                            var fields=rows[i].Split(',');
+                            int id;
+                            if(fields.Length<4 || !Int32.TryParse(fields[0],out id)) continue;
+                            int j=reverse ? first-id : id-first;
+                            if(j>=0 && j<sent && result[2*j+1]<0) result[2*j+1]=seen;
+                        }
+                    }
+                    Thread.Sleep(1);
+                }
+            } finally {
+                if(high) timeEndPeriod(1);
+            }
+        }
+        return result;
+    }
+    public void Inspect(double x,double y,bool down) {
+        var old=SetThreadDpiAwarenessContext((IntPtr)(-4));
+        try {
+            int lp=((int)(y*Scale)<<16)+(int)(x*Scale);
+            Send(down?0x204u:0x205u,down?2:0,lp);
+        } finally { SetThreadDpiAwarenessContext(old); }
+    }
+    public void Click(double x,double y) { Click(x,y,0); }
+    public void Click(double x,double y,int modifiers) {
+        var old=SetThreadDpiAwarenessContext((IntPtr)(-4));
+        try {
+            int lp=((int)(y*Scale)<<16)+(int)(x*Scale);
+            Send(0x200,modifiers,lp);Send(0x201,1|modifiers,lp);Send(0x202,modifiers,lp);
+        } finally { SetThreadDpiAwarenessContext(old); }
+    }
+    public void Drag(double x1,double y1,double x2,double y2,int modifiers) {
+        var old=SetThreadDpiAwarenessContext((IntPtr)(-4));
+        try {
+            int start=((int)(y1*Scale)<<16)+(int)(x1*Scale);
+            int end=((int)(y2*Scale)<<16)+(int)(x2*Scale);
+            Send(0x200,modifiers,start);Send(0x201,1|modifiers,start);
+            Send(0x200,1|modifiers,end);Send(0x202,modifiers,end);
+        } finally { SetThreadDpiAwarenessContext(old); }
+    }
+    // The receiving window takes ownership of the DROPFILES block.
+    public void DropDirectories(string[] paths) {
+        Check();
+        byte[] data=Encoding.Unicode.GetBytes(String.Join("\0", paths)+"\0\0");
+        var memory=GlobalAlloc(0x42,(UIntPtr)(data.Length+20));
+        if(memory==IntPtr.Zero) throw new OutOfMemoryException();
+        var buffer=GlobalLock(memory);
+        if(buffer==IntPtr.Zero) {GlobalFree(memory);throw new OutOfMemoryException();}
+        Marshal.WriteInt32(buffer,0,20);
+        Marshal.WriteInt32(buffer,16,1);
+        Marshal.Copy(data,0,IntPtr.Add(buffer,20),data.Length);
+        GlobalUnlock(memory);
+        if(!PostMessage(hwnd,0x233,memory,IntPtr.Zero)){
+            GlobalFree(memory);throw new Exception("Drop failed");
+        }
+    }
+    public void Close(){Check();PostMessage(hwnd,0x10,IntPtr.Zero,IntPtr.Zero);}
+}
+}
+'@
+}

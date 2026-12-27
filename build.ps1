@@ -1,0 +1,47 @@
+param([switch]$Tests, [switch]$SetupOnly, [switch]$Package)
+$ErrorActionPreference = 'Stop'
+Push-Location -LiteralPath $PSScriptRoot
+try {
+    # Windows GNU needs dlltool for raw-dylib. Rust's LLVM distribution
+    # includes a multicall llvm-ar, so no system MinGW or MSVC is required.
+    $rustRoot = (rustc --print sysroot)
+    if ($LASTEXITCODE -ne 0) { throw "Rust toolchain missing" }
+    $llvm = Join-Path $rustRoot 'lib\rustlib\x86_64-pc-windows-gnu\bin'
+    $tools = Join-Path $PSScriptRoot 'target\tools'
+    New-Item -ItemType Directory -Force -Path $tools,'.cargo' | Out-Null
+    foreach ($file in @('llvm-ar.exe','libgcc_s_seh-1.dll','libwinpthread-1.dll')) {
+        $name = if ($file -eq 'llvm-ar.exe') {'llvm-dlltool.exe'} else {$file}
+        $src = Get-Item -LiteralPath (Join-Path $llvm $file)
+        $dst = Join-Path $tools $name
+        if (!(Test-Path -LiteralPath $dst) -or (Get-Item -LiteralPath $dst).LastWriteTimeUtc -ne $src.LastWriteTimeUtc) {
+            Copy-Item -LiteralPath $src.FullName -Destination $dst
+        }
+    }
+    $arg = ConvertTo-Json -InputObject ("dlltool=" + (Join-Path $tools 'llvm-dlltool.exe'))
+    $config = "# Xuan local LLVM path" + [Environment]::NewLine + "[target.x86_64-pc-windows-gnu]" + [Environment]::NewLine + 'rustflags = ["-C", ' + $arg + ', "-C", "linker=rust-lld", "-C", "linker-flavor=ld.lld"]'
+    $path = Join-Path $PSScriptRoot '.cargo\config.toml'
+    if (!(Test-Path -LiteralPath $path) -or (Get-Content -LiteralPath $path -First 1) -in @('# Xuan local LLVM path','# Luma local LLVM path')) {
+        [IO.File]::WriteAllText($path, $config, [Text.UTF8Encoding]::new($false))
+    }
+    if ($SetupOnly) { return }
+    if ($Tests) {
+        cargo test --locked
+        if ($LASTEXITCODE -ne 0) { throw 'Tests failed' }
+    }
+    cargo build --release --locked --bin xuan
+    if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
+    New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
+    Copy-Item -LiteralPath 'target\release\xuan.exe' -Destination 'dist\Xuan.exe' -Force
+    Write-Output (Resolve-Path -LiteralPath 'dist\Xuan.exe').Path
+    $guide = Get-Content -LiteralPath 'QuickStart.txt' -Encoding UTF8 -Raw
+    $out = Join-Path $PSScriptRoot 'dist\QuickStart.txt'
+    [IO.File]::WriteAllText($out, ($guide -replace '\r?\n', "`r`n"), [Text.UTF8Encoding]::new($true))
+    if ($Package) {
+        # Whitelist the deliverables. Test screenshots may contain private photos.
+        $archive = Join-Path $PSScriptRoot 'dist\Xuan-Windows-x64.zip'
+        Compress-Archive -LiteralPath @('dist\Xuan.exe', $out) -DestinationPath $archive -Force
+        Write-Output $archive
+    }
+} finally {
+    Pop-Location
+}
