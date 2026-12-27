@@ -41,7 +41,7 @@ pub enum Job {
 }
 
 pub enum Event {
-    Album(Result<Album, String>),
+    Album(Result<Box<Album>, String>),
     SaveFailed(String),
     Recycled(String),
     Exported(String),
@@ -70,7 +70,7 @@ impl Worker {
                                 continue;
                             }
                         }
-                        Job::Read(req) => Event::Album(read_album(&store, req)),
+                        Job::Read(req) => Event::Album(read_album(&store, req).map(Box::new)),
                         Job::Recycle(files, progress) => {
                             let outcome = files::recycle(&files, &progress);
                             let text = match outcome {
