@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <title>Xuan · 菜单交互预览</title>
+  <link rel="icon" href="ui/a5.png">
+  <link rel="stylesheet" href="menu/style.css">
+  <script defer src="ui/library.js"></script>
+  <script defer src="ui/icons.js"></script>
+  <script defer src="menu/main.js"></script>
+</head>
+<body data-tone="dark">
+  <main id="app" aria-label="Xuan 照片浏览器">
+    <header id="top"></header>
+    <div id="stage">
+      <section id="workspace" aria-label="照片"></section>
+      <aside id="inspector" aria-label="照片信息" hidden></aside>
+    </div>
+    <div id="tools"></div>
+    <div id="strip" aria-label="胶片条" hidden></div>
+    <div id="feedback" role="status" aria-live="polite" hidden></div>
+  </main>
+  <footer id="lab" aria-label="原型对比"></footer>
+  <section id="popup" popover="manual" aria-label="操作选项"></section>
+  <dialog id="modal" aria-labelledby="dialog-title"></dialog>
+  <div role="tooltip" id="tip" hidden></div>
+  <noscript>请使用支持 JavaScript 的浏览器打开原型。</noscript>
+</body>
+</html>
