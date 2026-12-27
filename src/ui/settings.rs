@@ -94,7 +94,14 @@ impl Ui<'_> {
         }
     }
 
-    fn settings_switch(&mut self, r: Rect, a: Action, icon: Icon, label: &str, on: bool) {
+    pub(super) fn settings_switch(
+        &mut self,
+        r: Rect,
+        a: Action,
+        icon: Icon,
+        label: &str,
+        on: bool,
+    ) {
         self.menu_row(r, a, icon, label, "", TEXT);
         let track = rect(r.r() - 44., r.cy() - 9., 34., 18.);
         self.c

@@ -876,6 +876,14 @@ impl App {
                             | Action::Sort
                     )
                     | (Modal::Sort, Action::SetOrder(_))
+                    | (
+                        Modal::Assist,
+                        Action::StudyEyes
+                            | Action::Study
+                            | Action::PauseStudy
+                            | Action::StopStudy
+                            | Action::ClearStudy
+                    )
             );
             if !keep_open {
                 self.m.modal = Modal::None;
@@ -891,6 +899,7 @@ impl App {
                     | (Modal::Sources, Action::Sources)
                     | (Modal::Appearance, Action::Appearance)
                     | (Modal::Organize, Action::Organize)
+                    | (Modal::Assist, Action::Assist)
                     | (Modal::Arrange, Action::Arrange)
                     | (Modal::Sort, Action::Sort)
                     | (Modal::Folders(_), Action::Folders)
@@ -901,14 +910,6 @@ impl App {
             return self.edit_parameters(a);
         } else if self.m.modal != Modal::None {
             match a {
-                Action::StudyEyes if self.m.modal == Modal::Assist && self.study.is_none() => {
-                    self.m.assist.basic_only = !self.m.assist.basic_only;
-                }
-                Action::Study if self.m.modal == Modal::Assist => self.sweep(),
-                Action::PauseStudy if self.m.modal == Modal::Assist => self.pause_study(),
-                Action::StopStudy if self.m.modal == Modal::Assist => self.stop_study(),
-                Action::ClearStudy if self.m.modal == Modal::Assist => self.clear_study(),
-                Action::View(v) if self.m.modal == Modal::Assist => self.apply_view(v),
                 Action::Cancel => {
                     self.xmp = None;
                     self.m.sidecars = None;
@@ -1250,6 +1251,13 @@ impl App {
                     self.notify("未定位到可查看的双眼 · B 辅助选片")
                 }
             }
+            Action::StudyEyes if self.m.modal == Modal::Assist && self.study.is_none() => {
+                self.m.assist.basic_only = !self.m.assist.basic_only;
+            }
+            Action::Study if self.m.modal == Modal::Assist => self.sweep(),
+            Action::PauseStudy if self.m.modal == Modal::Assist => self.pause_study(),
+            Action::StopStudy if self.m.modal == Modal::Assist => self.stop_study(),
+            Action::ClearStudy if self.m.modal == Modal::Assist => self.clear_study(),
             Action::Assist => {
                 if self.m.catalog.photos.is_empty() {
                     self.notify("请先打开照片文件夹");
@@ -1259,6 +1267,7 @@ impl App {
                     } else {
                         Effect::None
                     };
+                    self.m.assist.summarize(self.m.review.bounds());
                     self.m.modal = Modal::Assist;
                     self.invalidate();
                     return effect;

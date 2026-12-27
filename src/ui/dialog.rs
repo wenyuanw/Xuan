@@ -224,7 +224,7 @@ impl Ui<'_> {
                 ("放大 / 缩小", "滚轮   +   -"),
                 ("RAW / 系统解码", "R   /   Shift + R"),
                 ("外观 / 胶片条", "L   T"),
-                ("全屏 / 退出", "F   Esc"),
+                ("全屏看图或对照", "F   /   Esc"),
             ],
             [
                 ("切换保留", "P  或空格"),
@@ -258,7 +258,7 @@ impl Ui<'_> {
             .fill(rect(r.x + 26., r.b() - 59., r.w - 52., 1.), LINE);
         self.c.text(
             rect(r.x + 26., r.b() - 47., r.w - 52., 28.),
-            "O 排序和星级    D 拍摄参数    B 辅助选片    M 同步 XMP    Ctrl + 1 全部",
+            "O 筛选与排序    D 拍摄参数    B 辅助选片    M 同步 XMP    Ctrl + 1 全部",
             12.5,
             false,
             MUTED,
@@ -266,7 +266,7 @@ impl Ui<'_> {
         );
     }
 
-    fn sample(&mut self, id: usize, tile: Rect) {
+    pub(super) fn sample(&mut self, id: usize, tile: Rect) {
         self.c.rounded(tile, 5., DARK);
         let thumb = self
             .m

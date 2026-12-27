@@ -61,136 +61,139 @@ impl Ui<'_> {
     }
 
     pub(super) fn folders(&mut self, start: usize) {
-        let count_dirs = self.m.catalog.folders.len();
-        let page = count_dirs.min(5);
-        let r = self.popover(
-            if self.l.window.w < 910. { 22. } else { 115. },
-            BAR - 4.,
-            505.,
-            156. + page as f32 * 55.,
-        );
-        let row = rect(r.x + 9., r.y + 9., r.w - 18., 38.);
+        let dirs = &self.m.catalog.folders;
+        let n = dirs.len();
+        let page = n.min(5);
+        let x = if self.l.window.w < 910. { 55. } else { 67. };
+        let r = self.popover(x, BAR - 3., 406., 209. + page as f32 * 49.);
+        let head = rect(r.x + 17., r.y + 9., r.w - 34., 30.);
+        self.c.text(head, "文件夹", 14., true, INK, Left);
+        let range = if n > page {
+            format!(
+                "{}–{} / {}   ·   滚轮翻页",
+                start + 1,
+                (start + page).min(n),
+                n
+            )
+        } else {
+            format!("{} 个", n)
+        };
+        self.c.text(head, &range, 12., false, MUTED, Right);
+        let all = rect(r.x + 8., r.y + 44., r.w - 16., 36.);
+        let global = self.m.review.folder().is_none();
+        if global {
+            self.c.rounded(all, 6., TINT);
+        }
         self.menu_row(
-            row,
-            Action::Open,
-            Icon::Folder,
-            "打开文件夹…",
-            "Ctrl + O",
-            INK,
+            all,
+            Action::Folder(None),
+            Icon::Grid,
+            "全部文件夹",
+            &format!("{} 张", count(self.m.catalog.photos.len())),
+            if global { JADE } else { TEXT },
         );
-        self.menu_row(
-            row.shift(0., 40.),
-            Action::Add,
-            Icon::AddFolder,
-            "添加文件夹…",
-            "Ctrl + Shift + O",
-            INK,
-        );
-        self.c.fill(rect(r.x + 15., r.y + 95., r.w - 30., 1.), LINE);
-        let current = self
-            .m
-            .review
-            .id()
-            .and_then(|id| self.m.catalog.folder_index(id));
-        for (slot, (i, folder)) in self
-            .m
-            .catalog
-            .folders
-            .iter()
-            .enumerate()
-            .skip(start)
-            .take(page)
-            .enumerate()
-        {
-            let row = rect(r.x + 9., r.y + 103. + slot as f32 * 55., r.w - 18., 52.);
-            let jump = rect(row.x, row.y, row.w - 55., row.h);
-            let selected = current == Some(i);
+        for (slot, (i, dir)) in dirs.iter().enumerate().skip(start).take(page).enumerate() {
+            let row = rect(all.x, r.y + 85. + slot as f32 * 49., all.w, 47.);
+            let selected = self.m.review.folder() == Some(i);
+            let main = rect(row.x, row.y, row.w - 81., row.h);
             self.button_bg(
-                jump,
-                Action::Jump(i),
-                if selected { RAISED } else { 0 },
+                main,
+                Action::Folder(Some(i)),
+                if selected { TINT } else { 0 },
                 HOVER,
                 7.,
             );
             self.c.icon(
-                rect(row.x + 8., row.y, 24., row.h),
+                rect(main.x + 8., main.y, 24., main.h),
                 if selected { Icon::Check } else { Icon::Folder },
                 17.,
-                if selected { ACCENT } else { MUTED },
+                if selected { JADE } else { MUTED },
             );
             self.c.text(
-                rect(row.x + 41., row.y + 3., 292., 23.),
-                &folder.label(),
+                rect(main.x + 41., main.y + 2., main.w - 119., 23.),
+                &dir.label(),
                 13.,
                 true,
-                INK,
+                if selected { JADE } else { INK },
                 Left,
             );
             self.c.text(
-                rect(row.x + 335., row.y + 3., 88., 23.),
-                &format!("{} 张", count(folder.range.len())),
+                rect(main.r() - 81., main.y + 2., 72., 23.),
+                &format!("{} 张", count(dir.range.len())),
                 12.,
                 false,
                 MUTED,
                 Right,
             );
-            let path = folder.path.to_string_lossy();
-            let label = if path.chars().count() > 56 {
-                let tail: String = path.chars().skip(path.chars().count() - 49).collect();
-                format!("{}…{}", path.chars().take(4).collect::<String>(), tail)
+            let path = dir.path.to_string_lossy();
+            let label = if estimated(&path, 11.5) > main.w - 53. {
+                let mut tail = String::new();
+                for c in path.chars().rev() {
+                    if estimated(&tail, 11.5) > main.w - 102. {
+                        break;
+                    }
+                    tail.insert(0, c);
+                }
+                format!("{}…{tail}", path.chars().take(3).collect::<String>())
             } else {
                 path.into_owned()
             };
             self.c.text(
-                rect(row.x + 41., row.y + 25., 382., 21.),
+                rect(main.x + 41., main.y + 23., main.w - 49., 21.),
                 &label,
                 11.5,
                 false,
                 MUTED,
                 Left,
             );
-            if count_dirs > 1 {
+            self.tool(
+                rect(main.r() + 4., row.cy() - 15., 30., 30.),
+                Action::Jump(i),
+                Icon::Next,
+                15.,
+                false,
+            );
+            if n > 1 {
                 let a = Action::RemoveFolder(i);
-                let remove = rect(row.r() - 50., row.cy() - 15., 48., 30.);
-                self.button_bg(remove, a, 0, HOVER, 6.);
+                let b = rect(row.r() - 44., row.cy() - 15., 44., 30.);
+                self.button_bg(b, a, 0, HOVER, 6.);
                 self.c.text(
-                    remove,
+                    b,
                     "移出",
                     12.,
                     false,
-                    if self.hot(a) { INK } else { MUTED },
+                    if self.hot(a) { DANGER } else { MUTED },
                     Center,
                 );
             }
         }
-        let note = if count_dirs > 1 {
-            "单击文件夹定位照片。移出仅影响当前列表。"
-        } else {
-            "可以一次选择多个文件夹，也可以拖入窗口。"
-        };
+        self.c
+            .fill(rect(r.x + 16., r.b() - 116., r.w - 32., 1.), LINE);
+        let row = rect(all.x, r.b() - 110., all.w, 36.);
+        self.menu_row(
+            row,
+            Action::Open,
+            Icon::Folder,
+            "打开文件夹…",
+            "Ctrl + O",
+            TEXT,
+        );
+        self.menu_row(
+            row.shift(0., 37.),
+            Action::Add,
+            Icon::AddFolder,
+            "添加文件夹…",
+            "Ctrl + Shift + O",
+            TEXT,
+        );
         self.c.text(
-            rect(r.x + 18., r.b() - 47., 325., 38.),
-            note,
+            rect(r.x + 17., r.b() - 35., r.w - 34., 24.),
+            "单击只看此目录，箭头定位到首张。移出不会删除照片。",
             12.,
             false,
             MUTED,
             Left,
         );
-        if count_dirs > page {
-            self.c.text(
-                rect(r.r() - 171., r.b() - 47., 150., 38.),
-                &format!(
-                    "{}–{} / {}   滚轮翻页",
-                    start + 1,
-                    (start + page).min(count_dirs),
-                    count_dirs
-                ),
-                11.5,
-                false,
-                MUTED,
-                Right,
-            );
-        }
     }
 
     pub(super) fn selection_menu(&mut self) {

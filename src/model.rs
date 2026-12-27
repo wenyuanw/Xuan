@@ -154,6 +154,7 @@ impl Modal {
         matches!(
             self,
             Self::Appearance
+                | Self::Assist
                 | Self::Settings
                 | Self::Sources
                 | Self::PhotoMenu
@@ -280,6 +281,8 @@ impl Action {
             Open => "打开文件夹  ·  Ctrl + O",
             Add => "添加文件夹  ·  Ctrl + Shift + O",
             Folders => "管理文件夹  ·  打开或添加多个目录",
+            Jump(_) => "在全部文件夹中定位首张照片",
+            RemoveFolder(_) => "从列表移出，保留磁盘上的照片",
             Catalog => "显示或隐藏侧栏",
             ScaleGrid => "拖动调整缩略图大小  ·  Ctrl + 滚轮",
             Appearance => "外观  ·  L 切换深浅色",

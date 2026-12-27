@@ -69,7 +69,9 @@ impl App {
                 }
                 let n = report.analysed();
                 self.m.assist.report = Some(report);
-                if self.m.modal != Modal::Assist {
+                if self.m.modal == Modal::Assist {
+                    self.m.assist.summarize(self.m.review.bounds());
+                } else {
                     self.notify(format!("已分析 {n} 张照片 · B 查看结果"))
                 }
                 self.invalidate();

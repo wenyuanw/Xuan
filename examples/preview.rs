@@ -228,6 +228,7 @@ fn layout_sweep(wic: &IWICImagingFactory, m: &mut Model) -> Result<()> {
                 report.photos = vec![None; m.catalog.photos.len()];
                 report.copies = vec![true; m.catalog.photos.len()];
                 m.assist.report = Some(report);
+                m.assist.summarize(m.review.bounds());
             }
             checked += 1;
         }
@@ -403,6 +404,8 @@ fn main() -> Result<()> {
             (Modal::PaceMenu, "pace"),
             (Modal::PhotoMenu, "photo"),
             (Modal::Sources, "sources"),
+            (Modal::Assist, "assist"),
+            (Modal::Folders(0), "folders"),
         ] {
             m.resize(1200., 760., 1.);
             m.modal = Modal::None;
@@ -415,6 +418,8 @@ fn main() -> Result<()> {
                 Modal::PaceMenu => Action::PaceMenu,
                 Modal::PhotoMenu => Action::PhotoMenu,
                 Modal::Sources => Action::Sources,
+                Modal::Assist => Action::Assist,
+                Modal::Folders(_) => Action::Folders,
                 _ => unreachable!(),
             };
             m.menu_pos = ui::draw(&mut canvas, &m)?
@@ -491,6 +496,7 @@ fn main() -> Result<()> {
             }
         };
         m.assist.report = Some(report);
+        m.assist.summarize(m.review.bounds());
         m.shots = shots;
         shot(&mut m, "assistant", 1152, 720, 1.)?;
         m.modal = Modal::Parameters;

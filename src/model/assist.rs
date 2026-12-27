@@ -8,9 +8,43 @@ pub struct Assistance {
     pub paused: bool,
     pub basic_only: bool,
     pub report: Option<Report>,
+    pub counts: [usize; 8],
+    pub measured: usize,
+    pub assessed: usize,
     pub(super) pending_eye: Option<Key>,
 }
 impl Assistance {
+    pub const VIEWS: [View; 8] = [
+        View::Bursts,
+        View::Similar,
+        View::Best,
+        View::Soft,
+        View::Dark,
+        View::Bright,
+        View::Copies,
+        View::Eyes,
+    ];
+
+    /// Summarize once when opening the menu or receiving a new report.
+    /// Hovering a row never rebuilds the eight result masks.
+    pub fn summarize(&mut self, bounds: std::ops::Range<usize>) {
+        let Some(report) = &self.report else { return };
+        self.counts = Self::VIEWS.map(|view| {
+            report
+                .select(view, bounds.clone())
+                .into_iter()
+                .filter(|v| *v)
+                .count()
+        });
+        self.measured = bounds
+            .clone()
+            .filter(|&i| report.quality(i).is_some())
+            .count();
+        self.assessed = bounds
+            .into_iter()
+            .filter(|&i| report.quality(i).is_some_and(|q| q.portrait.assessed > 0))
+            .count();
+    }
     pub fn done(&self) -> usize {
         self.progress
             .as_ref()

@@ -162,11 +162,20 @@ try {
     Wait-XuanState 'theme=Light light=true ' 'L switches to light'
     $window.Click(165,29)
     Wait-XuanState 'modal=Folders' 'folder list'
-    $window.Click(290,235)
+    $window.Click(275,210)
+    Wait-XuanState 'folders=2 count=5 .*item=Some\(5\)' 'folder menu limits the viewer to one directory'
+    $window.Click(165,29)
+    Wait-XuanState 'modal=Folders' 'switch back to all folders'
+    $window.Click(237,117)
+    Wait-XuanState 'folders=2 count=10 .*pos=5 .*modal=None' 'all folders preserves position'
+    $window.Key(36)
+    $window.Click(165,29)
+    Wait-XuanState 'modal=Folders' 'folder shortcuts'
+    $window.Click(403,210)
     Wait-XuanState 'pos=5 .*modal=None' 'jump to second roll'
     $window.Click(165,29)
     Wait-XuanState 'modal=Folders' 'folder list reopened'
-    $window.Click(585,235)
+    $window.Click(443,210)
     Wait-XuanState 'folders=1 count=5 ' 'remove from view'
     if (!(Test-Path -LiteralPath "$second\$stem.ARW")) {throw 'Folder removal affected a fixture'}
     $window.DropDirectories([string[]]@($first,$second))
