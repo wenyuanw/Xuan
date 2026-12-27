@@ -836,6 +836,7 @@ impl App {
     }
 
     fn activate(&mut self, a: Action, shift: bool) -> Effect {
+        self.m.menu_focus = None;
         if self.m.recent.open {
             self.m.recent.open = false;
             self.invalidate();

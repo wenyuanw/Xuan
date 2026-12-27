@@ -23,9 +23,41 @@ impl App {
             return Effect::None;
         }
         if self.m.modal != Modal::None {
+            if self.m.modal.popover() && !ctrl {
+                let items = ui::menu_items(&self.hits);
+                let focus = self
+                    .m
+                    .menu_focus
+                    .and_then(|current| items.iter().position(|&h| h == current));
+                if matches!(key, VK_UP | VK_DOWN | VK_TAB)
+                    || (focus.is_some() && matches!(key, VK_LEFT | VK_RIGHT))
+                {
+                    if !items.is_empty() {
+                        let previous = matches!(key, VK_UP | VK_LEFT) || key == VK_TAB && shift;
+                        let next = if previous {
+                            (focus.unwrap_or(0) + items.len() - 1) % items.len()
+                        } else {
+                            focus.map_or(0, |n| (n + 1) % items.len())
+                        };
+                        self.m.menu_focus = Some(items[next]);
+                        self.m.hover = Action::None;
+                        self.invalidate();
+                    }
+                    return Effect::None;
+                }
+                if matches!(key, VK_RETURN | VK_SPACE) && self.m.menu_focus.is_some() {
+                    // A progress update may have replaced a button. Do not
+                    // apply the keystroke to its replacement or to a photo.
+                    if !repeat && let Some(i) = focus {
+                        return self.activate(items[i].action, false);
+                    }
+                    return Effect::None;
+                }
+            }
             if repeat {
                 return Effect::None;
             }
+            self.m.menu_focus = None;
             if key == VK_ESCAPE
                 || (self.m.modal == Modal::Help && matches!(key, VK_F1 | VK_OEM_2 | VK_RETURN))
             {
@@ -158,6 +190,7 @@ impl App {
                 }
                 VK_F1 | VK_OEM_2 => Action::Help,
                 VK_F | VK_F11 => Action::ToggleFull,
+                VK_ESCAPE if self.m.full => Action::ToggleFull,
                 VK_ESCAPE
                     if self.m.zoom.active()
                         || (self.m.comparing()
@@ -166,7 +199,6 @@ impl App {
                 {
                     Action::Fit
                 }
-                VK_ESCAPE if self.m.full => Action::ToggleFull,
                 VK_ESCAPE if self.m.comparing() => Action::OpenPhoto,
                 VK_ESCAPE if self.m.grid && !self.m.review.selection.is_empty() => Action::Deselect,
                 VK_ESCAPE if self.m.grid && self.m.review.view() != xuan::analysis::View::All => {
@@ -256,6 +288,9 @@ impl App {
         let hit = self.hit(pos);
         let old = self.m.pointer;
         self.m.pointer = pos;
+        if old != pos && self.m.menu_focus.take().is_some() {
+            self.invalidate();
+        }
         if self.m.full && (old != pos || !self.m.full_controls) {
             if !self.m.full_controls {
                 self.m.full_controls = true;
@@ -540,6 +575,7 @@ impl App {
         self.drag_origin = p;
         self.m.tip_visible = false;
         self.m.pointer = p;
+        self.m.menu_focus = None;
         self.m.pressed = self.hit(p);
         if matches!(
             self.m.pressed,
@@ -685,6 +721,7 @@ impl App {
             return;
         }
         if let Modal::Folders(start) = self.m.modal {
+            self.m.menu_focus = None;
             let next = start.saturating_add_signed(if delta > 0. { -1 } else { 1 });
             self.m.modal = Modal::Folders(next.min(self.m.catalog.folders.len().saturating_sub(5)));
             self.m.hover = Action::None;

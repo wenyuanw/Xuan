@@ -160,6 +160,17 @@ try {
     Wait-XuanState 'theme=Dark light=false .*modal=None' 'dark mode'
     $window.Key(76)
     Wait-XuanState 'theme=Light light=true ' 'L switches to light'
+    $window.Click(984,29)
+    Wait-XuanState 'modal=Appearance' 'keyboard theme navigation'
+    $window.Key(40)
+    $window.Key(39)
+    $window.Key(13)
+    Wait-XuanState 'pos=0 theme=Dark light=false .*modal=None' 'arrow keys stay in the theme menu'
+    $window.Click(984,29)
+    Wait-XuanState 'modal=Appearance' 'reopen themes for tab navigation'
+    $window.Key(9)
+    $window.Key(32)
+    Wait-XuanState 'stars=0 .*pos=0 theme=Light .*modal=None' 'Tab and Space choose a theme without marking a photo'
     $window.Click(165,29)
     Wait-XuanState 'modal=Folders' 'folder list'
     $window.Click(275,210)

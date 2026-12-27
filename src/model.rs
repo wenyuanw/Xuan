@@ -362,7 +362,7 @@ impl Action {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub struct Hit {
     pub rect: Rect,
     pub action: Action,
@@ -411,6 +411,7 @@ pub struct Model {
     pub grid: bool,
     pub light: bool,
     pub menu_pos: Point,
+    pub menu_focus: Option<Hit>,
     pub cache_bytes: Option<u64>,
     pub cache_pending: bool,
     pub marquee: Option<Rect>,
@@ -460,6 +461,7 @@ impl Model {
             grid: false,
             light,
             menu_pos: Point::default(),
+            menu_focus: None,
             cache_bytes: None,
             cache_pending: false,
             marquee: None,

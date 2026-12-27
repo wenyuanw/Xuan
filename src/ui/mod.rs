@@ -46,6 +46,17 @@ pub fn hit_at(hits: &[Hit], p: Point) -> Action {
         .map_or(Action::None, |hit| hit.action)
 }
 
+// A popover installs a full-window dismiss target first, then its own
+// panel background. Only hits following that panel belong to this menu.
+pub fn menu_items(hits: &[Hit]) -> &[Hit] {
+    if hits.first().is_none_or(|h| h.action != Action::Cancel) {
+        return &[];
+    }
+    hits.iter()
+        .position(|h| h.action == Action::None)
+        .map_or(&[], |i| &hits[i + 1..])
+}
+
 struct Ui<'a> {
     c: &'a mut Canvas,
     m: &'a Model,
@@ -165,6 +176,11 @@ impl Ui<'_> {
                 self.hits.clear();
             }
             self.dialog();
+            if let Some(focus) = self.m.menu_focus
+                && menu_items(&self.hits).contains(&focus)
+            {
+                self.c.outline(focus.rect.inset(1., 1.), 6., ACCENT, 1.5);
+            }
         } else {
             if let Some((message, _)) = &self.m.toast {
                 self.toast(message);
