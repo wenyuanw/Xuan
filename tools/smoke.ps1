@@ -106,9 +106,9 @@ try {
         }
         $window.Key(46)
         Start-Sleep -Milliseconds 180
-        $window.Click(735,358)
+        $window.Click(735,369)
         Wait-XuanCondition { (Get-Content -LiteralPath $log -Raw) -match 'up .*Choose\(Jpeg\) Choose\(Jpeg\)' } 'JPG only option'
-        $window.Click(740,484)
+        $window.Click(740,505)
         Wait-XuanCondition { !(Test-Path -LiteralPath $jpg) -and (Test-Path -LiteralPath $raw) } 'only fixture JPEG recycled'
         Wait-XuanCondition {
             $after = Get-XuanAlbum

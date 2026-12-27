@@ -199,7 +199,7 @@ try {
     Wait-XuanState 'selected=2 .*pos=5 ' 'selection after restart'
     $window.Key(46)
     Wait-XuanState 'selected=2 .*modal=Delete .*Selection' 'Delete from grid'
-    $window.Click(735,358)
+    $window.Click(735,369)
     Wait-XuanState 'modal=Delete .*Selection.*Jpeg' 'only JPEGs from two folders'
     # Only the two synthetic JPEGs created above may be recycled.
     $manifest=Get-Content -LiteralPath "$dataRoot\preferences.json" -Raw -Encoding UTF8 | ConvertFrom-Json
@@ -208,7 +208,7 @@ try {
         if ((Get-FileHash -LiteralPath "$dir\$stem.JPG").Hash -ne (Get-FileHash -LiteralPath $icon.FullName).Hash) {throw 'Fixture mismatch'}
     }
     if ($CheckRecycle) {
-        $window.Click(740,484)
+        $window.Click(740,505)
         Wait-XuanState 'folders=2 count=10 grid=true selected=0 stars=2 .*modal=None' 'partial deletion preserved both RAW files and stars'
         $shell=New-Object -ComObject Shell.Application
         $bin=$shell.NameSpace(10)

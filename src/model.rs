@@ -90,6 +90,16 @@ pub enum Scope {
     Jpeg,
 }
 
+// The confirmation and the actual operation must agree even when a scope
+// excludes some selected photos. Borrow paths while drawing the dialog.
+#[derive(Default)]
+pub struct FilePlan<'a> {
+    pub selected: usize,
+    pub available: [usize; 3],
+    pub ids: Vec<usize>,
+    pub files: Vec<&'a Asset>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
     Current,
@@ -949,21 +959,41 @@ impl Model {
         }
     }
 
-    pub fn modal_files(&self) -> Vec<Asset> {
+    pub fn file_plan(&self) -> FilePlan<'_> {
         let (target, scope) = match self.modal {
             Modal::Delete { target, scope } | Modal::Export { target, scope } => (target, scope),
-            _ => return vec![],
+            _ => return FilePlan::default(),
         };
-        let ids = self.target_ids(target);
-        ids.into_iter()
-            .flat_map(|id| self.catalog.photos[id].files())
-            .filter(|a| match scope {
-                Scope::All => true,
-                Scope::Raw => a.kind.raw(),
-                Scope::Jpeg => a.kind == Kind::Jpeg,
-            })
-            .cloned()
-            .collect()
+        let mut ids = self.target_ids(target);
+        let selected = ids.len();
+        let mut files = Vec::with_capacity(selected);
+        let mut available = [0usize; 3];
+        ids.retain(|&id| {
+            let before = files.len();
+            for file in self.catalog.photos[id].files() {
+                let raw = file.kind.raw();
+                let jpg = file.kind == Kind::Jpeg;
+                available[0] += 1;
+                available[1] += usize::from(raw);
+                available[2] += usize::from(jpg);
+                if scope == Scope::All
+                    || (scope == Scope::Raw && raw)
+                    || (scope == Scope::Jpeg && jpg)
+                {
+                    files.push(file);
+                }
+            }
+            files.len() > before
+        });
+        FilePlan {
+            selected,
+            available,
+            ids,
+            files,
+        }
+    }
+    pub fn modal_files(&self) -> Vec<Asset> {
+        self.file_plan().files.into_iter().cloned().collect()
     }
 }
 
@@ -1271,5 +1301,13 @@ mod tests {
             ["keep.ARW"]
         );
         assert!(selection(Modal::None).is_empty());
+        m.modal = batch(Scope::Jpeg);
+        let plan = m.file_plan();
+        assert_eq!(plan.selected, 3);
+        assert_eq!(plan.available, [4, 2, 2]);
+        assert_eq!(plan.ids, [1, 3]);
+        assert_eq!(plan.files.len(), 2);
+        m.modal = batch(Scope::Raw);
+        assert_eq!(m.file_plan().ids, [1, 2]);
     }
 }

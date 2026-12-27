@@ -100,6 +100,8 @@ impl Ui<'_> {
                 ("上一张 / 下一张", "←   →"),
                 ("连翻 / 换速", "S   /   Shift + S"),
                 ("切换网格 / 单张", "G"),
+                ("进入 / 退出对照", "C"),
+                ("固定 / 交换 / 同步", "V   W   Y"),
                 ("照片信息", "I"),
                 ("切换 RAW / JPG", "J"),
                 ("适应 / 100%", "Z  或双击"),
@@ -114,18 +116,20 @@ impl Ui<'_> {
                 ("清除标记", "U"),
                 ("撤销上次标记", "Ctrl + Z"),
                 ("标记后自动前进", "A"),
-                ("删除当前照片", "Delete"),
-                ("清理所有待删", "Ctrl + Delete"),
+                ("删除当前或所选", "Delete"),
+                ("清理范围内待删", "Ctrl + Delete"),
                 ("导出星标或所选", "Ctrl + E"),
                 ("打开文件夹", "Ctrl + O"),
+                ("追加文件夹", "Ctrl + Shift + O"),
                 ("在文件夹中显示", "Ctrl + R"),
+                ("网格全选 / 取消", "Ctrl + A / D"),
             ],
         ];
         self.c.fill(rect(r.cx(), r.y + 72., 1., 330.), LINE);
         for (column, items) in rows.iter().enumerate() {
             let x = if column == 0 { r.x + 27. } else { r.cx() + 25. };
             for (i, (label, key)) in items.iter().enumerate() {
-                let y = r.y + 67. + i as f32 * 34.;
+                let y = r.y + 63. + i as f32 * 29.;
                 self.c
                     .text(rect(x, y, 149., 28.), label, 13., false, TEXT, Left);
                 let width = (estimated(key, 12.) + 18.).max(29.);
@@ -138,7 +142,7 @@ impl Ui<'_> {
             .fill(rect(r.x + 26., r.b() - 59., r.w - 52., 1.), LINE);
         self.c.text(
             rect(r.x + 26., r.b() - 47., r.w - 52., 28.),
-            "网格可框选、Ctrl 多选、Shift 连选。按 Ctrl + A 全选，Ctrl + Shift + O 添加文件夹。",
+            "网格可框选，Ctrl 多选，Shift 连选。选两张按 C 对照。按住右键检查细节，松开还原。",
             12.5,
             false,
             MUTED,
@@ -146,13 +150,34 @@ impl Ui<'_> {
         );
     }
 
+    fn sample(&mut self, id: usize, tile: Rect) {
+        self.c.rounded(tile, 5., DARK);
+        let thumb = self
+            .m
+            .loader
+            .thumbnail(self.m.key(id, Level::Strip))
+            .or_else(|| self.m.image().filter(|(k, _)| k.id == id))
+            .or_else(|| self.m.reference_image().filter(|(k, _)| k.id == id));
+        if let Some((k, f)) = thumb {
+            self.c.image(k, f, tile, 5., 1.);
+        } else {
+            self.c.icon(tile, Icon::Image, 19., DIM);
+        }
+        self.c
+            .outline(tile.inset(0.5, 0.5), 4.5, alpha(INK, 24), 1.);
+        if self.m.review.marks[id] == Mark::Pick {
+            self.badge(rect(tile.x + 4., tile.y + 4., 15., 15.), Mark::Pick);
+        }
+    }
     fn confirm(&mut self, target: Target, scope: Scope) {
         let deleting = matches!(self.m.modal, Modal::Delete { .. });
-        let ids = self.m.target_ids(target);
-        let batch = ids.len() > 1 || target == Target::Rejects;
-        let photo = ids.first().map(|&i| self.m.catalog.photos[i].as_ref());
-        let choices = !deleting || batch || photo.is_some_and(|p| p.jpeg.is_some());
-        let files = self.m.modal_files();
+        let plan = self.m.file_plan();
+        let ids = &plan.ids;
+        let batch = plan.selected > 1 || target == Target::Rejects;
+        let includes_pin = deleting && self.m.reference().is_some_and(|pin| ids.contains(&pin.id));
+        let [total, raw, jpg] = plan.available;
+        let choices = (raw > 0 && raw < total) || (jpg > 0 && jpg < total) || scope != Scope::All;
+        let files = plan.files;
         let count_files = files.len();
         let sum = files.iter().map(|f| f.len).sum::<u64>();
         let sources = files
@@ -164,15 +189,16 @@ impl Ui<'_> {
             .iter()
             .filter(|&&i| self.m.review.marks[i] == Mark::Pick)
             .count();
-        let r = self.card(464., if choices { 297. } else { 242. });
+        let r = self.card(486., if choices { 339. } else { 286. });
         let x = r.x + 28.;
         let width = r.w - 56.;
         let headline = match (deleting, target) {
-            (true, Target::Rejects) => format!("清理待删照片（{} 张）", count(ids.len())),
-            (true, _) if batch => format!("将选中的 {} 张照片移入回收站？", count(ids.len())),
-            (true, _) => "移入回收站？".into(),
-            (_, Target::Picks) => format!("导出 {} 张星标照片", count(ids.len())),
-            _ => format!("复制选中的 {} 张照片", count(ids.len())),
+            (true, Target::Rejects) => "清理待删照片？".to_owned(),
+            (true, _) if batch => "将所选照片移入回收站？".to_owned(),
+            (true, Target::Current) if self.m.comparing() => "将右侧照片移入回收站？".to_owned(),
+            (true, _) => "将照片移入回收站？".to_owned(),
+            (_, Target::Picks) => "导出星标照片".to_owned(),
+            _ => "复制所选照片".to_owned(),
         };
         let tint = if deleting { DANGER } else { ACCENT };
         self.c.icon(
@@ -190,41 +216,73 @@ impl Ui<'_> {
             Left,
         );
         let mut y = r.y + 68.;
-        let note = if deleting && batch {
-            match scope {
-                Scope::All => "将处理这些照片的全部文件，包括同名 RAW 和 JPG。",
-                Scope::Raw => "只将 ARW 和 DNG 移入回收站，保留 JPG。",
-                Scope::Jpeg => "只将 JPG 和 JPEG 移入回收站，保留 RAW。",
-            }
-            .to_owned()
-        } else if deleting {
+        if ids.is_empty() {
+            self.c.rounded(rect(x, y, width, 56.), 6., DARK);
+            self.c.text(
+                rect(x, y, width, 56.),
+                "当前范围没有匹配的照片",
+                13.,
+                false,
+                MUTED,
+                Center,
+            );
+        } else if !batch {
+            self.sample(ids[0], rect(x, y, 80., 56.));
             let names = files
                 .iter()
                 .map(|f| f.name())
                 .collect::<Vec<_>>()
-                .join("   +   ");
-            if self.m.catalog.folders.len() > 1 {
-                let src = files
-                    .first()
-                    .and_then(|f| f.path.parent())
-                    .and_then(|d| d.file_name())
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                format!("{src}   /   {names}")
-            } else {
-                names
-            }
-        } else if sources > 1 {
-            "按来源分子文件夹复制，遇到同名文件会跳过。".to_owned()
+                .join("  +  ");
+            let parent = files[0]
+                .path
+                .parent()
+                .and_then(|p| p.file_name())
+                .map(|s| s.to_string_lossy())
+                .unwrap_or_default();
+            let hint = match scope {
+                Scope::Raw => "保留同名 JPG",
+                Scope::Jpeg => "保留同名 RAW",
+                Scope::All if files.len() > 1 => "包含同名 RAW 和 JPG",
+                Scope::All if deleting => "来源",
+                _ => "复制原文件",
+            };
+            self.c.text(
+                rect(x + 95., y + 2., width - 95., 25.),
+                &names,
+                13.5,
+                true,
+                INK,
+                Left,
+            );
+            self.c.text(
+                rect(x + 95., y + 29., width - 95., 22.),
+                &if choices {
+                    format!("{hint}   ·   {parent}")
+                } else {
+                    parent.into_owned()
+                },
+                12.,
+                false,
+                MUTED,
+                Left,
+            );
         } else {
-            "复制原文件到所选文件夹，遇到同名文件会跳过。".to_owned()
-        };
-        self.c
-            .text(rect(x, y, width, 26.), &note, 13.5, false, TEXT, Left);
-        y += 40.;
+            for (i, &id) in ids.iter().take(4).enumerate() {
+                self.sample(id, rect(x + 79. * i as f32, y, 72., 56.));
+            }
+            let offset = 79. * ids.len().min(4) as f32;
+            let n = rect(x + offset, y, width - offset, 56.);
+            let a = if ids.len() == plan.selected {
+                format!("共 {} 张", count(ids.len()))
+            } else {
+                format!("{} / {} 张", count(ids.len()), count(plan.selected))
+            };
+            self.c.text(n, &a, 13., true, TEXT, Center);
+        }
+        y += 72.;
         if choices {
             let row = rect(x, y, width, 37.);
-            self.c.rounded(row, 8., DARK);
+            self.c.rounded(row, 8., 0x101115);
             let tw = (width - 6.) / 3.;
             for (i, (target, label)) in [
                 (
@@ -243,19 +301,31 @@ impl Ui<'_> {
             {
                 let selected = scope == target;
                 let t = rect(row.x + 3. + tw * i as f32, row.y + 3., tw, 31.);
-                self.button_bg(
-                    t,
-                    Action::Choose(target),
-                    if selected { 0x3b3c43 } else { 0 },
-                    RAISED,
-                    6.,
-                );
+                let n = plan.available[i];
+                if n > 0 {
+                    self.button_bg(
+                        t,
+                        Action::Choose(target),
+                        if selected { 0x3b3c43 } else { 0 },
+                        RAISED,
+                        6.,
+                    );
+                    if selected {
+                        self.c.outline(t, 6., alpha(INK, 16), 1.);
+                    }
+                }
                 self.c.text(
                     t,
-                    label,
-                    13.,
+                    &format!("{label}   {}", count(n)),
+                    12.5,
                     selected,
-                    if selected { INK } else { MUTED },
+                    if n == 0 {
+                        alpha(DIM, 142)
+                    } else if selected {
+                        INK
+                    } else {
+                        MUTED
+                    },
                     Center,
                 );
             }
@@ -265,7 +335,8 @@ impl Ui<'_> {
             "没有符合条件的文件".to_owned()
         } else {
             format!(
-                "{} 个文件   ·   {}   ·   {} 个文件夹",
+                "{} 张照片   ·   {} 个文件   ·   {}   ·   {} 个文件夹",
+                count(ids.len()),
                 count(count_files),
                 bytes(sum),
                 count(sources)
@@ -273,26 +344,37 @@ impl Ui<'_> {
         };
         self.c
             .text(rect(x, y, width, 25.), &summary, 14., true, INK, Left);
-        let desc = if deleting && starred > 0 {
+        let warning = deleting && (includes_pin || starred > 0);
+        let desc = if includes_pin {
+            "本次清理包含左侧参照图。可从 Windows 回收站还原。".to_owned()
+        } else if deleting && starred > 0 {
             format!(
-                "选择范围内有 {} 张星标照片。请确认文件范围。",
+                "包含 {} 张星标照片。可从 Windows 回收站还原。",
                 count(starred)
             )
+        } else if deleting && count_files > 0 {
+            match scope {
+                Scope::All if batch && count_files > ids.len() => {
+                    "包含同名 RAW 和 JPG。可从 Windows 回收站还原。"
+                }
+                Scope::Raw => "只移入 RAW 文件，JPG 保留在原处。",
+                Scope::Jpeg => "只移入 JPG 文件，RAW 保留在原处。",
+                Scope::All => "确认后移入 Windows 回收站。",
+            }
+            .to_owned()
         } else if deleting {
-            "可从 Windows 回收站还原。".to_owned()
+            "请更换文件范围。".to_owned()
+        } else if sources > 1 {
+            "按来源分子文件夹复制，遇到同名文件会跳过。".to_owned()
         } else {
-            "原片和选片标记均保持不变。".to_owned()
+            "复制原文件，遇到同名文件会跳过。".to_owned()
         };
         self.c.text(
             rect(x, y + 26., width, 23.),
             &desc,
             12.5,
             false,
-            if deleting && starred > 0 {
-                DANGER
-            } else {
-                MUTED
-            },
+            if warning { DANGER } else { MUTED },
             Left,
         );
         let confirm = rect(r.r() - 158., r.b() - 62., 130., 36.);
