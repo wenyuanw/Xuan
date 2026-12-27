@@ -533,9 +533,22 @@ impl Model {
         {
             return Some((key.at(level), f));
         }
-        if !self.zoom.active() {
+        self.preview(key, false, self.zoom.active())
+    }
+    // Once inspection ends, draw both panes from the smallest cached
+    // source that still covers the physical destination.
+    fn preview(&self, key: Key, left: bool, zoomed: bool) -> Option<(Key, &Frame)> {
+        let fitted = |frame: &Frame| {
+            let size = frame.info.oriented();
+            if left {
+                self.layout().reference.fit(size.0 as f32, size.1 as f32)
+            } else {
+                self.layout().fitted(size)
+            }
+        };
+        if !zoomed {
             if let Some(f) = self.loader.get(key) {
-                let dest = self.layout().fitted(f.info.oriented());
+                let dest = fitted(f);
                 // Fit is already being decoded. Avoid uploading its large
                 // texture twice during the first software-to-GPU transition.
                 if self.warming_display
@@ -547,7 +560,7 @@ impl Model {
             if let Some(f) = self.loader.get(key.at(Level::Fit)) {
                 // On a 4K screen a previously cached window-sized frame can
                 // be smaller than the fullscreen image we just decoded.
-                let dest = self.layout().fitted(f.info.oriented());
+                let dest = fitted(f);
                 if dest.w.max(dest.h) * self.dpi <= FIT_LIMIT_PX {
                     return Some((key.at(Level::Fit), f));
                 }

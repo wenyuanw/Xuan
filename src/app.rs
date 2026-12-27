@@ -75,6 +75,7 @@ pub struct App {
     motion: Option<playback::Motion>,
     navigation_at: Instant,
     presented: Option<Key>,
+    next_upload: Option<Key>,
     diagnostics: Option<win::Diagnostics>,
 }
 
@@ -130,6 +131,7 @@ impl App {
             motion: None,
             navigation_at: Instant::now(),
             presented: None,
+            next_upload: None,
             diagnostics: win::Diagnostics::new(),
         };
         if !paths.is_empty() {
@@ -162,6 +164,7 @@ impl App {
         self.inspecting = false;
         self.navigation_at = Instant::now();
         self.presented = None;
+        self.next_upload = None;
         self.scroll_target = None;
         self.m.tip_visible = false;
         self.timer(REFINE, 100);
@@ -301,9 +304,27 @@ impl App {
         }
     }
 
+    // Recheck after a decoder notification if the next bitmap was not
+    // ready at EndDraw. Do not block a queued input or a visible repaint.
+    fn preload_when_idle(&mut self) {
+        let Some(k) = self.next_upload else { return };
+        if self.m.grid || self.m.refined || self.m.raw.is_some() {
+            self.next_upload = None;
+            return;
+        }
+        if unsafe { GetQueueStatus(QS_INPUT | QS_POSTMESSAGE | QS_PAINT) } >> 16 == 0
+            && let Some(frame) = self.m.loader.get(k)
+            && let Some(canvas) = self.canvas.as_mut()
+        {
+            canvas.preload(k, frame);
+            self.next_upload = None;
+        }
+    }
+
     pub fn ready(&mut self) {
         let keys = self.m.loader.receive();
         if keys.is_empty() {
+            self.preload_when_idle();
             return;
         }
         if self.m.learn_dimensions(&keys) && self.m.grid {
@@ -332,6 +353,8 @@ impl App {
             Some(k.id) == current || Some(k.id) == reference || k.is_thumb() && ids.contains(&k.id)
         }) {
             self.invalidate();
+        } else {
+            self.preload_when_idle();
         }
     }
 
@@ -501,12 +524,8 @@ impl App {
                             .and_then(|i| self.m.destination(i))
                         && let Some(&id) = self.m.review.visible.get(pos)
                     {
-                        let k = self.m.key(id, Level::Fast);
-                        if let Some(f) = self.m.loader.get(k)
-                            && unsafe { GetQueueStatus(QS_INPUT | QS_POSTMESSAGE) } >> 16 == 0
-                        {
-                            canvas.preload(k, f);
-                        }
+                        self.next_upload = Some(self.m.key(id, Level::Fast));
+                        self.preload_when_idle();
                     }
                     return Ok(());
                 }

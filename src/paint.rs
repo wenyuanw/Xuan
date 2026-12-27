@@ -6,7 +6,8 @@ use crate::{
     loader::Key,
 };
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
+    rc::Rc,
     time::{Duration, Instant},
 };
 use windows::{
@@ -149,6 +150,46 @@ struct TextKey {
     w: u32,
     h: u32,
 }
+// Filenames and counters can create several new DirectWrite objects per
+// frame. A second-chance queue discards one cold layout per insertion,
+// retaining the small set of frequently drawn controls. Dropping hundreds
+// of COM objects on the same frame creates a visible pause during paging.
+const LAYOUT_LIMIT: usize = 768;
+struct TextCache<T> {
+    entries: HashMap<Rc<TextKey>, (T, bool)>,
+    order: VecDeque<Rc<TextKey>>,
+}
+impl<T> TextCache<T> {
+    fn new() -> Self {
+        Self {
+            entries: HashMap::new(),
+            order: VecDeque::new(),
+        }
+    }
+    fn get(&mut self, key: &TextKey) -> Option<&T> {
+        let (value, used) = self.entries.get_mut(key)?;
+        *used = true;
+        Some(value)
+    }
+    fn insert(&mut self, key: TextKey, value: T) {
+        if let Some(slot) = self.entries.get_mut(&key) {
+            *slot = (value, true);
+            return;
+        }
+        while self.order.len() >= LAYOUT_LIMIT {
+            let old = self.order.pop_front().unwrap();
+            let (_, used) = self.entries.get_mut(&old).unwrap();
+            if std::mem::take(used) {
+                self.order.push_back(old);
+            } else {
+                self.entries.remove(&old);
+            }
+        }
+        let key = Rc::new(key);
+        self.order.push_back(key.clone());
+        self.entries.insert(key, (value, false));
+    }
+}
 struct Texture {
     bmp: ID2D1Bitmap,
     stamp: u64,
@@ -171,7 +212,7 @@ pub struct Canvas {
     stroke: ID2D1StrokeStyle,
     writer: IDWriteFactory,
     fonts: HashMap<Font, IDWriteTextFormat>,
-    layouts: HashMap<TextKey, IDWriteTextLayout>,
+    layouts: TextCache<IDWriteTextLayout>,
     textures: HashMap<Key, Texture>,
     bytes: usize,
     budget: usize,
@@ -352,7 +393,7 @@ impl Canvas {
                 light: false,
                 times: std::env::var_os("XUAN_PHASES").map(|_| DrawTimes::default()),
                 fonts: HashMap::new(),
-                layouts: HashMap::new(),
+                layouts: TextCache::new(),
                 textures: HashMap::new(),
                 bytes: 0,
                 budget: 80 * 1024 * 1024,
@@ -393,9 +434,6 @@ impl Canvas {
         self.light = light;
         if let Some(times) = &mut self.times {
             *times = DrawTimes::default();
-        }
-        if self.layouts.len() > 1200 {
-            self.layouts.clear();
         }
         self.clock += 1;
         unsafe {
@@ -792,6 +830,32 @@ fn orientation(code: u16, w: f32, h: f32) -> Matrix3x2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn paging_keeps_reused_labels_and_evicts_old_counters_individually() {
+        let mut cache = TextCache::new();
+        let key = |text: String| TextKey {
+            text,
+            font: Font {
+                size: 120,
+                bold: false,
+                align: Align::Left,
+                chinese: false,
+            },
+            w: 80,
+            h: 24,
+        };
+        let label = key("Toolbar".to_owned());
+        cache.insert(label.clone(), 0);
+        for i in 1..=LAYOUT_LIMIT * 4 {
+            assert_eq!(cache.get(&label), Some(&0));
+            cache.insert(key(i.to_string()), i);
+            assert_eq!(cache.entries.len(), (i + 1).min(LAYOUT_LIMIT));
+        }
+        assert!(cache.get(&key("1".to_owned())).is_none());
+        assert!(cache.get(&label).is_some());
+        assert_eq!(cache.order.len(), LAYOUT_LIMIT);
+    }
+
     #[test]
     fn exif_orientation_fits_positive_bounds() {
         for o in 1..=8 {

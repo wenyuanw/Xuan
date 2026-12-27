@@ -63,9 +63,12 @@ impl Model {
     }
     pub fn reference_image(&self) -> Option<(Key, &Frame)> {
         let key = self.reference_key()?;
-        self.loader
-            .best(key)
-            .filter(|(k, _)| k.level >= Level::Fast || self.loader.failed(key).is_none())
+        let zoomed = if self.pair.linked {
+            self.zoom.active()
+        } else {
+            self.pair.zoom.active()
+        };
+        self.preview(key, true, zoomed)
     }
     pub(super) fn reference_pos(&self) -> Option<usize> {
         self.review
