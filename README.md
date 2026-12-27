@@ -3,7 +3,7 @@
 </p>
 <h1 align="center">Xuan</h1>
 
-<p align="center">Xuan 是一款基于 Rust 和 Windows 原生技术栈打造的轻量级照片浏览与选片工具，支持高速 RAW 预览、批量选片和多文件夹管理。</p>
+<p align="center">Xuan 是一款基于 Rust 和 Windows 原生技术栈打造的轻量级照片浏览与选片工具，<br>支持高速 RAW 预览、批量选片和多文件夹管理。</p>
 <p align="center"><sub>A lightweight, native Windows photo viewer and culling tool built with Rust. Fast RAW previews, minimalist design, zero WebView dependencies.</sub></p>
 
 <p align="center">
@@ -19,7 +19,7 @@
     <img src="docs/images/viewer-light.png" width="100%" alt="Xuan 单张视图，山峰在云间被晚霞照亮，底部胶片条显示前后照片">
   </picture>
   <br>
-  <kbd>S</kbd> 开始或暂停连翻　·　<kbd>Shift</kbd> + <kbd>S</kbd> 切换每秒 3、6、12 张
+  <kbd>S</kbd> 连翻 · <kbd>Shift</kbd> + <kbd>S</kbd> 切换每秒 3、6、12 张
 </p>
 
 <table>
@@ -27,17 +27,17 @@
     <td width="50%" valign="top">
       <a href="docs/images/grid.png"><img src="docs/images/grid.png" width="100%" alt="浅色网格中已选 4 张风景样片，底部显示批量操作栏"></a><br>
       <strong>网格选片</strong> · <kbd>G</kbd><br>
-      框选多张，一次加星、复制或标为待删。
+      框选多张，批量标记或复制。
     </td>
     <td width="50%" valign="top">
       <a href="docs/images/compare.png"><img src="docs/images/compare.png" width="100%" alt="深色对照视图中并排显示两张海岸灯塔照片，左图固定为参照"></a><br>
       <strong>双图对照</strong> · <kbd>C</kbd><br>
-      固定左图，翻看右图，同步放大看细节。
+      固定左图，同步放大看细节。
     </td>
   </tr>
 </table>
 
-<p align="center"><sub>Xuan 1.3 · Windows 11 x64 · Win32 / Direct2D / DirectWrite · <a href="docs/PHOTOS.md">样片与摄影师</a></sub></p>
+<p align="center"><sub>Xuan 1.3 · Windows 11 x64 · <a href="docs/PHOTOS.md">样片与摄影师</a></sub></p>
 
 ## 开始浏览
 
@@ -173,6 +173,8 @@ Remove-Item Env:XUAN_CHECK_LAYOUTS
 </details>
 
 ### 实现
+
+Xuan 使用 Rust 直接调用 Win32、Direct2D 和 DirectWrite，界面无需 WebView。
 
 - `catalog`、`metadata`、`decode` 处理照片组、受限范围的 TIFF/EXIF 索引和 [WIC 原生缩放](https://learn.microsoft.com/en-us/windows/win32/api/wincodec/nf-wincodec-iwicbitmapsourcetransform-getclosestsize)。
 - `sony` 负责受支持 ARW 的传感器解压、边缘感知插值、白平衡和色调映射，原始文件只读。`decode/screen` 管理机内预览的共享读取和慢速磁盘上的读取策略。
