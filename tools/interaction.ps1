@@ -1,7 +1,7 @@
 # Isolated tests for native window input. No user directory is accepted.
 param([switch]$CheckRecycle,[switch]$LegacyProfile)
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'window-test.ps1')
+. (Join-Path $PSScriptRoot 'bench-common.ps1')
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 $oldLocal=$env:LOCALAPPDATA
 $oldTemp=$env:TEMP
@@ -25,11 +25,11 @@ function Wait-XuanState([string]$Pattern, [string]$Label) {
     throw "Check failed for $Label ($s)"
 }
 function Start-XuanInteraction([switch]$Resume) {
-    $params=@{FilePath=$binary; PassThru=$true; WindowStyle='Hidden'}
-    if (!$Resume) { $params.ArgumentList = '"' + $first + '"' }
     $script:window=$null
-    $script:process=Start-Process @params
-    $script:window=[XuanNativeTests.Window]::new($process.Id)
+    $folder=if($Resume){''}else{$first}
+    $script:process=$desktop.StartViewer($binary,$folder)
+    $script:window=[XuanNativeTests.Window]::new($process.Id,$desktop.DangerousGetHandle())
+    if ($window.OnCurrentDesktop()) {throw 'Expected isolated desktop'}
     $process.Refresh()
     if ($process.Path -ne $binary) {throw 'Wrong executable'}
     $script:log=Join-Path $root "xuan-actions-$($process.Id).log"
@@ -46,7 +46,7 @@ try {
     $id=[Guid]::NewGuid().ToString("N")
     $root=(New-Item -Path "target\interaction-$id" -ItemType Directory).FullName
     Write-Output "Fixtures: $root"
-    $binary=Join-Path $root 'Xuan-interaction.exe'
+    $binary=Join-Path $root 'Xuan-profile.exe'
     Copy-Item -LiteralPath 'target\release\xuan.exe' -Destination $binary
     $first=(New-Item -ItemType Directory -Path "$root\A\Roll & Test" -Force).FullName
     $second=(New-Item -ItemType Directory -Path "$root\B\Roll & Test" -Force).FullName
@@ -59,6 +59,7 @@ try {
     $env:TEMP=$root
     $env:TMP=$root
     $env:XUAN_PROFILE='1'
+    $desktop=[XuanNativeTests.BenchDesktop]::new()
     $icon=Get-ChildItem -Path 'target\release\build\xuan\*\out\icon.png','target\release\build\xuan-*\out\icon.png' -ErrorAction SilentlyContinue | Select-Object -First 1
     if (!$icon) {throw 'Run the release build first'}
     $stem="A-Xuan-interaction-$id"
@@ -173,20 +174,20 @@ try {
     Wait-XuanState 'selected=3 .*pos=4 ' 'Shift-click range'
     $window.Drag(219,70,515,205,0)
     Wait-XuanState 'selected=2 .*pos=1 ' 'drag rectangle'
-    $window.Click(732,716)
-    Wait-XuanState 'selected=2 stars=2 rejects=0 ' 'two stars'
+    $window.Click(782,716)
+    Wait-XuanState 'selected=2 stars=2 rejects=0 ' 'two picks'
     $window.Click(380,105)
-    Wait-XuanState 'selected=2 stars=1 rejects=0 ' 'corner star only edits that card and keeps the batch'
+    Wait-XuanState 'selected=2 stars=1 rejects=0 ' 'corner flag only edits that card and keeps the batch'
     $window.Click(380,105)
-    Wait-XuanState 'selected=2 stars=2 rejects=0 ' 'restore corner star without losing selection'
+    Wait-XuanState 'selected=2 stars=2 rejects=0 ' 'restore corner flag without losing selection'
     $window.Inspect(350,188,$true)
     $window.Inspect(350,188,$false)
     Wait-XuanState 'selected=2 .*modal=Context' 'right-click keeps selection'
-    $window.Click(440,309)
+    $window.Click(440,348)
     Wait-XuanState 'selected=2 stars=0 rejects=2 .*modal=None' 'mark selection via context menu'
     $window.Key(85)
     Wait-XuanState 'selected=2 stars=0 rejects=0 ' 'clear marks'
-    $window.Click(915,716)
+    $window.Click(968,716)
     Wait-XuanState 'selected=2 .*modal=Delete .*Selection' 'toolbar delete targets current selection'
     $window.Key(27)
     Wait-XuanState 'selected=2 .*modal=None' 'cancel retains selection'
@@ -199,7 +200,7 @@ try {
     $window.Click(323,190)
     $window.Click(323,380,8)
     Wait-XuanState 'selected=2 .*pos=5 ' 'select across folders'
-    $window.Click(856,716)
+    $window.Click(906,716)
     Wait-XuanState 'modal=Export .*Selection' 'copy the selection'
     $window.Key(27)
     Wait-XuanState 'selected=2 .*modal=None' 'cancel copy'
@@ -224,7 +225,7 @@ try {
     }
     if ($CheckRecycle) {
         $window.Click(740,505)
-        Wait-XuanState 'folders=2 count=10 grid=true selected=0 stars=2 .*modal=None' 'partial deletion preserved both RAW files and stars'
+        Wait-XuanState 'folders=2 count=10 grid=true selected=0 stars=2 .*modal=None' 'partial deletion preserved both RAW files and picks'
         $shell=New-Object -ComObject Shell.Application
         $bin=$shell.NameSpace(10)
         foreach($dir in @($first,$second)) {
@@ -244,6 +245,7 @@ try {
     Write-Output 'All native interaction checks passed'
 } finally {
     Stop-XuanInteraction
+    if ($desktop) { $desktop.Dispose() }
     $env:LOCALAPPDATA=$oldLocal
     $env:TEMP=$oldTemp
     $env:TMP=$oldTmp

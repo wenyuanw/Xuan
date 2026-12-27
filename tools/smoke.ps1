@@ -2,7 +2,7 @@
 # Optional -CheckRecycle actually recycles one generated test fixture.
 param([switch]$CheckRecycle)
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'window-test.ps1')
+. (Join-Path $PSScriptRoot 'bench-common.ps1')
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 $oldLocal = $env:LOCALAPPDATA
 $oldTemp = $env:TEMP
@@ -23,14 +23,15 @@ function Get-XuanAlbum {
 function Set-XuanFilter([int]$Index) {
     $window.Click(984,29)
     Wait-XuanCondition { (Get-Content -LiteralPath $log | Where-Object { $_ -like 'state *' } | Select-Object -Last 1) -match 'modal=More ' } 'filter menu opened'
-    $window.Click(902,(78+35*$Index))
+    $window.Click(902,(74+28*$Index))
     Wait-XuanCondition { (Get-Content -LiteralPath $log | Where-Object { $_ -like 'state *' } | Select-Object -Last 1) -match 'modal=None ' } 'filter chosen'
 }
 function Start-XuanFixture([switch]$Resume) {
-    $parameters = @{FilePath=$binary;WindowStyle='Hidden';PassThru=$true}
-    if (!$Resume) { $parameters.ArgumentList = '"' + $pictures + '"' }
-    $script:process = Start-Process @parameters
-    $script:window = [XuanNativeTests.Window]::new($process.Id)
+    $script:window=$null
+    $folder=if($Resume){''}else{$pictures}
+    $script:process=$desktop.StartViewer($binary,$folder)
+    $script:window=[XuanNativeTests.Window]::new($process.Id,$desktop.DangerousGetHandle())
+    if ($window.OnCurrentDesktop()) {throw 'Expected isolated desktop'}
     if (!$window.HasIcons()) {throw 'Missing large or small native window icon'}
     Write-Output 'OK window icons'
     $window.ShowBehind()
@@ -52,7 +53,7 @@ try {
     $root = (New-Item -Path "target\smoke-$id" -ItemType Directory).FullName
     $profileDir = (New-Item -Path "$root\state" -ItemType Directory).FullName
     $pictures = (New-Item -Path "$root\Xuan test & sample" -ItemType Directory).FullName
-    $binary = Join-Path $root 'Xuan-test.exe'
+    $binary = Join-Path $root 'Xuan-profile.exe'
     Copy-Item -LiteralPath 'target\release\xuan.exe' -Destination $binary
     $icon = Get-ChildItem -Path 'target\release\build\xuan\*\out\icon.png' | Select-Object -First 1
     if (!$icon) { $icon = Get-ChildItem -Path 'target\release\build\xuan-*\out\icon.png' | Select-Object -First 1 }
@@ -69,6 +70,7 @@ try {
     $env:TEMP=$root
     $env:TMP=$root
     $env:XUAN_PROFILE='1'
+    $desktop=[XuanNativeTests.BenchDesktop]::new()
     Start-XuanFixture
     $window.Key(80) # Pick first pair
     $window.Key(39)
@@ -124,6 +126,7 @@ try {
     Write-Output "Passed. Isolated fixtures and logs in $root"
 } finally {
     Stop-XuanFixture
+    if ($desktop) { $desktop.Dispose() }
     $env:LOCALAPPDATA=$oldLocal
     $env:TEMP=$oldTemp
     $env:TMP=$oldTmp

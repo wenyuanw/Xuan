@@ -52,10 +52,18 @@ namespace XuanNativeTests {
             if (Path.GetFileName(exe) != "Xuan-profile.exe" ||
                 Environment.GetEnvironmentVariable("XUAN_PROFILE") != "1")
                 throw new InvalidOperationException("Expected the isolated benchmark executable");
-            // The caller supplies an existing, absolute directory. Avoid a
-            // trailing backslash consuming the closing quote at a drive root.
-            var folder = Path.Combine(Path.GetFullPath(album), ".");
-            var command = new StringBuilder("\"" + exe + "\" \"" + folder + "\"");
+            var command = new StringBuilder("\"" + exe + "\"");
+            if (!String.IsNullOrEmpty(album)) {
+                // Avoid a trailing backslash consuming the closing quote.
+                var folder = Path.Combine(Path.GetFullPath(album), ".");
+                command.Append(" \"" + folder + "\"");
+            } else {
+                // Only the generated fixtures may test a no-argument restart.
+                var expected = Path.Combine(Path.GetDirectoryName(exe), "State");
+                if (!Directory.Exists(expected) || !String.Equals(expected,
+                    Environment.GetEnvironmentVariable("LOCALAPPDATA"), StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Expected an isolated fixture profile");
+            }
             var startup = new StartupInfo {
                 size = Marshal.SizeOf(typeof(StartupInfo)), desktop = name,
                 flags = 1, show = 0 // STARTF_USESHOWWINDOW, SW_HIDE
