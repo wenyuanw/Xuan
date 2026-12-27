@@ -78,6 +78,12 @@ impl Ui<'_> {
             (Filter::All, "全部", Icon::Image, review.total()),
             (Filter::Picks, "星标", Icon::Star, review.picks),
             (Filter::Rejects, "待删", Icon::Reject, review.rejects),
+            (
+                Filter::Unmarked,
+                "未标记",
+                Icon::Question,
+                review.unmarked(),
+            ),
         ];
         let h = self.l.window.h;
         if side == 0. {
@@ -93,7 +99,7 @@ impl Ui<'_> {
                 self.scope_row(r, Action::Filter(f), name, ico, n, f == review.filter);
                 x += 122.;
             }
-            if review.filter != Filter::All {
+            if matches!(review.filter, Filter::Picks | Filter::Rejects) {
                 let r = rect(self.l.window.w - 143., BAR + 6., 118., 33.);
                 if review.filter == Filter::Picks {
                     self.button(r, Action::Export(Target::Picks), "导出星标", 0, JADE);
@@ -163,7 +169,27 @@ impl Ui<'_> {
             MUTED,
             Left,
         );
-        row.y = row.b() + 61.;
+        let total = review.total();
+        let done = review.processed();
+        let label = format!("{} / {}", count(done), count(total));
+        self.c.text(
+            rect(61., row.b() + 25., side - 85., 30.),
+            &label,
+            11.,
+            false,
+            MUTED,
+            Right,
+        );
+        let bar = rect(24., row.b() + 57., side - 48., 2.5);
+        self.c.rounded(bar, 1.25, LINE);
+        if done > 0 && total > 0 {
+            self.c.rounded(
+                rect(bar.x, bar.y, bar.w * done as f32 / total as f32, bar.h),
+                1.25,
+                JADE,
+            );
+        }
+        row.y = row.b() + 69.;
         for (f, name, ico, n) in filters {
             self.scope_row(row, Action::Filter(f), name, ico, n, f == review.filter);
             row.y += 40.;

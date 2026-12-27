@@ -112,6 +112,7 @@ impl App {
                 VK_1 => Action::Filter(Filter::All),
                 VK_2 => Action::Filter(Filter::Picks),
                 VK_3 => Action::Filter(Filter::Rejects),
+                VK_4 => Action::Filter(Filter::Unmarked),
                 _ => return Effect::None,
             }
         } else {

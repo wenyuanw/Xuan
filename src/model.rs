@@ -423,7 +423,7 @@ impl Model {
         }
     }
     pub fn folder_slots(&self) -> usize {
-        (((self.size.y - BAR - 369.) / 40.).floor().max(1.) as usize)
+        (((self.size.y - BAR - 417.) / 40.).floor().max(1.) as usize)
             .min(self.catalog.folders.len())
     }
     pub fn active_folder_name(&self) -> String {

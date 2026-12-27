@@ -17,6 +17,7 @@ pub enum Filter {
     All,
     Picks,
     Rejects,
+    Unmarked,
 }
 
 impl Filter {
@@ -24,7 +25,9 @@ impl Filter {
         self == Self::All
             || matches!(
                 (self, mark),
-                (Self::Picks, Mark::Pick) | (Self::Rejects, Mark::Reject)
+                (Self::Picks, Mark::Pick)
+                    | (Self::Rejects, Mark::Reject)
+                    | (Self::Unmarked, Mark::None)
             )
     }
 }
@@ -154,6 +157,12 @@ impl Review {
     pub fn total(&self) -> usize {
         self.bounds().len()
     }
+    pub fn processed(&self) -> usize {
+        self.picks + self.rejects
+    }
+    pub fn unmarked(&self) -> usize {
+        self.total().saturating_sub(self.processed())
+    }
     fn restrict(&mut self, folder: Option<(usize, Range<usize>)>) {
         self.folder = folder;
         let marks = &self.marks[self.bounds()];
@@ -282,6 +291,29 @@ impl Review {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unmarked_advances_in_scope_and_undo_restores_progress() {
+        let mut r = Review::new(
+            vec![Mark::None, Mark::Pick, Mark::None, Mark::None, Mark::Reject],
+            2,
+        );
+        r.set_folder(Some((1, 1..4)));
+        r.set_filter(Filter::Unmarked);
+        assert_eq!(r.visible, [2, 3]);
+        assert_eq!(r.processed(), 1);
+        assert!(r.toggle(Mark::Reject, true));
+        assert_eq!(r.id(), Some(3));
+        r.select_all();
+        assert!(r.mark_selection(Mark::Pick));
+        assert!(r.is_empty());
+        assert_eq!((r.unmarked(), r.processed()), (0, 3));
+        assert!(r.undo());
+        assert_eq!(r.visible, [3]);
+        assert_eq!(r.unmarked(), 1);
+        r.set_folder(None);
+        assert_eq!(r.unmarked(), 2);
+    }
 
     #[test]
     fn folder_filter_limits_batches_and_undo_restores_the_previous_scope() {

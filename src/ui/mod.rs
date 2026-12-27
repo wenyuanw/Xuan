@@ -77,17 +77,22 @@ impl Ui<'_> {
                 Some(("所有文件夹", Action::Folder(None))),
             );
         } else if self.m.review.is_empty() {
-            let (title, note) = if self.m.review.filter == Filter::Picks {
-                ("还没有星标照片", "浏览时按 P 或空格添加星标")
-            } else {
-                ("没有待删照片", "浏览时按 X 标记，确认后才会移入回收站")
+            let (icon, title, note) = match self.m.review.filter {
+                Filter::Picks => (Icon::Star, "还没有星标照片", "浏览时按 P 或空格添加星标"),
+                Filter::Rejects => (
+                    Icon::Reject,
+                    "没有待删照片",
+                    "浏览时按 X 标记，确认后才会移入回收站",
+                ),
+                Filter::Unmarked => (
+                    Icon::Check,
+                    "这组照片已全部标记",
+                    "可以回看星标照片，或检查待删列表",
+                ),
+                Filter::All => (Icon::Search, "没有符合条件的照片", "试试其他筛选条件"),
             };
             self.empty(
-                if self.m.review.filter == Filter::Picks {
-                    Icon::Star
-                } else {
-                    Icon::Reject
-                },
+                icon,
                 title,
                 note,
                 Some(("返回全部照片", Action::Filter(Filter::All))),
@@ -120,7 +125,7 @@ impl Ui<'_> {
         if !self.m.full
             && !self.m.grid
             && !self.m.review.is_empty()
-            && self.m.review.filter != Filter::All
+            && matches!(self.m.review.filter, Filter::Picks | Filter::Rejects)
         {
             self.batch_button();
         }
