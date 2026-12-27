@@ -1,7 +1,7 @@
 use super::*;
 
 impl Ui<'_> {
-    fn card(&self, w: f32, h: f32) -> Rect {
+    pub(super) fn card(&self, w: f32, h: f32) -> Rect {
         let r = self.l.window.centered(w, h);
         self.c.fill(self.l.window, 0x9e050608);
         self.c
@@ -57,6 +57,7 @@ impl Ui<'_> {
         }
         match self.m.modal {
             Modal::None => (),
+            Modal::Assist => self.assist_panel(),
             Modal::Sidecars | Modal::ReadStars | Modal::SaveStars => self.sidecar_dialog(),
             Modal::Help => self.help(),
             Modal::Delete { scope, target } | Modal::Export { scope, target } => {
@@ -249,7 +250,7 @@ impl Ui<'_> {
             .fill(rect(r.x + 26., r.b() - 59., r.w - 52., 1.), LINE);
         self.c.text(
             rect(r.x + 26., r.b() - 47., r.w - 52., 28.),
-            "O 排序与星级筛选    Ctrl + 1 / 2 / 3 / 4 全部、保留、待删、未标记",
+            "O 排序与星级筛选    B 辅助选片    M 同步 XMP    Ctrl + 1 全部",
             12.5,
             false,
             MUTED,

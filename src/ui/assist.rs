@@ -1,0 +1,308 @@
+use super::*;
+use crate::analysis::View;
+impl Ui<'_> {
+    pub(super) fn assist_panel(&mut self) {
+        let a = &self.m.assist;
+        let ready = a.report.is_some() && a.progress.is_none();
+        let r = self.card(584., if ready { 454. } else { 330. });
+        let x = r.x + 30.;
+        let w = r.w - 60.;
+        self.c
+            .icon(rect(x, r.y + 21., 24., 36.), Icon::Spark, 22., JADE);
+        self.c.text(
+            rect(x + 35., r.y + 21., w - 78., 36.),
+            "辅助选片",
+            19.,
+            true,
+            INK,
+            Left,
+        );
+        self.tool(
+            rect(r.r() - 55., r.y + 20., 32., 32.),
+            Action::Cancel,
+            Icon::Close,
+            16.,
+            false,
+        );
+        let n = self.m.catalog.photos.len();
+        let cap = rect(x, r.y + 64., w, 24.);
+        let bottom = r.b() - 62.;
+        if a.progress.is_some() {
+            let done = a.done();
+            self.c.text(
+                cap,
+                if a.paused {
+                    "分析已暂停"
+                } else {
+                    "正在本机分析，翻片时自动让行"
+                },
+                13.,
+                false,
+                TEXT,
+                Left,
+            );
+            self.c.text(
+                rect(x, r.y + 108., w, 41.),
+                &format!("{}   /   {} 张", count(done), count(n)),
+                22.,
+                true,
+                INK,
+                Left,
+            );
+            let track = rect(x, r.y + 163., w, 5.);
+            self.c.rounded(track, 2.5, HOVER);
+            if done > 0 {
+                self.c.rounded(
+                    rect(track.x, track.y, w * done as f32 / n.max(1) as f32, track.h),
+                    2.5,
+                    JADE,
+                )
+            }
+            self.c.text(
+                rect(x, r.y + 181., w, 30.),
+                "可关掉面板继续选片。按 B 回来看进度，空格暂停或继续。",
+                13.,
+                false,
+                MUTED,
+                Left,
+            );
+            self.button(
+                rect(x, bottom, 94., 36.),
+                Action::StopStudy,
+                "停止",
+                RAISED,
+                TEXT,
+            );
+            self.button(
+                rect(r.r() - 264., bottom, 90., 36.),
+                Action::PauseStudy,
+                if a.paused { "继续" } else { "暂停" },
+                RAISED,
+                TEXT,
+            );
+            self.button(
+                rect(r.r() - 164., bottom, 134., 36.),
+                Action::Cancel,
+                "后台分析",
+                JADE,
+                DARK,
+            );
+        } else if let Some(report) = &a.report {
+            let scope = if self.m.review.folder().is_some() {
+                "仅当前文件夹"
+            } else {
+                "全部文件夹"
+            };
+            let measured = report.analysed();
+            let subtitle = format!(
+                "{}    ·    已分析 {} / {} 张    ·    跳过 {} 张    ·    {:.1} 秒",
+                scope,
+                count(measured),
+                count(n),
+                count(n - measured),
+                report.elapsed.as_secs_f32()
+            );
+            self.c.text(cap, &subtitle, 13., false, MUTED, Left);
+            let bounds = self.m.review.bounds();
+            for (i, (view, label)) in [
+                (View::Bursts, "连拍分组"),
+                (View::Similar, "相似照片"),
+                (View::Best, "组内推荐"),
+                (View::Soft, "疑似模糊"),
+                (View::Dark, "暗部偏多"),
+                (View::Bright, "高光偏多"),
+                (View::Copies, "相同预览"),
+                (View::All, "显示全部"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let value = report
+                    .select(view, bounds.clone())
+                    .iter()
+                    .filter(|&&v| v)
+                    .count();
+                let b = rect(
+                    x + (i % 2) as f32 * 268.,
+                    r.y + 108. + (i / 2) as f32 * 59.,
+                    256.,
+                    49.,
+                );
+                let act = Action::View(view);
+                let active = self.m.review.view() == view;
+                if value > 0 {
+                    self.button_bg(b, act, if active { TINT } else { RAISED }, HOVER, 8.);
+                } else {
+                    self.c.rounded(b, 8., SURFACE);
+                }
+                let fg = if value == 0 {
+                    DIM
+                } else if active || self.hot(act) {
+                    JADE
+                } else {
+                    INK
+                };
+                let num = rect(b.x + 12., b.y + 13., 22., 23.);
+                self.c.rounded(num, 5., alpha(MUTED, 27));
+                self.c
+                    .text(num, &((i + 1) % 8).to_string(), 11.5, true, fg, Center);
+                self.c.text(
+                    rect(num.r() + 11., b.y, 114., b.h),
+                    label,
+                    13.,
+                    true,
+                    fg,
+                    Left,
+                );
+                let suffix = if view.grouped() { "组" } else { "张" };
+                self.c.text(
+                    rect(b.r() - 104., b.y, 88., b.h),
+                    &format!("{} {suffix}", count(value)),
+                    12.,
+                    false,
+                    fg,
+                    Right,
+                );
+            }
+            self.c.text(
+                rect(x, r.y + 345., w, 30.),
+                "每组显示一张封面。双击展开，按 C 对照推荐与其他候选。",
+                13.,
+                false,
+                TEXT,
+                Left,
+            );
+            self.c.text(
+                rect(x, bottom, 378., 35.),
+                "结果只供参考，所有评分、保留和删除由你决定。",
+                12.,
+                false,
+                MUTED,
+                Left,
+            );
+            self.button(
+                rect(r.r() - 145., bottom, 115., 35.),
+                Action::Cancel,
+                "完成",
+                RAISED,
+                TEXT,
+            );
+        } else {
+            self.c.text(
+                cap,
+                &format!(
+                    "{} 个文件夹   ·   {} 张照片   ·   只在本机运行",
+                    self.m.catalog.folders.len(),
+                    count(n)
+                ),
+                13.,
+                false,
+                MUTED,
+                Left,
+            );
+            for (i, (ico, label)) in [
+                (Icon::Grid, "按拍摄时间整理连拍，跨文件夹查找相似画面"),
+                (Icon::Compare, "依据清晰度和曝光给出组内推荐，支持逐张对照"),
+                (Icon::Flag, "仅供参考，不会替你标记、移动或删除照片"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let row = rect(x, r.y + 106. + i as f32 * 38., w, 34.);
+                self.c.icon(rect(x, row.y, 23., row.h), ico, 17., JADE);
+                self.c.text(
+                    rect(x + 35., row.y, w - 35., row.h),
+                    label,
+                    13.5,
+                    false,
+                    TEXT,
+                    Left,
+                );
+            }
+            self.c.fill(rect(x, r.y + 241., w, 1.), LINE);
+            self.c.text(
+                rect(x, bottom, w - 184., 36.),
+                "分析结果仅在本次浏览中保留",
+                12.,
+                false,
+                MUTED,
+                Left,
+            );
+            self.button(
+                rect(r.r() - 188., bottom, 158., 36.),
+                Action::Study,
+                "开始分析    Enter",
+                JADE,
+                DARK,
+            );
+        }
+    }
+
+    pub(super) fn insight_tag(&mut self, id: usize, r: Rect, view: Rect) {
+        let Some(report) = &self.m.assist.report else {
+            return;
+        };
+        if r.w < 72. || r.h < 54. {
+            return;
+        }
+        let cover = self.m.cover(id);
+        let (label, ink) = if let Some(g) = cover.and_then(|v| report.group(v)) {
+            let n = g
+                .ids
+                .iter()
+                .filter(|i| self.m.review.bounds().contains(i))
+                .count();
+            (format!("{} 张", count(n)), 0xedfff9)
+        } else if report.preferred(id) {
+            ("推荐".into(), 0x9ff2ce)
+        } else if let Some(q) = report.quality(id) {
+            if q.soft() {
+                ("偏软".into(), 0xffc482)
+            } else if q.dark() {
+                ("偏暗".into(), 0xffc482)
+            } else if q.bright() {
+                ("偏亮".into(), 0xffc482)
+            } else if report.group(self.m.review.view()).is_some()
+                && let Some(s) = q.sharpness
+            {
+                (format!("清晰 {s}"), 0xf6f6f6)
+            } else {
+                return;
+            }
+        } else {
+            return;
+        };
+        let wide = estimated(&label, 11.) + if cover.is_some() { 36. } else { 17. };
+        if wide + 12. > r.w {
+            return;
+        }
+        let small = r.w < 108. || r.h < 76.;
+        if small && cover.is_none() {
+            return;
+        }
+        let b = rect(
+            r.r() - wide - 6.,
+            if small { r.y + 5. } else { r.b() - 28. },
+            wide,
+            22.,
+        );
+        self.c.rounded(
+            b,
+            5.,
+            if cover.is_some() {
+                0xe11d4f40
+            } else {
+                0xd0181a1c
+            },
+        );
+        let mut text = b;
+        if let Some(v) = cover {
+            self.hit(b.intersection(view), Action::View(v));
+            self.c
+                .icon(rect(b.x + 4., b.y, 17., b.h), Icon::Copy, 14., ink);
+            text.x += 16.;
+            text.w -= 16.;
+        }
+        self.c.text(text, &label, 11., true, ink, Center);
+    }
+}

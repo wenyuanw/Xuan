@@ -12,6 +12,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod assist;
+pub use assist::Assistance;
 mod compare;
 pub use compare::{Comparison, Pin};
 
@@ -113,6 +115,7 @@ pub enum Modal {
     #[default]
     None,
     Help,
+    Assist,
     Sidecars,
     ReadStars,
     SaveStars,
@@ -168,6 +171,12 @@ pub enum Action {
     ToggleStrip,
     ToggleFull,
     Help,
+    Assist,
+    Study,
+    PauseStudy,
+    StopStudy,
+    View(crate::analysis::View),
+    BackView,
     Sidecars,
     ReadStars,
     SaveStars,
@@ -238,6 +247,11 @@ impl Action {
             ToggleStrip => "显示或隐藏胶片条  ·  T",
             ToggleFull if m.full => "退出全屏  ·  Esc",
             ToggleFull => "全屏看图  ·  F",
+            Assist => "辅助选片  ·  B",
+            View(crate::analysis::View::Burst(_) | crate::analysis::View::Match(_)) => {
+                "展开本组  ·  Enter    对照推荐  ·  C"
+            }
+            BackView => "返回上一级  ·  Backspace",
             Sidecars => "同步 XMP 旁车文件  ·  M",
             Help => "快捷键  ·  ?",
             Reveal => "在资源管理器中显示  ·  Ctrl + R",
@@ -316,6 +330,7 @@ pub struct Model {
     pub prefs: Preferences,
     pub catalog: Arc<Catalog>,
     pub review: Review,
+    pub assist: Assistance,
     pub shots: Vec<crate::metadata::Info>,
     pub loader: Loader,
     pub size: Point,
@@ -361,6 +376,7 @@ impl Model {
             catalog: Arc::new(Catalog::default()),
             review: Review::default(),
             shots: Vec::new(),
+            assist: Assistance::default(),
             loader: Loader::new(wakeup),
             size: pt(1280., 800.),
             dpi: 1.,
@@ -422,6 +438,7 @@ impl Model {
         self.catalog = catalog;
         self.review = review;
         self.shots.clear();
+        self.assist = Assistance::default();
         self.recent = Recent::default();
         self.loading = false;
         self.jpg = prefer_jpg;
@@ -489,14 +506,16 @@ impl Model {
         let width = self.size.x;
         let sys = if width < 1090. { 39. } else { 45. };
         let step = if width < 1090. { 34. } else { 39. };
-        let x = width - 3. * sys - 19. - step * 3.;
-        let w = if width >= 1160. {
+        let x = width - 3. * sys - 19. - step * if width >= 900. { 4. } else { 3. };
+        let w: f32 = if width >= 1160. {
             94.
         } else if width >= 935. {
             62.
         } else {
             0.
         };
+        let end = width * 0.5 + if width < 1090. { 66. } else { 120. };
+        let w = w.min((x - end - 84.).max(0.));
         rect(x - w - 44., BAR * 0.5 - 15., w, 30.)
     }
     pub fn grid_layout(&self) -> Grid {

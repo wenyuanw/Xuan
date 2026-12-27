@@ -20,6 +20,7 @@ use xuan::{
     ui,
 };
 
+mod assist;
 mod input;
 mod playback;
 
@@ -38,6 +39,7 @@ const REFLOW: usize = 12;
 const INDEX: usize = 13;
 const RECENT: usize = 14;
 const SIDECARS: usize = 15;
+const STUDY: usize = 16;
 
 #[derive(Default)]
 pub enum Effect {
@@ -63,6 +65,7 @@ pub struct App {
     worker: Worker,
     indexer: Option<xuan::task::Task<Vec<xuan::metadata::Info>>>,
     xmp: Option<xuan::task::Task<xuan::xmp::Plan>>,
+    study: Option<assist::Sweep>,
     dirty: bool,
     save_enabled: bool,
     closing: bool,
@@ -124,6 +127,7 @@ impl App {
             worker,
             indexer: None,
             xmp: None,
+            study: None,
             dirty: false,
             save_enabled: true,
             closing: false,
@@ -172,6 +176,9 @@ impl App {
         }
     }
     fn changed(&mut self) {
+        if let Some(job) = &self.study {
+            job.defer()
+        }
         if let Some(job) = &self.indexer {
             job.defer()
         }
@@ -283,6 +290,7 @@ impl App {
                     self.m.loading = false;
                     match result {
                         Ok(album) => {
+                            self.stop_study();
                             self.indexer = None;
                             self.save_enabled = album.save_enabled;
                             if album.direct_photo {
@@ -835,6 +843,10 @@ impl App {
             }
         } else if self.m.modal != Modal::None {
             match a {
+                Action::Study if self.m.modal == Modal::Assist => self.sweep(),
+                Action::PauseStudy if self.m.modal == Modal::Assist => self.pause_study(),
+                Action::StopStudy if self.m.modal == Modal::Assist => self.stop_study(),
+                Action::View(v) if self.m.modal == Modal::Assist => self.apply_view(v),
                 Action::Cancel => {
                     self.xmp = None;
                     self.m.sidecars = None;
@@ -1015,7 +1027,9 @@ impl App {
                 }
             }
             Action::Compare if !self.m.comparing() => {
-                if self.m.begin_compare() {
+                if (self.m.review.selection.len() != 2 && self.m.compare_group())
+                    || self.m.begin_compare()
+                {
                     self.changed();
                 } else {
                     self.notify("当前列表至少需要两张照片才能对照");
@@ -1118,6 +1132,22 @@ impl App {
                 });
                 self.mark_dirty();
             }
+            Action::Assist => {
+                if self.m.catalog.photos.is_empty() {
+                    self.notify("请先打开照片文件夹");
+                } else {
+                    let effect = if self.m.full {
+                        self.toggle_full()
+                    } else {
+                        Effect::None
+                    };
+                    self.m.modal = Modal::Assist;
+                    self.invalidate();
+                    return effect;
+                }
+            }
+            Action::View(v) => self.apply_view(v),
+            Action::BackView => self.apply_view(self.m.review.view().parent()),
             Action::Sidecars => self.inspect_sidecars(),
             Action::Help => self.m.modal = Modal::Help,
             Action::Scan => self.toggle_scan(),
@@ -1230,6 +1260,7 @@ impl App {
             MOTION if self.clock.is_none() => self.motion_tick(),
             INDEX => self.poll_index(),
             SIDECARS => self.poll_sidecars(),
+            STUDY => self.poll_study(),
             RECENT if self.m.recent.open => {
                 if matches!(self.m.hover, Action::Recall(_) | Action::DismissRecent)
                     || self.m.pressed != Action::None

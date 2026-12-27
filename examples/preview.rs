@@ -208,6 +208,48 @@ fn main() -> Result<()> {
         );
         Ok(())
     };
+    if env::var_os("XUAN_PREVIEW_STUDY").is_some() && !m.review.is_empty() {
+        let album = m.catalog.clone();
+        let analysis = xuan::task::Task::spawn("study-preview", move |gate| {
+            xuan::analysis::run(&album, gate, &Default::default())
+        })
+        .unwrap();
+        m.set_grid(true);
+        m.modal = Modal::Assist;
+        shot(&mut m, "start-analysis", 960, 610, 1.)?;
+        let (report, shots) = loop {
+            match analysis.poll() {
+                Ok(result) => break result.unwrap(),
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    thread::sleep(Duration::from_millis(30))
+                }
+                Err(e) => panic!("{e}"),
+            }
+        };
+        m.assist.report = Some(report);
+        m.shots = shots;
+        shot(&mut m, "assistant", 1152, 720, 1.)?;
+        m.modal = Modal::None;
+        for (i, stars) in [5, 3, 0, 4, 2, 0]
+            .into_iter()
+            .enumerate()
+            .take(m.review.len())
+        {
+            m.review
+                .edit([(i, if i == 0 { Mark::Pick } else { Mark::None }, stars)]);
+        }
+        shot(&mut m, "study-grid", 1240, 792, 1.)?;
+        m.set_grid(false);
+        m.info = true;
+        shot(&mut m, "histogram", 1420, 980, 1.)?;
+        m.info = false;
+        m.modal = Modal::Arrange;
+        m.menu_pos = pt(923., 25.);
+        shot(&mut m, "sort", 1120, 720, 1.)?;
+        m.modal = Modal::More;
+        shot(&mut m, "more", 960, 600, 1.)?;
+        return Ok(());
+    }
     shot(&mut m, "viewer", 1440, 900, 1.)?;
     if m.review.is_empty() {
         return Ok(());

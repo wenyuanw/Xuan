@@ -586,6 +586,43 @@ impl Ui<'_> {
             );
             y += 42.;
         }
+        if y + 107. <= pane.b()
+            && let Some(id) = self.m.review.id()
+            && let Some(q) = self.m.assist.report.as_ref().and_then(|r| r.quality(id))
+        {
+            self.c.text(
+                rect(x, y + 6., width, 20.),
+                &format!(
+                    "清晰度   {}      预览直方图",
+                    q.sharpness.map_or_else(|| "—".into(), |s| s.to_string())
+                ),
+                12.,
+                true,
+                TEXT,
+                Left,
+            );
+            let w = width / 64.;
+            for (i, &height) in q.histogram.iter().enumerate() {
+                let h = f32::from(height) * 0.175;
+                self.c.fill(
+                    rect(x + i as f32 * w, y + 77. - h, w.max(1.), h),
+                    if i == 0 || i == 63 { ORANGE } else { MUTED },
+                );
+            }
+            self.c.text(
+                rect(x, y + 82., width, 19.),
+                &format!(
+                    "暗部 {:.1}%       高光 {:.1}%",
+                    f32::from(q.shadows) / 10.,
+                    f32::from(q.highlights) / 10.
+                ),
+                11.5,
+                false,
+                MUTED,
+                Left,
+            );
+            y += 104.;
+        }
         let r = rect(x, (y + 9.).min(pane.b() - 44.), width, 34.);
         if r.y >= y - 2. {
             self.button_bg(r, Action::Reveal, RAISED, HOVER, 6.);

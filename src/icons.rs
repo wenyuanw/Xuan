@@ -53,6 +53,7 @@ pub enum Icon {
     Undo,
     Refresh,
     Copy,
+    Spark,
     Search,
 }
 
@@ -285,6 +286,22 @@ impl Canvas {
                 }
                 path(&pts);
                 line(5., 4., 5., 21.);
+            }
+            Spark => {
+                let pts = [
+                    (10., 3.),
+                    (12.5, 10.),
+                    (19., 12.5),
+                    (12.5, 15.),
+                    (10., 22.),
+                    (7.5, 15.),
+                    (1., 12.5),
+                    (7.5, 10.),
+                    (10., 3.),
+                ];
+                path(&pts);
+                line(19., 1.5, 19., 7.5);
+                line(16., 4.5, 22., 4.5);
             }
             Star | Starred => {
                 let pts = [

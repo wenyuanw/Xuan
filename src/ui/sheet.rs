@@ -482,6 +482,7 @@ impl Ui<'_> {
                     self.badge(badge, mark);
                 }
             }
+            self.insight_tag(id, r, view);
             let photo = &self.m.catalog.photos[id];
             let show_tag = r.w >= 159.;
             let label = rect(r.x + 1., r.b(), r.w - if show_tag { 77. } else { 1. }, 33.);

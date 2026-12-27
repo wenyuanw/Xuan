@@ -8,6 +8,7 @@ use crate::{
     store::Theme,
 };
 
+mod assist;
 mod chrome;
 mod compare;
 mod dialog;
@@ -100,7 +101,14 @@ impl Ui<'_> {
                 icon,
                 title,
                 note,
-                Some(("返回全部照片", Action::Filter(Filter::All))),
+                Some((
+                    "返回全部照片",
+                    if self.m.review.view() != crate::analysis::View::All {
+                        Action::View(crate::analysis::View::All)
+                    } else {
+                        Action::Filter(Filter::All)
+                    },
+                )),
             );
         } else if self.m.grid {
             self.grid();

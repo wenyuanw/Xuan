@@ -31,6 +31,9 @@ impl App {
             {
                 return self.activate(Action::Cancel, false);
             }
+            if self.m.modal == Modal::Assist {
+                return self.assist_key(key);
+            }
             if matches!(
                 self.m.modal,
                 Modal::Folders(_)
@@ -122,6 +125,9 @@ impl App {
                     }
                     return Effect::None;
                 }
+                VK_1 if self.m.review.view() != xuan::analysis::View::All => {
+                    Action::View(xuan::analysis::View::All)
+                }
                 VK_1 => Action::Filter(Filter::All),
                 VK_2 => Action::Filter(Filter::Picks),
                 VK_3 => Action::Filter(Filter::Rejects),
@@ -166,6 +172,10 @@ impl App {
                 VK_ESCAPE if self.m.full => Action::ToggleFull,
                 VK_ESCAPE if self.m.comparing() => Action::OpenPhoto,
                 VK_ESCAPE if self.m.grid && !self.m.review.selection.is_empty() => Action::Deselect,
+                VK_ESCAPE if self.m.grid && self.m.review.view() != xuan::analysis::View::All => {
+                    Action::BackView
+                }
+                VK_BACK if self.m.review.view() != xuan::analysis::View::All => Action::BackView,
                 VK_ESCAPE if self.m.grid => Action::ToggleGrid,
                 VK_ESCAPE if self.m.info => Action::ToggleInfo,
                 VK_ESCAPE
@@ -173,7 +183,12 @@ impl App {
                 {
                     Action::Filter(Filter::All)
                 }
-                VK_RETURN if self.m.grid => Action::ToggleGrid,
+                VK_RETURN if self.m.grid => self
+                    .m
+                    .review
+                    .id()
+                    .and_then(|id| self.m.cover(id))
+                    .map_or(Action::ToggleGrid, Action::View),
                 VK_RETURN => Action::ToggleFull,
                 VK_L => {
                     let theme = if self.m.light {
@@ -187,6 +202,7 @@ impl App {
                 }
                 VK_O => Action::Arrange,
                 VK_M => Action::Sidecars,
+                VK_B => Action::Assist,
                 VK_G => Action::ToggleGrid,
                 VK_C if self.m.comparing() => Action::OpenPhoto,
                 VK_C => Action::Compare,
@@ -599,6 +615,10 @@ impl App {
         match a {
             Action::Tile(i) => {
                 self.set_pos(i);
+                if let Some(v) = self.m.review.id().and_then(|id| self.m.cover(id)) {
+                    self.apply_view(v);
+                    return Effect::None;
+                }
                 self.m.set_grid(false);
                 self.changed();
             }
@@ -642,6 +662,9 @@ impl App {
     }
 
     pub fn wheel(&mut self, p: Point, delta: f32, horizontal: bool) {
+        if let Some(job) = &self.study {
+            job.defer()
+        }
         self.m.recent.open = false;
         self.stop_motion();
         if let Modal::Folders(start) = self.m.modal {

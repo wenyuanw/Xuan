@@ -1,0 +1,126 @@
+use super::*;
+use std::sync::{Arc, atomic::AtomicUsize, mpsc::TryRecvError};
+use xuan::analysis::{self, View};
+pub(super) type Sweep =
+    xuan::task::Task<Result<(analysis::Report, Vec<xuan::metadata::Info>), String>>;
+
+impl App {
+    pub(super) fn sweep(&mut self) {
+        if self.study.is_some() || self.m.catalog.photos.is_empty() {
+            return;
+        }
+        let album = Arc::clone(&self.m.catalog);
+        let done = Arc::new(AtomicUsize::new(0));
+        let progress = done.clone();
+        match xuan::task::Task::spawn("local-inspection", move |gate| {
+            analysis::run(&album, gate, &progress)
+        }) {
+            Ok(t) => {
+                self.study = Some(t);
+                self.m.assist.progress = Some(done);
+                self.m.assist.paused = false;
+                self.timer(STUDY, 190);
+            }
+            Err(_) => {
+                self.m.modal = Modal::None;
+                self.notify("无法启动本机分析");
+            }
+        }
+        self.invalidate();
+    }
+    pub(super) fn stop_study(&mut self) {
+        self.study = None;
+        self.m.assist.progress = None;
+        self.m.assist.paused = false;
+        self.cancel_timer(STUDY);
+        self.invalidate();
+    }
+    pub(super) fn pause_study(&mut self) {
+        if let Some(job) = &self.study {
+            let pause = !self.m.assist.paused;
+            job.pause(pause);
+            self.m.assist.paused = pause;
+            self.invalidate();
+        }
+    }
+    pub(super) fn poll_study(&mut self) {
+        let Some(job) = &self.study else { return };
+        if self.m.scanning
+            || self.m.rapid() && !self.m.grid
+            || self.m.loading
+            || self.m.busy.is_some()
+            || !matches!(self.m.modal, Modal::None | Modal::Assist)
+            || self.m.pressed != Action::None
+            || self.m.marquee.is_some()
+        {
+            job.defer();
+            self.timer(STUDY, 190);
+            return;
+        }
+        match job.poll() {
+            Ok(Ok((report, info))) => {
+                self.stop_study();
+                self.m.review.clear_groups();
+                self.m.shots = info;
+                self.indexer = None;
+                if self.m.prefs.order.by == xuan::order::Sort::Taken {
+                    self.m.apply_order();
+                }
+                let n = report.analysed();
+                self.m.assist.report = Some(report);
+                if self.m.modal != Modal::Assist {
+                    self.notify(format!("已分析 {n} 张照片 · B 查看结果"))
+                }
+                self.invalidate();
+            }
+            Err(TryRecvError::Empty) => {
+                if self.m.modal == Modal::Assist {
+                    self.invalidate()
+                }
+                self.timer(STUDY, 190);
+            }
+            _ => {
+                self.stop_study();
+                self.m.modal = Modal::None;
+                self.notify("分析未完成，请重试");
+            }
+        }
+    }
+
+    pub(super) fn apply_view(&mut self, view: View) {
+        self.m.modal = Modal::None;
+        self.m.hover = Action::None;
+        self.m.view_assistance(view);
+        self.changed();
+    }
+    pub(super) fn assist_key(&mut self, key: VIRTUAL_KEY) -> Effect {
+        if self.study.is_some() {
+            match key {
+                VK_SPACE => self.pause_study(),
+                VK_RETURN | VK_B => self.m.modal = Modal::None,
+                _ => {}
+            }
+        } else if self.m.assist.report.is_none() {
+            match key {
+                VK_RETURN => self.sweep(),
+                VK_B => self.m.modal = Modal::None,
+                _ => {}
+            }
+        } else {
+            match key {
+                VK_1 => self.apply_view(View::Bursts),
+                VK_2 => self.apply_view(View::Similar),
+                VK_3 => self.apply_view(View::Best),
+                VK_4 => self.apply_view(View::Soft),
+                VK_5 => self.apply_view(View::Dark),
+                VK_6 => self.apply_view(View::Bright),
+                VK_7 => self.apply_view(View::Copies),
+                VK_0 => self.apply_view(View::All),
+                VK_B | VK_RETURN => self.m.modal = Modal::None,
+                _ => {}
+            }
+        }
+        self.invalidate();
+        Effect::None
+    }
+}

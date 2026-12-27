@@ -80,7 +80,13 @@ impl Ui<'_> {
                 );
             }
         }
-        let name = self.m.active_folder_name();
+        let view = self.m.review.view();
+        let scoped = view != crate::analysis::View::All;
+        let name = if scoped {
+            format!("{}  ·  {}", view.title(), count(self.m.review.len()))
+        } else {
+            self.m.active_folder_name()
+        };
         let active = !self.m.catalog.folders.is_empty();
         let end = tabs.x - if self.m.grid { 98. } else { 22. };
         if self.m.grid && !self.m.review.is_empty() {
@@ -102,7 +108,9 @@ impl Ui<'_> {
         let folder = rect(start, cy - 17., fw, 34.);
         self.button_bg(
             folder,
-            if active {
+            if scoped {
+                Action::BackView
+            } else if active {
                 Action::Folders
             } else {
                 Action::Open
@@ -113,7 +121,7 @@ impl Ui<'_> {
         );
         self.c.icon(
             rect(folder.x + 5., folder.y, 18., 34.),
-            Icon::Folder,
+            if scoped { Icon::Prev } else { Icon::Folder },
             17.,
             MUTED,
         );
@@ -127,7 +135,7 @@ impl Ui<'_> {
         );
         self.c.icon(
             rect(folder.r() - 20., folder.y, 16., 34.),
-            Icon::Down,
+            if scoped { Icon::Close } else { Icon::Down },
             13.,
             MUTED,
         );
@@ -193,10 +201,16 @@ impl Ui<'_> {
                 }),
                 self.m.modal == Modal::Appearance,
             ),
+            (
+                Action::Assist,
+                Icon::Spark,
+                self.m.modal == Modal::Assist || self.m.assist.progress.is_some() || scoped,
+            ),
             (Action::ToggleInfo, Icon::Info, self.m.info),
             (Action::ToggleZoom, Icon::Search, self.m.zoom.active()),
         ] {
             if (self.m.grid && matches!(a, Action::ToggleZoom | Action::ToggleInfo))
+                || (w < 900. && a == Action::Assist)
                 || (w < 1000. && a == Action::ToggleZoom)
                 || (w < 890. && a == Action::ToggleInfo)
             {

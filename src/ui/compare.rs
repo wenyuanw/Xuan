@@ -142,6 +142,34 @@ impl Ui<'_> {
         }
         let x = label.r() + if compact { 7. } else { 11. };
         let name = file.source(if left { pin.jpg } else { self.m.jpg }).name();
+        let id = if left {
+            pin.id
+        } else {
+            self.m.review.id().unwrap()
+        };
+        if end - x > 175.
+            && let Some(report) = &self.m.assist.report
+            && let Some(q) = report.quality(id)
+        {
+            let detail = q.sharpness.map_or_else(|| "—".into(), |s| s.to_string());
+            let best = report.preferred(id);
+            let label = if best {
+                format!("推荐 · {detail}")
+            } else {
+                format!("清晰 {detail}")
+            };
+            let badge = rect(end - 83., cy - 11., 75., 22.);
+            self.c.rounded(badge, 5., if best { TINT } else { RAISED });
+            self.c.text(
+                badge,
+                &label,
+                11.,
+                true,
+                if best { JADE } else { MUTED },
+                Center,
+            );
+            end -= 88.;
+        }
         let toggle = !left && file.jpeg.is_some() && end - x > 197.;
         let width = if toggle {
             (estimated(name, 12.5) + 6.).clamp(83., end - x - 101.)

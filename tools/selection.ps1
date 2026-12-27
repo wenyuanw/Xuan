@@ -40,7 +40,7 @@ Invoke-XuanBenchmark $PSScriptRoot $Binary {
     $env:LOCALAPPDATA="$root\Local"
     $profileDir=(New-Item -ItemType Directory -Path "$env:LOCALAPPDATA\Xuan\PhotoBrowser" -Force).FullName
     '{"pace":"Fast","theme":"Dark"}' | Set-Content -LiteralPath "$profileDir\preferences.json" -Encoding ASCII
-    1..36 | ForEach-Object {Write-CullingBitmap "$samples\sample-$_.bmp" $_}
+    1..36 | ForEach-Object {Write-CullingBitmap "$samples\sample-$_.bmp" ([Math]::Min(35,$_))}
     $before=Get-ChildItem -LiteralPath $samples -File |Get-FileHash |Select-Object -ExpandProperty Hash
     foreach ($pass in 1..2) {
         $child=$desktop.StartViewer($exe,$samples)
@@ -131,6 +131,24 @@ Invoke-XuanBenchmark $PSScriptRoot $Binary {
             Wait-CullingState 'modal=Arrange' 'verify batch rating'
             $handle.Click(186,387)
             Wait-CullingState 'count=2 .*stars=1 rejects=1 .*rating=4 min_rating=4' 'exactly two photos at four stars'
+            $handle.Key(66)
+            Wait-CullingState 'modal=Assist .*inspecting=false .*measured=None' 'local analysis opt-in'
+            $handle.Key(13)
+            Wait-CullingState 'modal=Assist .*measured=Some\(36\)' 'analyse fixture previews'
+            $handle.Key(55)
+            Wait-CullingState 'count=2 .*grid=true .*view=Copies' 'find two identical previews'
+            $handle.Key(66)
+            Wait-CullingState 'modal=Assist ' 'open results'
+            $handle.Key(50)
+            Wait-CullingState 'count=1 .*view=Similar' 'collapse duplicate group'
+            $handle.Key(13)
+            Wait-CullingState 'count=2 .*grid=true .*view=Match\(0\)' 'expand to members'
+            $handle.Key(67)
+            Wait-CullingState 'count=2 .*compare=true .*view=Match\(0\)' 'compare best and next'
+            $handle.Key(8)
+            Wait-CullingState 'count=1 .*grid=true .*view=Similar' 'back to covers'
+            $handle.Key(8)
+            Wait-CullingState 'count=36 .*stars=1 rejects=1 .*view=All' 'analysis never marks or deletes'
         }
         Stop-XuanBenchmark
     }

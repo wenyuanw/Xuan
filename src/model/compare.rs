@@ -88,6 +88,13 @@ impl Model {
         self.paging = Paging::default();
         self.changed();
     }
+    pub(super) fn pin_and_show(&mut self, id: usize, candidate: usize) -> bool {
+        let Some(pos) = self.review.position(candidate) else {
+            return false;
+        };
+        self.apply_pair(self.pin(id), pos);
+        true
+    }
     pub fn begin_compare(&mut self) -> bool {
         if self.comparing() {
             return true;
