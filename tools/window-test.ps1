@@ -7,6 +7,12 @@ using System.Text;
 using System.Threading;
 namespace XuanNativeTests {
 public class Window {
+    [DllImport("kernel32.dll")] static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
+    public static long[] CpuSample() {
+        long idle,kernel,user;
+        if(!GetSystemTimes(out idle,out kernel,out user)) throw new Exception("Cannot read CPU times");
+        return new long[]{idle,kernel+user};
+    }
     delegate bool EnumProc(IntPtr hwnd,IntPtr param);
     [StructLayout(LayoutKind.Sequential)]
     struct Rect { public int left,top,right,bottom; }

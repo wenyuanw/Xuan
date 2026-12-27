@@ -7,12 +7,17 @@ param(
     [ValidateRange(2,50000)][int]$Frames=600,
     [ValidateRange(0,10000)][int]$SettleMs=1100,
     [switch]$Reverse,
+    # Put a fixed reference outside the entire paging route.
+    [switch]$Compare,
+    [switch]$Light,
+    [switch]$Dark,
     # Repeat 12 forward / 4 back continuously, with no pause at turns.
     [switch]$Backtrack,
     [switch]$DiskTest,
     [switch]$NoAhead,
     [ValidateRange(-1,5000)][int]$InterruptRawMs=-1
 )
+if ($Light -and $Dark) {throw 'Choose either Light or Dark'}
 if ($NoAhead -and !$DiskTest) {throw 'NoAhead requires DiskTest'}
 $route=[int[]](0..$Frames)
 $highest=$Frames
@@ -48,6 +53,27 @@ Invoke-XuanBenchmark $Album $Binary {
     if ((Read-XuanLog $log) -notmatch 'folders=1 count=(\d+) grid=false' -or [int]$Matches[1] -le $highest) {
         throw 'Use a larger album or reduce Frames'
     }
+    $total=[int]$Matches[1]
+    $theme=if($Light){'light=true '}elseif($Dark){'light=false '}else{''}
+    if ($theme -and (Read-XuanLog $log) -notmatch $theme) { $handle.Key(76) }
+    if ($Compare) {
+        if ($total-2 -le $highest) { throw 'Compare needs two extra groups beyond the paging route' }
+        $pin=$total-2
+        $handle.Key(35)
+        $handle.Key(67)
+        $handle.Key(36)
+    }
+    if ($Compare -or $theme) {
+        $ready=[Diagnostics.Stopwatch]::StartNew()
+        do {
+            Start-Sleep -Milliseconds 50
+            $latest=[regex]::Matches((Read-XuanLog $log),'(?m)^state .*')[-1].Value
+            if ($latest -match 'pos=0 ' -and (!$Compare -or $latest.Contains("compare=true pin=Some($pin)")) -and $latest.Contains($theme)) { break }
+            if ($ready.Elapsed.TotalSeconds -gt 8 -or $child.HasExited) {throw "Could not prepare paging mode ($latest)"}
+        } while ($true)
+        Start-Sleep -Milliseconds $SettleMs
+        Write-Output "Compare=$Compare $theme"
+    }
     if($DiskTest -and (Read-XuanLog $log) -notmatch 'unbuffered=\d+ fallback=\d+ forced=true') {throw 'DiskTest requires --features disk-bench with forced reads enabled'}
     Write-Output $handle.Size()
     if($Backtrack){Write-Output 'Backtrack 12/4. Only previews observed before the next key count.'}
@@ -61,7 +87,10 @@ Invoke-XuanBenchmark $Album $Binary {
         }
         $child.Refresh()
         $cpu=$child.TotalProcessorTime.TotalMilliseconds
+        $before=[XuanNativeTests.Window]::CpuSample()
         $data=$handle.Stream($csv,$route,$Hz,[bool]$Backtrack)
+        $after=[XuanNativeTests.Window]::CpuSample()
+        $system=[math]::Round(100*(1-($after[0]-$before[0])/($after[1]-$before[1])),1)
         $child.Refresh()
         $duration=$data[2*$Frames-2]-$data[0]
         $rate=[math]::Round(($Frames-1)*1000/$duration,2)
@@ -91,8 +120,13 @@ Invoke-XuanBenchmark $Album $Binary {
             $state=Read-XuanLog $log
         } while (!$child.HasExited -and $check.ElapsedMilliseconds -lt 2000)
         if([int]$final -ne $rows[-1].id) {throw "Stopped at $final instead of $($rows[-1].id)"}
-        Write-Output "$pass $rate requests/s, $($valid.Count)/$Frames previews, $onTime within one nominal input interval, CPU $util%, first photo $launch ms, reached $final"
-        Measure-XuanDistribution 'Input to observed paint (ms)' $valid.latency_ms | Format-Table -AutoSize
+        if ($Compare -and !([regex]::Matches($state,'(?m)^state .*')[-1].Value.Contains("compare=true pin=Some($pin)"))) {
+            throw "Reference changed while paging"
+        }
+        Write-Output "$pass $rate requests/s, $($valid.Count)/$Frames previews, $onTime within one nominal input interval, CPU $util%, system $system%, first photo $launch ms, reached $final"
+        if($valid.Count) { Measure-XuanDistribution 'Input to observed paint (ms)' $valid.latency_ms | Format-Table -AutoSize }
+        $spacing=for($i=1;$i -lt $Frames;$i++) { [math]::Round($data[2*$i]-$data[2*$i-2],3) }
+        Measure-XuanDistribution 'Time between requests (ms)' $spacing | Format-Table -AutoSize
         Get-XuanMemory $pass | Format-Table -AutoSize
         $rows | Export-Csv -NoTypeInformation -LiteralPath "$root\stream-$pass.csv"
         Start-Sleep -Milliseconds 500

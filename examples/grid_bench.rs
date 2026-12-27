@@ -15,6 +15,10 @@ use xuan::{
 fn stats(label: &str, samples: &mut [f64]) {
     samples.sort_by(f64::total_cmp);
     let n = samples.len();
+    if n == 0 {
+        println!("{label}: no decodable thumbnails");
+        return;
+    }
     let median = (samples[(n - 1) / 2] + samples[n / 2]) / 2.;
     let p95 = samples[(n * 95).div_ceil(100) - 1];
     println!(
@@ -64,14 +68,16 @@ fn main() {
     let review = Review::new(vec![Mark::None; n], 0);
     let mut first = Vec::new();
     let mut all = Vec::new();
+    let mut initial = Vec::new();
     let mut tiles = Vec::new();
+    let mut failures = std::collections::BTreeSet::new();
     let mut ready_count = 0;
     let mut uncached = 0;
     let begin = Instant::now();
     m.install(catalog, review, false);
     let first_grid = m.grid_layout();
     let stride_rows = (first_grid.view.h / first_grid.stride).ceil() as usize + 3;
-    let rows = n / first_grid.cols;
+    let rows = n.div_ceil(first_grid.cols);
     let screens = screens.min((rows / stride_rows).max(1));
     let level = m.grid_level();
     println!(
@@ -83,39 +89,66 @@ fn main() {
             begin
         } else {
             // Advance far enough to skip all immediately prefetched rows.
-            let row = (page * rows) / screens;
+            let pos = page * n / screens;
             let start = Instant::now();
-            m.grid_offset = row as f32 * first_grid.stride;
+            m.grid_offset = m.grid_layout().restore(pos, 0.);
             m.request(false);
             start
         };
-        let g = m.grid_layout();
-        let visible: Vec<_> = g
-            .range(n)
-            .filter(|&pos| {
-                let cell = g.item(pos);
-                cell.y < g.view.b() && cell.b() > g.view.y
-            })
-            .map(|i| m.key(m.review.visible[i], level))
-            .collect();
-        assert!(!visible.is_empty());
-        uncached += visible.iter().filter(|&&k| !m.loader.cached(k)).count();
         let mut got_first = false;
+        let mut got_initial = false;
+        let mut cold = std::collections::HashSet::new();
+        let mut newly_visible = true;
         loop {
-            m.loader.receive();
+            let g = m.grid_layout();
+            let level = m.grid_level();
+            let visible = g
+                .range(n)
+                .filter(|&i| {
+                    let cell = g.item(i);
+                    cell.y < g.view.b() && cell.b() > g.view.y
+                })
+                .map(|i| m.key(m.review.visible[i], level))
+                .collect::<Vec<_>>();
+            assert!(!visible.is_empty());
+            let ready = |m: &Model, k| {
+                m.loader
+                    .thumbnail(k)
+                    .is_some_and(|(source, _)| source.level >= level)
+            };
+            if newly_visible {
+                cold.extend(visible.iter().copied().filter(|&k| !ready(&m, k)));
+                newly_visible = false;
+            }
+            let updates = m.loader.receive();
+            m.learn_dimensions(&updates);
             let mut done = 0;
+            let mut failed = 0;
             for &key in &visible {
-                if let Some(err) = m.loader.failed(key) {
-                    panic!("tile {} failed: {err}", key.id);
+                if ready(&m, key) {
+                    done += 1;
+                } else if m.loader.failed(key).is_some() {
+                    failures.insert(key.id);
+                    failed += 1;
                 }
-                done += usize::from(m.loader.get(key).is_some());
             }
             let elapsed = timer.elapsed().as_secs_f64() * 1e3;
             if !got_first && done > 0 {
                 first.push(elapsed);
                 got_first = true;
             }
-            if done == visible.len() {
+            if done + failed == visible.len() {
+                if !got_initial {
+                    initial.push(elapsed);
+                    got_initial = true;
+                }
+                // Include any new rows exposed by measured aspect ratios. This
+                // isolates the work from the UI's 60 ms debounce timer.
+                if m.settle_grid() {
+                    newly_visible = true;
+                    continue;
+                }
+                uncached += cold.len();
                 tiles.push(done);
                 ready_count += done;
                 all.push(elapsed);
@@ -133,5 +166,9 @@ fn main() {
         m.loader.memory_bytes() as f64 / 1048576.
     );
     stats("First visible thumbnail ready", &mut first);
-    stats("All visible thumbnails ready", &mut all);
+    stats("Initial layout resolved", &mut initial);
+    stats("Final layout resolved", &mut all);
+    if !failures.is_empty() {
+        eprintln!("Undecodable thumbnail ids: {failures:?}");
+    }
 }
