@@ -297,123 +297,119 @@ impl Ui<'_> {
     }
 
     fn selection_bar(&mut self, view: Rect) {
-        let selection = &self.m.review.selection;
-        if selection.is_empty() {
+        let review = &self.m.review;
+        let selected = &review.selection;
+        let n = selected.len();
+        if n == 0 {
             return;
         }
-        let n = selection.len();
-        let previews = view.w > 900.;
-        let show_stars = view.w >= 620.;
-        let w = if previews {
-            684.
-        } else if show_stars {
-            584.
-        } else {
-            480.
-        };
-        let r = rect(view.cx() - w * 0.5, view.b() - 69., w, 53.);
-        for (offset, opacity) in [(10., 8), (6., 12), (3., 17)] {
+        // Keep batch actions on the selection itself. The sheet heading owns
+        // select-all, and the top bar always applies to the entire visible list.
+        let pair = n == 2;
+        let width = if pair { 640. } else { 604. };
+        let r = rect(view.cx() - width * 0.5, view.b() - 71., width, 54.);
+        for (offset, opacity) in [(9., 9), (5., 14), (2., 18)] {
             self.c.rounded(
-                r.shift(0., offset * 0.52).inset(-offset, -offset * 0.60),
-                12. + offset,
-                alpha(0x0f2119, opacity),
+                r.shift(0., offset).inset(-offset * 0.5, -offset * 0.5),
+                13. + offset * 0.5,
+                alpha(0x0d1219, opacity),
             );
         }
         self.hit(r, Action::None);
-        self.c
-            .rounded(r, 13., if self.m.light { 0x203e33 } else { 0x243932 });
-        self.c.outline(r, 13., 0x456bb9a3, 1.);
-        let y = r.y + 9.;
+        self.c.rounded(r, 13., 0x202126);
+        self.c.outline(r, 13., 0x44454a, 1.);
+        let y = r.cy() - 17.;
         self.c.text(
-            rect(r.x + 18., r.y, 105., r.h),
+            rect(r.x + 12., r.y, 94., r.h),
             &format!("已选 {} 张", count(n)),
             13.,
             true,
-            0xfafcfb,
-            Left,
+            JADE,
+            Center,
         );
-        if previews {
-            for (num, &id) in selection.ids.iter().take(4).enumerate() {
-                let tile = rect(r.x + 112. + num as f32 * 17., r.cy() - 13., 29., 26.);
-                self.c.rounded(tile.inset(-1., -1.), 5., 0x223f35);
-                if let Some((key, f)) = self.m.loader.thumbnail(self.m.key(id, Level::Strip)) {
-                    self.c.image(key, f, tile, 4., 1.);
-                } else {
-                    self.c.rounded(tile, 4., 0x36534a)
-                }
-            }
+        self.separator(r.x + 113., r.cy() - 10., 20.);
+        self.stars(rect(r.x + 126., y, 100., 34.));
+        self.separator(r.x + 380., r.cy() - 10., 20.);
+        if pair {
+            self.tool(
+                rect(r.x + 389., y, 32., 34.),
+                Action::Compare,
+                Icon::Compare,
+                17.,
+                false,
+            );
         }
-        let line = r.r() - 371.;
-        if show_stars {
-            self.stars(rect(line - 101., y, 100., 35.), true);
-        }
-        self.c
-            .fill(rect(line + 6., r.cy() - 10., 1., 20.), 0x32f3faf6);
-        let all = n == self.m.review.len();
-        let star = selection
+        let pick = selected
             .ids
             .iter()
-            .all(|&id| self.m.review.marks[id] == Mark::Pick);
-        let reject = selection
+            .all(|&id| review.marks[id] == Mark::Pick);
+        let reject = selected
             .ids
             .iter()
-            .all(|&id| self.m.review.marks[id] == Mark::Reject);
-        let mut x = line + 14.;
-        for (a, ico, label, fg, bg) in [
-            (Action::SelectAll, Icon::Select, "全选", 0xe3f4ed, all),
+            .all(|&id| review.marks[id] == Mark::Reject);
+        for (x, a, icon, label, active, tint, bg) in [
             (
+                r.x + 236.,
                 Action::Mark(Mark::Pick),
-                if star { Icon::Flagged } else { Icon::Flag },
+                if pick { Icon::Flagged } else { Icon::Flag },
                 "保留",
-                0xffdb9e,
-                star,
+                pick,
+                ACCENT,
+                0x393026,
             ),
             (
+                r.x + 304.,
                 Action::Mark(Mark::Reject),
                 Icon::Reject,
                 "待删",
-                0xf5f8f6,
                 reject,
+                DANGER,
+                0x432c30,
             ),
             (
+                r.r() - 215.,
                 Action::Export(Target::Selection),
                 Icon::Copy,
                 "复制",
-                0xf5f8f6,
                 false,
+                INK,
+                HOVER,
             ),
             (
+                r.r() - 147.,
                 Action::Delete(Target::Selection),
                 Icon::Trash,
                 "删除",
-                0xffb9b0,
                 false,
+                DANGER,
+                0x432c30,
             ),
         ] {
-            let b = rect(x, y, 61., 35.);
-            self.hit(b, a);
-            if self.hot(a) || bg || self.m.pressed == a {
-                self.c.rounded(
-                    b,
-                    6.,
-                    if self.m.pressed == a {
-                        0x557364
-                    } else {
-                        0x3b594c
-                    },
-                );
-            }
-            self.c.icon(rect(x + 6., y, 17., b.h), ico, 15.5, fg);
+            let b = rect(x, y, 66., 34.);
+            self.button_bg(b, a, if active { bg } else { 0 }, bg, 6.);
+            let fg = if active || self.hot(a) || matches!(a, Action::Delete(_)) {
+                tint
+            } else {
+                TEXT
+            };
+            self.c.icon(rect(x + 6., y, 19., 34.), icon, 16.5, fg);
             self.c
-                .text(rect(x + 27., y, 32., b.h), label, 12., true, fg, Left);
-            x += 62.;
+                .text(rect(x + 30., y, 32., 34.), label, 12.5, active, fg, Left);
         }
-        let clear = rect(r.r() - 39., y + 1., 32., 32.);
-        self.hit(clear, Action::Deselect);
-        if self.hot(Action::Deselect) {
-            self.c.rounded(clear, 6., 0x3b594c)
-        }
-        self.c.icon(clear, Icon::Close, 15., 0xd9ebe4);
+        self.tool(
+            rect(r.r() - 78., y, 32., 34.),
+            Action::PhotoMenu,
+            Icon::More,
+            18.,
+            self.m.modal == Modal::PhotoMenu,
+        );
+        self.tool(
+            rect(r.r() - 42., y, 32., 34.),
+            Action::Deselect,
+            Icon::Close,
+            15.,
+            false,
+        );
     }
 
     pub(super) fn grid(&mut self) {

@@ -10,7 +10,7 @@ impl Ui<'_> {
         let bw = if compact { 68. } else { 95. };
         let group = r.centered(116. + bw * 2., 34.);
         self.identity(group.x - 11.);
-        self.stars(rect(group.x, group.y, 100., group.h), false);
+        self.stars(rect(group.x, group.y, 100., group.h));
         for (i, (mark, title, key, icon, ink, bg)) in [
             (Mark::Pick, "保留", "P", Icon::Flag, ACCENT, 0x393026),
             (Mark::Reject, "待删", "X", Icon::Reject, DANGER, 0x432c30),
@@ -428,6 +428,10 @@ impl Ui<'_> {
     }
 
     pub(super) fn photo_menu(&mut self) {
+        if self.m.grid {
+            self.selection_menu();
+            return;
+        }
         let Some(photo) = self.m.current() else {
             return;
         };

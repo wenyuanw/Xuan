@@ -193,104 +193,189 @@ impl Ui<'_> {
         }
     }
 
+    pub(super) fn selection_menu(&mut self) {
+        let rev = &self.m.review;
+        let ids = &rev.selection.ids;
+        let n = ids.len();
+        let height = if n == 1 { 213. } else { 176. };
+        let r = self.popover(
+            self.m.menu_pos.x - 226.,
+            self.l.window.b() - 76. - height,
+            260.,
+            height,
+        );
+        self.c.text(
+            rect(r.x + 17., r.y + 8., r.w - 34., 30.),
+            &format!("已选 {} 张照片", count(n)),
+            13.5,
+            true,
+            INK,
+            Left,
+        );
+        let mut row = rect(r.x + 8., r.y + 43., r.w - 16., 36.);
+        if n == 1 {
+            self.menu_row(
+                row,
+                Action::Reveal,
+                Icon::Folder,
+                "定位到文件",
+                "Ctrl + R",
+                TEXT,
+            );
+            row.y += 37.;
+        }
+        self.menu_row(
+            row,
+            Action::Sidecars(XmpScope::Selection),
+            Icon::Refresh,
+            "同步 XMP…",
+            &format!("{} 张", count(n)),
+            TEXT,
+        );
+        self.c
+            .fill(rect(r.x + 16., row.b() + 7., r.w - 32., 1.), LINE);
+        row.y += 51.;
+        for (enabled, a, icon, label, key) in [
+            (
+                ids.iter().any(|&id| rev.marks[id] != Mark::None),
+                Action::Mark(Mark::None),
+                Icon::Undo,
+                "清除标记",
+                "U",
+            ),
+            (
+                ids.iter().any(|&id| rev.ratings[id] != 0),
+                Action::Rate(0),
+                Icon::Star,
+                "清除评分",
+                "Shift + 0",
+            ),
+        ] {
+            self.menu_row(
+                row,
+                if enabled { a } else { Action::None },
+                icon,
+                label,
+                key,
+                if enabled { TEXT } else { DIM },
+            );
+            row.y += 37.;
+        }
+    }
+
     pub(super) fn context(&mut self) {
         let p = self.m.menu_pos;
+        let rev = &self.m.review;
+        let ids = &rev.selection.ids;
+        let n = ids.len();
         let target = self.m.focus_target();
-        let r = self.popover(p.x, p.y, 240., 332.);
-        self.stars(rect(r.x + 13., r.y + 37., 126., 31.), false);
+        let single = n <= 1;
+        let paired = n == 2;
+        let height = if single {
+            404.
+        } else if paired {
+            336.
+        } else {
+            302.
+        };
+        let r = self.popover(p.x, p.y, 264., height);
+        let label = if single {
+            self.m
+                .current()
+                .map(|photo| photo.source(self.m.jpg).name().to_owned())
+                .unwrap_or_default()
+        } else {
+            format!("已选 {} 张照片", count(n))
+        };
+        self.c.text(
+            rect(r.x + 17., r.y + 6., r.w - 34., 30.),
+            &label,
+            13.,
+            true,
+            INK,
+            Left,
+        );
+        self.stars(rect(r.x + 13., r.y + 37., 126., 31.));
         self.button(
-            rect(r.x + 150., r.y + 37., 76., 31.),
+            rect(r.r() - 98., r.y + 37., 88., 31.),
             Action::Rate(0),
             "清除评分",
             0,
             MUTED,
         );
-        let n = self.m.review.selection.len();
-        let label = if n > 1 {
-            format!("已选中 {} 张照片", count(n))
-        } else {
-            self.m
-                .current()
-                .map(|p| p.primary.name().to_string())
-                .unwrap_or_default()
-        };
-        self.c.text(
-            rect(r.x + 17., r.y + 6., r.w - 34., 30.),
-            &label,
-            12.,
-            true,
-            MUTED,
-            Left,
-        );
-        let all_picked = self
-            .m
-            .review
-            .selection
-            .ids
-            .iter()
-            .all(|&i| self.m.review.marks[i] == Mark::Pick);
-        let all_rejected = self
-            .m
-            .review
-            .selection
-            .ids
-            .iter()
-            .all(|&i| self.m.review.marks[i] == Mark::Reject);
-        for (i, (a, icon, label, key, tint)) in [
-            (Action::OpenPhoto, Icon::Viewer, "打开照片", "Enter", INK),
+        let mut row = rect(r.x + 7., r.y + 76., r.w - 14., 33.);
+        if single {
+            self.menu_row(
+                row,
+                Action::OpenPhoto,
+                Icon::Viewer,
+                "打开照片",
+                "Enter",
+                TEXT,
+            );
+            row.y += 34.;
+        } else if paired {
+            self.menu_row(row, Action::Compare, Icon::Compare, "对照所选", "C", TEXT);
+            row.y += 34.;
+        }
+        let pick = ids.iter().all(|&id| rev.marks[id] == Mark::Pick);
+        let reject = ids.iter().all(|&id| rev.marks[id] == Mark::Reject);
+        for (a, icon, label, key) in [
             (
                 Action::Mark(Mark::Pick),
                 Icon::Flag,
-                if all_picked {
-                    "取消保留"
-                } else {
-                    "标为保留"
-                },
+                if pick { "取消保留" } else { "保留" },
                 "P",
-                INK,
             ),
             (
                 Action::Mark(Mark::Reject),
                 Icon::Reject,
-                if all_rejected {
-                    "取消待删"
-                } else {
-                    "标为待删"
-                },
+                if reject { "取消待删" } else { "待删" },
                 "X",
-                INK,
             ),
-            (Action::Mark(Mark::None), Icon::Undo, "清除标记", "U", INK),
-            (
-                Action::Export(target),
-                Icon::Copy,
-                "复制所选…",
-                "Ctrl + E",
-                INK,
-            ),
-            (
+            (Action::Mark(Mark::None), Icon::Undo, "清除标记", "U"),
+        ] {
+            self.menu_row(row, a, icon, label, key, TEXT);
+            row.y += 34.;
+        }
+        if single {
+            self.menu_row(row, Action::ToggleInfo, Icon::Info, "照片信息", "I", TEXT);
+            row.y += 34.;
+            self.menu_row(
+                row,
                 Action::Reveal,
                 Icon::Folder,
-                "定位当前文件",
+                "定位到文件",
                 "Ctrl + R",
-                INK,
-            ),
-            (
-                Action::Delete(target),
-                Icon::Trash,
-                "移入回收站…",
-                "Delete",
-                DANGER,
-            ),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let y = r.y + 76. + i as f32 * 34. + if i == 6 { 9. } else { 0. };
-            if i == 6 {
-                self.c.fill(rect(r.x + 15., y - 5., r.w - 30., 1.), LINE);
-            }
-            self.menu_row(rect(r.x + 7., y, r.w - 14., 33.), a, icon, label, key, tint);
+                TEXT,
+            );
+            row.y += 34.;
         }
+        self.menu_row(
+            row,
+            Action::Export(target),
+            Icon::Copy,
+            "复制所选…",
+            "Ctrl + E",
+            TEXT,
+        );
+        self.menu_row(
+            row.shift(0., 34.),
+            Action::Sidecars(self.m.default_xmp_scope()),
+            Icon::Refresh,
+            "同步 XMP…",
+            "M",
+            TEXT,
+        );
+        self.c
+            .fill(rect(r.x + 15., row.y + 72., r.w - 30., 1.), LINE);
+        self.menu_row(
+            row.shift(0., 77.),
+            Action::Delete(target),
+            Icon::Trash,
+            "移入回收站…",
+            "Delete",
+            DANGER,
+        );
     }
 }

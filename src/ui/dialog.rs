@@ -310,7 +310,7 @@ impl Ui<'_> {
         let width = r.w - 56.;
         let headline = match (deleting, target) {
             (true, Target::Rejects) => "清理待删照片？".to_owned(),
-            (true, _) if batch => "将所选照片移入回收站？".to_owned(),
+            (true, Target::Selection) => "将所选照片移入回收站？".to_owned(),
             (true, Target::Current) if self.m.comparing() => "将右侧照片移入回收站？".to_owned(),
             (true, _) => "将照片移入回收站？".to_owned(),
             (_, Target::Picks) => "导出保留照片".to_owned(),

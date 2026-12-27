@@ -228,7 +228,7 @@ try {
     Wait-XuanState 'grid=true selected=1 .*pos=0 ' 'single selection'
     $window.Click(706,190,8)
     Wait-XuanState 'selected=2 .*pos=2 ' 'Ctrl-click'
-    $window.Key(67)
+    $window.Click(789,716)
     Wait-XuanState 'grid=false selected=0 .*pos=2 .*compare=true pin=Some\(0\)' 'compare two selected grid photos'
     $window.Key(46)
     Wait-XuanState 'modal=Delete .*Current.*compare=true pin=Some\(0\)' 'delete targets the candidate alone'
@@ -241,7 +241,7 @@ try {
     Wait-XuanState 'selected=3 .*pos=4 ' 'Shift-click range'
     $window.Drag(219,114,515,249,0)
     Wait-XuanState 'selected=2 .*pos=1 ' 'drag rectangle'
-    $window.Click(782,716)
+    $window.Click(653,716)
     Wait-XuanState 'selected=2 stars=2 rejects=0 ' 'two picks'
     $window.Click(906,29)
     Wait-XuanState 'selected=2 .*modal=Organize' 'top level organize menu with two selected'
@@ -249,6 +249,18 @@ try {
     Wait-XuanState 'selected=2 .*modal=Sidecars .*scope=List examined=10' 'organize addresses the visible list instead of the smaller selection'
     $window.Key(27)
     Wait-XuanState 'selected=2 .*modal=None' 'selection survives list inspection'
+    $window.Click(962,716)
+    Wait-XuanState 'selected=2 .*modal=PhotoMenu' 'selection-specific actions'
+    $window.Click(816,568)
+    Wait-XuanState 'selected=2 .*modal=Sidecars .*scope=Selection examined=2' 'inspect only the two selected sidecars'
+    $window.Key(27)
+    Wait-XuanState 'selected=2 .*modal=None' 'cancel selected sidecar dialog'
+    $window.Click(581,716)
+    Wait-XuanState 'selected=2 stars=2 .*rating=4 ' 'four stars from floating toolbar'
+    $window.Click(962,716)
+    Wait-XuanState 'modal=PhotoMenu' 'clear selection rating separately'
+    $window.Click(821,655)
+    Wait-XuanState 'selected=2 stars=2 .*modal=None .*rating=0 ' 'clear ratings preserves picks'
     $window.Click(380,149)
     Wait-XuanState 'selected=2 stars=1 rejects=0 ' 'corner flag only edits that card and keeps the batch'
     $window.Click(380,149)
@@ -258,9 +270,11 @@ try {
     Wait-XuanState 'selected=2 .*modal=Context' 'right-click keeps selection'
     $window.Click(440,348)
     Wait-XuanState 'selected=2 stars=0 rejects=2 .*modal=None' 'mark selection via context menu'
-    $window.Key(85)
+    $window.Click(962,716)
+    Wait-XuanState 'modal=PhotoMenu' 'selection overflow actions'
+    $window.Click(821,620)
     Wait-XuanState 'selected=2 stars=0 rejects=0 ' 'clear marks'
-    $window.Click(968,716)
+    $window.Click(910,716)
     Wait-XuanState 'selected=2 .*modal=Delete .*Selection' 'toolbar delete targets current selection'
     $window.Key(27)
     Wait-XuanState 'selected=2 .*modal=None' 'cancel retains selection'
@@ -273,7 +287,7 @@ try {
     $window.Click(323,190)
     $window.Click(323,380,8)
     Wait-XuanState 'selected=2 .*pos=5 ' 'select across folders'
-    $window.Click(906,716)
+    $window.Click(841,716)
     Wait-XuanState 'modal=Export .*Selection' 'copy the selection'
     $window.Key(27)
     Wait-XuanState 'selected=2 .*modal=None' 'cancel copy'

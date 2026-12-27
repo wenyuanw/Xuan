@@ -1155,7 +1155,17 @@ impl App {
                 }
             }
             Action::Reveal => {
-                if let Some(p) = self.m.current() {
+                let selection = &self.m.review.selection;
+                let photo = if self.m.grid && selection.len() == 1 {
+                    selection
+                        .ids
+                        .first()
+                        .and_then(|&id| self.m.catalog.photos.get(id))
+                        .map(AsRef::as_ref)
+                } else {
+                    self.m.current()
+                };
+                if let Some(p) = photo {
                     return Effect::Reveal(p.source(self.m.jpg).path.clone());
                 }
             }

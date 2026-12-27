@@ -237,7 +237,7 @@ impl Ui<'_> {
         }
     }
 
-    pub(super) fn stars(&mut self, r: Rect, dark: bool) {
+    pub(super) fn stars(&mut self, r: Rect) {
         let rev = &self.m.review;
         let rating = if self.m.grid && !rev.selection.is_empty() {
             let first = rev.ratings[*rev.selection.ids.first().unwrap()];
@@ -261,9 +261,7 @@ impl Ui<'_> {
             let act = Action::Rate(choice);
             self.hit(b, act);
             let color = if preview >= n || self.hot(act) {
-                if dark { 0xffdb9e } else { ACCENT }
-            } else if dark {
-                0x9fb8b0
+                ACCENT
             } else {
                 DIM
             };

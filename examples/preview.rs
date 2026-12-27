@@ -232,6 +232,52 @@ fn layout_sweep(wic: &IWICImagingFactory, m: &mut Model) -> Result<()> {
             checked += 1;
         }
     }
+    m.modal = Modal::None;
+    m.set_grid(true);
+    for width in [820, 935, 1090, 1200, 1440] {
+        m.resize(width as f32, 530., 1.);
+        for light in [false, true] {
+            m.light = light;
+            for n in [1, 2, 4]
+                .into_iter()
+                .filter(|&n| n <= m.catalog.photos.len())
+            {
+                m.review.select_at(0, false, false);
+                m.review.select_at(n - 1, false, true);
+                let hits = ui::draw(&mut canvas, m)?;
+                let bar = hits
+                    .iter()
+                    .filter(|h| h.rect.center().y > m.size.y - 71.)
+                    .collect::<Vec<_>>();
+                for action in [
+                    Action::PhotoMenu,
+                    Action::Delete(Target::Selection),
+                    Action::Export(Target::Selection),
+                    Action::Deselect,
+                    Action::Mark(Mark::Pick),
+                    Action::Mark(Mark::Reject),
+                ] {
+                    let hit = bar
+                        .iter()
+                        .find(|h| h.action == action)
+                        .expect("selection action");
+                    assert_eq!(ui::hit_at(&hits, hit.rect.center()), action);
+                }
+                assert_eq!(bar.iter().any(|h| h.action == Action::Compare), n == 2);
+                let trigger = bar.iter().find(|h| h.action == Action::PhotoMenu).unwrap();
+                m.menu_pos = trigger.rect.center();
+                m.modal = Modal::PhotoMenu;
+                let menu = ui::draw(&mut canvas, m)?;
+                assert!(
+                    menu.iter()
+                        .any(|h| h.action == Action::Sidecars(xuan::model::XmpScope::Selection))
+                );
+                assert_eq!(ui::hit_at(&menu, m.menu_pos), Action::PhotoMenu);
+                m.modal = Modal::None;
+                checked += 2;
+            }
+        }
+    }
     println!("{checked} native layouts checked");
     Ok(())
 }
@@ -384,7 +430,20 @@ fn main() -> Result<()> {
         shot(&mut m, "narrow", 820, 530, 1.)?;
         if m.begin_compare() {
             shot(&mut m, "pair", 1200, 760, 1.)?;
+            m.end_compare();
         }
+        m.set_grid(true);
+        m.review.select_at(0, false, false);
+        m.review.select_at(1, false, true);
+        shot(&mut m, "grid-pair", 1200, 760, 1.)?;
+        m.menu_pos = pt(962., 716.);
+        m.modal = Modal::PhotoMenu;
+        shot(&mut m, "selection-menu", 1200, 760, 1.)?;
+        m.modal = Modal::Delete {
+            target: Target::Selection,
+            scope: Scope::All,
+        };
+        shot(&mut m, "selection-confirm", 1200, 760, 1.)?;
         return Ok(());
     }
     if env::var_os("XUAN_PREVIEW_GUIDE").is_some() && m.review.len() >= 6 {
