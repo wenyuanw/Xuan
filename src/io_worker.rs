@@ -26,6 +26,7 @@ pub struct Open {
 pub struct Album {
     pub save_enabled: bool,
     pub direct_photo: bool,
+    pub refresh: bool,
     pub catalog: Arc<Catalog>,
     pub review: Review,
     pub jpg: bool,
@@ -211,6 +212,7 @@ fn read_album(store: &Store, req: Open) -> Result<Album, String> {
     Ok(Album {
         save_enabled,
         direct_photo,
+        refresh: req.after.is_some(),
         catalog,
         review,
         jpg,

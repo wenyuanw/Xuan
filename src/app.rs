@@ -262,7 +262,8 @@ impl App {
                             if album.direct_photo {
                                 self.m.grid = false;
                             }
-                            self.m.install(album.catalog, album.review, album.jpg);
+                            self.m
+                                .replace(album.catalog, album.review, album.jpg, album.refresh);
                             if let Some(canvas) = &mut self.canvas {
                                 canvas.textures_clear();
                             }

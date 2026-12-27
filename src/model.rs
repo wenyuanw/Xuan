@@ -339,8 +339,21 @@ impl Model {
         }
     }
     pub fn install(&mut self, catalog: Arc<Catalog>, review: Review, prefer_jpg: bool) {
+        self.replace(catalog, review, prefer_jpg, false);
+    }
+    pub fn replace(
+        &mut self,
+        catalog: Arc<Catalog>,
+        review: Review,
+        prefer_jpg: bool,
+        refresh: bool,
+    ) {
         self.loader.reset();
-        self.pair = Comparison::default();
+        self.pair = if refresh {
+            self.rebound_pair(&catalog).unwrap_or_default()
+        } else {
+            Comparison::default()
+        };
         self.sheet = ContactSheet::default();
         self.folder_offset = 0;
         self.paging = Paging::default();
@@ -1083,6 +1096,64 @@ mod tests {
         m
     }
 
+    #[test]
+    fn comparison_navigation_reaches_unpinned_edges() {
+        let mut m = comparison_model(5);
+        m.begin_compare();
+        m.pin_current(); // pin 0, candidate 1
+        assert!(m.goto(usize::MAX));
+        assert_eq!(m.review.id(), Some(4));
+        assert!(m.goto(0));
+        assert_eq!(m.review.id(), Some(1));
+        assert!(!m.step(-1));
+        m.goto(4);
+        m.pin_current(); // pin 4, candidate 3
+        assert!(m.goto(0));
+        assert!(m.goto(usize::MAX));
+        assert_eq!(m.review.id(), Some(3));
+        assert!(!m.step(1));
+    }
+    #[test]
+    fn reloading_rebinds_only_the_same_reference_file() {
+        let mut m = comparison_model(5);
+        m.jpg = true;
+        m.begin_compare();
+        m.split_at(370.);
+        let split = m.pair.split;
+        let next = Catalog {
+            folders: vec![crate::catalog::Folder {
+                path: Default::default(),
+                range: 0..4,
+            }],
+            photos: m.catalog.photos[1..].to_vec(),
+            skipped: 0,
+        };
+        m.replace(
+            Arc::new(next),
+            Review::new(vec![Mark::None; 4], 0),
+            false,
+            true,
+        );
+        assert_eq!(m.reference(), Some(Pin { id: 0, jpg: true }));
+        assert_eq!(m.review.id(), Some(1));
+        assert_eq!(m.pair.split, split);
+        let next = Catalog {
+            folders: vec![crate::catalog::Folder {
+                path: Default::default(),
+                range: 0..3,
+            }],
+            photos: m.catalog.photos[1..].to_vec(),
+            skipped: 0,
+        };
+        m.replace(
+            Arc::new(next),
+            Review::new(vec![Mark::None; 3], 0),
+            false,
+            true,
+        );
+        assert!(!m.comparing());
+        assert!(m.reference().is_none());
+    }
     #[test]
     fn compare_keeps_sources_separate_and_batches_target_only_the_candidate() {
         let mut m = comparison_model(6);

@@ -35,6 +35,23 @@ impl Model {
     pub fn reference(&self) -> Option<Pin> {
         self.pair.pin.filter(|_| self.comparing())
     }
+    // Album indices are transient. Resolve the same source again on refresh
+    // or partial recycle so a shifted index never pins a different exposure.
+    pub(super) fn rebound_pair(&self, next: &Catalog) -> Option<Comparison> {
+        let pin = self.reference()?;
+        let old = self.catalog.photos[pin.id].source(pin.jpg);
+        let id = next.locate(&old.path)?;
+        let photo = &next.photos[id];
+        let jpg = photo.jpeg.as_ref().is_some_and(|j| j.path == old.path);
+        let source = photo.source(jpg);
+        if old.path != source.path || old.len != source.len || old.modified != source.modified {
+            return None;
+        }
+        Some(Comparison {
+            pin: Some(Pin { id, jpg }),
+            ..self.pair
+        })
+    }
     pub fn reference_key(&self) -> Option<Key> {
         let pin = self.reference()?;
         Some(Key {
@@ -158,14 +175,13 @@ impl Model {
         let last = self.review.len().checked_sub(1)?;
         let mut next = pos.min(last);
         if self.reference_pos() == Some(next) {
-            if next > self.review.pos {
-                if next == last {
-                    return None;
-                }
-                next += 1;
+            // Home/End must reach the first/last unpinned exposure even
+            // if the reference happens to sit at that edge.
+            next = if next == 0 || (next > self.review.pos && next < last) {
+                next.checked_add(1).filter(|i| *i <= last)?
             } else {
-                next = next.checked_sub(1)?;
-            }
+                next.checked_sub(1)?
+            };
         }
         (next != self.review.pos).then_some(next)
     }

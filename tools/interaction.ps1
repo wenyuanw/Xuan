@@ -114,6 +114,9 @@ try {
     Wait-XuanState 'pos=2 .*compare=true pin=Some\(1\)' 'set candidate as the new reference'
     $window.Drag(600,340,692,340,0)
     Wait-XuanState 'link=true split=58 ' 'drag divider'
+    $window.Key(116)
+    Start-Sleep -Milliseconds 180
+    Wait-XuanState 'pos=2 .*compare=true pin=Some\(1\) link=true split=58' 'refresh keeps exact pin, candidate and divider'
     $window.Inspect(328,330,$true)
     Wait-XuanState 'link=true .*zoom=(?!1\.00).*left=(?!1\.00)' 'right-click inspection synchronizes both images'
     $window.Inspect(328,330,$false)
