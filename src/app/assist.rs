@@ -12,8 +12,9 @@ impl App {
         let album = Arc::clone(&self.m.catalog);
         let done = Arc::new(AtomicUsize::new(0));
         let progress = done.clone();
+        let eyes = !self.m.assist.basic_only;
         match xuan::task::Task::spawn("local-inspection", move |gate| {
-            analysis::run(&album, gate, &progress)
+            analysis::inspect(&album, gate, &progress, eyes)
         }) {
             Ok(t) => {
                 self.study = Some(t);
@@ -90,6 +91,18 @@ impl App {
     pub(super) fn apply_view(&mut self, view: View) {
         self.m.modal = Modal::None;
         self.m.hover = Action::None;
+        if view != View::All
+            && self
+                .m
+                .assist
+                .report
+                .as_ref()
+                .is_some_and(|r| !r.select(view, self.m.review.bounds()).iter().any(|v| *v))
+        {
+            self.m.modal = Modal::Assist;
+            self.invalidate();
+            return;
+        }
         self.m.view_assistance(view);
         self.changed();
     }
@@ -103,6 +116,7 @@ impl App {
         } else if self.m.assist.report.is_none() {
             match key {
                 VK_RETURN => self.sweep(),
+                VK_E => self.m.assist.basic_only = !self.m.assist.basic_only,
                 VK_B => self.m.modal = Modal::None,
                 _ => {}
             }
@@ -115,6 +129,7 @@ impl App {
                 VK_5 => self.apply_view(View::Dark),
                 VK_6 => self.apply_view(View::Bright),
                 VK_7 => self.apply_view(View::Copies),
+                VK_8 => self.apply_view(View::Eyes),
                 VK_0 => self.apply_view(View::All),
                 VK_B | VK_RETURN => self.m.modal = Modal::None,
                 _ => {}

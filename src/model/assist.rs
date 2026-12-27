@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 pub struct Assistance {
     pub progress: Option<Arc<AtomicUsize>>,
     pub paused: bool,
+    pub basic_only: bool,
     pub report: Option<Report>,
 }
 impl Assistance {
@@ -16,6 +17,36 @@ impl Assistance {
     }
 }
 impl Model {
+    pub fn focus_eyes(&mut self) -> bool {
+        let Some(id) = self.review.id() else {
+            return false;
+        };
+        let Some((x, y)) = self
+            .assist
+            .report
+            .as_ref()
+            .and_then(|r| r.quality(id))
+            .and_then(|q| q.portrait.center)
+        else {
+            return false;
+        };
+        if self.grid {
+            self.set_grid(false);
+        }
+        if self.zoom.active() {
+            self.fit_both();
+            self.request(true);
+            return true;
+        }
+        if self.image().is_none() {
+            return false;
+        }
+        let fit = self.fitted();
+        self.zoom_at(self.one_to_one().max(2.), self.layout().stage.center());
+        let s = self.zoom.ratio;
+        self.pan_to(false, pt((0.5 - x) * fit.w * s, (0.5 - y) * fit.h * s));
+        true
+    }
     pub fn cover(&self, id: usize) -> Option<View> {
         let view = self.review.view();
         if !view.grouped() {

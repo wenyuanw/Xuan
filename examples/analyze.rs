@@ -47,6 +47,7 @@ fn main() {
         View::Copies,
         View::Best,
         View::Soft,
+        View::Eyes,
         View::Dark,
         View::Bright,
     ] {
@@ -55,6 +56,10 @@ fn main() {
             report.select(view, 0..n).iter().filter(|&&v| v).count()
         );
     }
+    println!(
+        "eye engine={} frames={}",
+        report.eyes_available, report.portraits
+    );
     let mut detail: Vec<_> = report
         .photos
         .iter()

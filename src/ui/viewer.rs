@@ -146,6 +146,27 @@ impl Ui<'_> {
                 );
             }
         }
+        if !self.m.full
+            && !self.m.rapid()
+            && self.m.raw.is_none()
+            && let Some(id) = self.m.review.id()
+            && let Some(q) = self.m.assist.report.as_ref().and_then(|r| r.quality(id))
+            && q.portrait.center.is_some()
+            && (q.portrait.closed
+                || self.m.info
+                || self.m.review.view() == crate::analysis::View::Eyes)
+        {
+            let b = rect(area.x + 16., area.b() - 44., 123., 28.);
+            self.button_bg(b, Action::EyeZoom, 0xd8171919, 0xee2d3735, 6.);
+            let (label, color) = if self.m.zoom.active() {
+                ("适应画面  ·  E", 0xf4f4f4)
+            } else if q.portrait.closed {
+                ("疑似闭眼  ·  E", 0xffc482)
+            } else {
+                ("查看眼部  ·  E", 0xecfff9)
+            };
+            self.c.text(b, label, 12., true, color, Center);
+        }
         self.c.unclip();
     }
 

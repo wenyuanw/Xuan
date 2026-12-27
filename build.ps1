@@ -52,6 +52,11 @@ try {
     }
     Write-Output (Resolve-Path -LiteralPath 'dist\Xuan.exe').Path
     $guide = Get-Content -LiteralPath 'QuickStart.txt' -Encoding UTF8 -Raw
+    $guide += "`n`n--- Third-party model notices ---`n"
+    $guide += "YuNet detector - OpenCV Zoo. Face Landmarker - Copyright Google LLC, MediaPipe, ONNX conversion by senty-au.`n"
+    foreach($name in @('YuNet','MediaPipe')){
+        $guide += "`n$name`n" + (Get-Content -LiteralPath "assets\models\$name-LICENSE.txt" -Encoding UTF8 -Raw)
+    }
     $out = Join-Path $PSScriptRoot 'dist\QuickStart.txt'
     [IO.File]::WriteAllText($out, ($guide -replace '\r?\n', "`r`n"), [Text.UTF8Encoding]::new($true))
     if ($Package) {

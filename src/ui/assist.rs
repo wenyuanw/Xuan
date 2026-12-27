@@ -112,7 +112,7 @@ impl Ui<'_> {
                 (View::Dark, "暗部偏多"),
                 (View::Bright, "高光偏多"),
                 (View::Copies, "相同预览"),
-                (View::All, "显示全部"),
+                (View::Eyes, "疑似闭眼"),
             ]
             .into_iter()
             .enumerate()
@@ -145,7 +145,7 @@ impl Ui<'_> {
                 let num = rect(b.x + 12., b.y + 13., 22., 23.);
                 self.c.rounded(num, 5., alpha(MUTED, 27));
                 self.c
-                    .text(num, &((i + 1) % 8).to_string(), 11.5, true, fg, Center);
+                    .text(num, &(i + 1).to_string(), 11.5, true, fg, Center);
                 self.c.text(
                     rect(num.r() + 11., b.y, 114., b.h),
                     label,
@@ -154,10 +154,19 @@ impl Ui<'_> {
                     fg,
                     Left,
                 );
+                let no_eyes = view == View::Eyes && !report.eyes_available;
                 let suffix = if view.grouped() { "组" } else { "张" };
                 self.c.text(
                     rect(b.r() - 104., b.y, 88., b.h),
-                    &format!("{} {suffix}", count(value)),
+                    &if no_eyes {
+                        if a.basic_only {
+                            "未开启".into()
+                        } else {
+                            "不可用".into()
+                        }
+                    } else {
+                        format!("{} {suffix}", count(value))
+                    },
                     12.,
                     false,
                     fg,
@@ -166,19 +175,29 @@ impl Ui<'_> {
             }
             self.c.text(
                 rect(x, r.y + 345., w, 30.),
-                "每组显示一张封面。双击展开，按 C 对照推荐与其他候选。",
+                "双击封面展开，按 C 对照推荐与其他候选。只对可见双眼给出提示。",
                 13.,
                 false,
                 TEXT,
                 Left,
             );
-            self.c.text(
-                rect(x, bottom, 378., 35.),
-                "结果只供参考，所有评分、保留和删除由你决定。",
-                12.,
-                false,
-                MUTED,
-                Left,
+            let note = if report.eyes_available {
+                let assessed = bounds
+                    .clone()
+                    .filter(|&i| report.quality(i).is_some_and(|q| q.portrait.assessed > 0))
+                    .count();
+                format!("{} 张已评估眼部 · E 放大复核", count(assessed))
+            } else {
+                "分析仅供参考，未更改选片记录。".into()
+            };
+            self.c
+                .text(rect(x, bottom, 277., 35.), &note, 12., false, MUTED, Left);
+            self.button(
+                rect(r.r() - 262., bottom, 108., 35.),
+                Action::View(View::All),
+                "回到全部   0",
+                0,
+                TEXT,
             );
             self.button(
                 rect(r.r() - 145., bottom, 115., 35.),
@@ -203,7 +222,7 @@ impl Ui<'_> {
             for (i, (ico, label)) in [
                 (Icon::Grid, "按拍摄时间整理连拍，跨文件夹查找相似画面"),
                 (Icon::Compare, "依据清晰度和曝光给出组内推荐，支持逐张对照"),
-                (Icon::Flag, "仅供参考，不会替你标记、移动或删除照片"),
+                (Icon::Flag, "仅本次浏览有效，不会自动标记、移动或删除照片"),
             ]
             .into_iter()
             .enumerate()
@@ -220,12 +239,21 @@ impl Ui<'_> {
                 );
             }
             self.c.fill(rect(x, r.y + 241., w, 1.), LINE);
+            let box_ = rect(x, bottom, 288., 36.);
+            self.button_bg(box_, Action::StudyEyes, 0, HOVER, 6.);
+            let tick = rect(x + 4., bottom + 9., 18., 18.);
+            if a.basic_only {
+                self.c.outline(tick, 4., MUTED, 1.);
+            } else {
+                self.c.rounded(tick, 4., JADE);
+                self.c.icon(tick, Icon::Check, 14., DARK);
+            }
             self.c.text(
-                rect(x, bottom, w - 184., 36.),
-                "分析结果仅在本次浏览中保留",
-                12.,
+                rect(x + 32., bottom, 248., 36.),
+                "本机检测疑似闭眼    E",
+                13.,
                 false,
-                MUTED,
+                TEXT,
                 Left,
             );
             self.button(
@@ -253,6 +281,8 @@ impl Ui<'_> {
                 .filter(|i| self.m.review.bounds().contains(i))
                 .count();
             (format!("{} 张", count(n)), 0xedfff9)
+        } else if report.quality(id).is_some_and(|q| q.portrait.closed) {
+            ("疑似闭眼".into(), 0xffc482)
         } else if report.preferred(id) {
             ("推荐".into(), 0x9ff2ce)
         } else if let Some(q) = report.quality(id) {

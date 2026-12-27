@@ -843,6 +843,9 @@ impl App {
             }
         } else if self.m.modal != Modal::None {
             match a {
+                Action::StudyEyes if self.m.modal == Modal::Assist && self.study.is_none() => {
+                    self.m.assist.basic_only = !self.m.assist.basic_only;
+                }
                 Action::Study if self.m.modal == Modal::Assist => self.sweep(),
                 Action::PauseStudy if self.m.modal == Modal::Assist => self.pause_study(),
                 Action::StopStudy if self.m.modal == Modal::Assist => self.stop_study(),
@@ -1131,6 +1134,13 @@ impl App {
                     "标记后自动前进 · 已关闭"
                 });
                 self.mark_dirty();
+            }
+            Action::EyeZoom => {
+                if self.m.focus_eyes() {
+                    self.changed()
+                } else {
+                    self.notify("未定位到可查看的双眼 · B 辅助选片")
+                }
             }
             Action::Assist => {
                 if self.m.catalog.photos.is_empty() {

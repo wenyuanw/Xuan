@@ -174,6 +174,8 @@ pub enum Action {
     Assist,
     Study,
     PauseStudy,
+    StudyEyes,
+    EyeZoom,
     StopStudy,
     View(crate::analysis::View),
     BackView,
@@ -248,6 +250,8 @@ impl Action {
             ToggleFull if m.full => "退出全屏  ·  Esc",
             ToggleFull => "全屏看图  ·  F",
             Assist => "辅助选片  ·  B",
+            EyeZoom => "查看眼部或恢复适应窗口  ·  E",
+            StudyEyes => "本机判断疑似闭眼  ·  E",
             View(crate::analysis::View::Burst(_) | crate::analysis::View::Match(_)) => {
                 "展开本组  ·  Enter    对照推荐  ·  C"
             }

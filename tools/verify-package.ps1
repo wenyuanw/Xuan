@@ -28,7 +28,11 @@ public static class Resources {
 '@
     }
     $exe=Get-Item -LiteralPath 'dist\Xuan.exe'
-    $raw=[IO.File]::ReadAllBytes($exe.FullName)
+    $notices=Get-Content -LiteralPath 'dist\QuickStart.txt' -Encoding UTF8 -Raw
+foreach ($needle in @('Shiqi Yu','Google LLC','Apache License')){
+    if(!$notices.Contains($needle)){throw "Missing notice for $needle"}
+}
+$raw=[IO.File]::ReadAllBytes($exe.FullName)
     $strings=[Text.Encoding]::UTF8.GetString($raw).Replace([string][char]0,'')
     $project=(Split-Path -Parent $PSScriptRoot).TrimEnd('\') + '\'
     if ($strings -match '[A-Z]:[\\/]Users[\\/]' -or $strings -match [Regex]::Escape($project)) {

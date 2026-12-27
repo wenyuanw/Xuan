@@ -203,6 +203,7 @@ impl App {
                 VK_O => Action::Arrange,
                 VK_M => Action::Sidecars,
                 VK_B => Action::Assist,
+                VK_E => Action::EyeZoom,
                 VK_G => Action::ToggleGrid,
                 VK_C if self.m.comparing() => Action::OpenPhoto,
                 VK_C => Action::Compare,

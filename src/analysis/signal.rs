@@ -121,6 +121,7 @@ pub(super) fn measure(f: &Frame) -> (super::Quality, Signature) {
     let mean = (total / u64::from(n.max(1))) as i32;
     let quality = super::Quality {
         sharpness: acutance(&gray, w, h),
+        portrait: Default::default(),
         brightness: mean as u8,
         shadows: (lows * 1000 / n.max(1)) as u16,
         highlights: (highs * 1000 / n.max(1)) as u16,

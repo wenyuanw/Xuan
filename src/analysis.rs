@@ -1,6 +1,8 @@
 //! Opt-in, session-local assistance. A sweep owns a separate decoder and
 //! discards the pixels after measuring each photo. Never modifies a Review.
+mod eyes;
 mod signal;
+pub use eyes::Portrait;
 
 use crate::{
     catalog::Catalog,
@@ -23,6 +25,7 @@ pub enum View {
     Bursts,
     Similar,
     Copies,
+    Eyes,
     Soft,
     Dark,
     Bright,
@@ -37,6 +40,7 @@ impl View {
             Self::Bursts => "连拍组",
             Self::Similar => "相似组",
             Self::Copies => "相同预览",
+            Self::Eyes => "疑似闭眼",
             Self::Soft => "疑似模糊",
             Self::Dark => "暗部偏多",
             Self::Bright => "高光偏多",
@@ -59,6 +63,7 @@ impl View {
 
 #[derive(Debug, Clone)]
 pub struct Quality {
+    pub portrait: Portrait,
     pub sharpness: Option<u8>,
     pub brightness: u8,
     /// Per mille of pixels clipped near each endpoint.
@@ -82,7 +87,10 @@ impl Quality {
     pub fn score(&self) -> i32 {
         let detail = i32::from(self.sharpness.unwrap_or(0));
         let clipping = i32::from(self.shadows + self.highlights) / 16;
-        detail * 2 - clipping - if self.dark() || self.bright() { 25 } else { 0 }
+        detail * 2
+            - clipping
+            - if self.portrait.closed { 80 } else { 0 }
+            - if self.dark() || self.bright() { 25 } else { 0 }
     }
 }
 
@@ -94,6 +102,8 @@ pub struct Group {
 #[derive(Default)]
 pub struct Report {
     pub photos: Vec<Option<Quality>>,
+    pub eyes_available: bool,
+    pub portraits: usize,
     pub bursts: Vec<Group>,
     pub similar: Vec<Group>,
     pub copies: Vec<bool>,
@@ -186,6 +196,7 @@ impl Report {
                     View::All => true,
                     View::Copies => self.copies[id],
                     View::Soft => self.quality(id).is_some_and(|q| q.soft()),
+                    View::Eyes => self.quality(id).is_some_and(|q| q.portrait.closed),
                     View::Dark => self.quality(id).is_some_and(|q| q.dark()),
                     View::Bright => self.quality(id).is_some_and(|q| q.bright()),
                     _ => false,
@@ -296,9 +307,23 @@ pub fn run(
     gate: &Control,
     done: &AtomicUsize,
 ) -> Result<(Report, Vec<Info>), String> {
+    inspect(album, gate, done, true)
+}
+pub fn inspect(
+    album: &Catalog,
+    gate: &Control,
+    done: &AtomicUsize,
+    portraits: bool,
+) -> Result<(Report, Vec<Info>), String> {
     let start = std::time::Instant::now();
     let mut decoder = Decoder::new().map_err(|_| "无法启动图像解码器")?;
+    let mut detector = if portraits {
+        eyes::Detector::new().ok()
+    } else {
+        None
+    };
     let mut report = Report {
+        eyes_available: detector.is_some(),
         copies: vec![false; album.photos.len()],
         ..Default::default()
     };
@@ -316,7 +341,24 @@ pub fn run(
             }
             info.push(f.info.clone());
             signal::upright(&mut f);
-            let (q, s) = signal::measure(&f);
+            let (mut q, s) = signal::measure(&f);
+            if let Some(net) = &mut detector
+                && f.width.min(f.height) >= 96
+            {
+                if !gate.ready() {
+                    return Err("已停止分析".into());
+                }
+                match net.assess(&f) {
+                    Ok(p) => {
+                        report.portraits += usize::from(p.assessed > 0);
+                        q.portrait = p;
+                    }
+                    Err(_) => {
+                        detector = None;
+                        report.eyes_available = false;
+                    }
+                }
+            }
             similar.add(id, s, &mut report.copies);
             report.photos.push(Some(q));
         } else {
@@ -428,6 +470,20 @@ mod tests {
         );
     }
 
+    #[test]
+    fn warnings_influence_suggestions_only_for_confident_pairs() {
+        let (base, _) = signal::measure(&image(sharp));
+        let mut possible = base.clone();
+        possible.portrait.closed = true;
+        possible.portrait.assessed = 1;
+        let report = Report {
+            photos: vec![Some(base.clone()), Some(possible), None],
+            ..Default::default()
+        };
+        assert_eq!(report.select(View::Eyes, 0..3), [false, true, false]);
+        assert_eq!(winner(&report.photos, [1, 0].into_iter()), Some(0));
+        assert_eq!(winner(&report.photos, [2, 0].into_iter()), Some(0));
+    }
     #[test]
     fn rotation_is_physical_for_measurements() {
         for orientation in 1..=8 {
