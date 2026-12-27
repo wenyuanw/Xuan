@@ -6,6 +6,8 @@ mod controls;
 mod layout;
 mod menu;
 mod overlay;
+#[cfg(test)]
+mod preview;
 
 use crate::{geometry::Rect, paint::Canvas};
 pub use animation::Animation;
