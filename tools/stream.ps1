@@ -36,7 +36,7 @@ Invoke-XuanBenchmark $Album $Binary {
     if ((Read-XuanLog $log) -notmatch 'folders=1 count=(\d+) grid=false' -or [int]$Matches[1] -le $Frames) {
         throw 'Use a larger album or reduce Frames'
     }
-    if($DiskTest -and (Read-XuanLog $log) -notmatch 'unbuffered=') {throw 'DiskTest requires --features disk-bench'}
+    if($DiskTest -and (Read-XuanLog $log) -notmatch 'unbuffered=\d+ fallback=\d+ forced=true') {throw 'DiskTest requires --features disk-bench with forced reads enabled'}
     Write-Output $handle.Size()
     $passes=@('Forward')
     if($Reverse) {$passes+='Reverse'}

@@ -14,6 +14,31 @@ use std::{
 
 const FIT_LIMIT_PX: f32 = 3150.;
 
+#[derive(Default)]
+struct Paging {
+    last: Option<Instant>,
+    steps: u8,
+}
+
+impl Paging {
+    fn record(&mut self, now: Instant, adjacent: bool, same_direction: bool) {
+        let quick = same_direction
+            && adjacent
+            && self
+                .last
+                .is_some_and(|at| now.saturating_duration_since(at) < Duration::from_millis(80));
+        self.steps = if quick {
+            self.steps.saturating_add(1)
+        } else {
+            u8::from(adjacent)
+        };
+        self.last = Some(now);
+    }
+    fn sustained(&self) -> bool {
+        self.steps >= 3
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Scope {
     #[default]
@@ -196,7 +221,7 @@ pub struct Model {
     pub direction: isize,
     pub refined: bool,
     pub warming_display: bool,
-    paging: bool,
+    paging: Paging,
 }
 
 impl Model {
@@ -232,12 +257,12 @@ impl Model {
             direction: 1,
             refined: false,
             warming_display: false,
-            paging: false,
+            paging: Paging::default(),
         }
     }
     pub fn install(&mut self, catalog: Arc<Catalog>, review: Review, prefer_jpg: bool) {
         self.loader.reset();
-        self.paging = false;
+        self.paging = Paging::default();
         self.prefs.folders = catalog.paths();
         self.prefs.last_folder = self.prefs.folders.first().cloned().unwrap_or_default();
         self.marquee = None;
@@ -381,12 +406,17 @@ impl Model {
             .strip_centered(self.review.pos, self.review.len());
     }
     pub fn goto(&mut self, pos: usize) -> bool {
-        let direction = if pos < self.review.pos { -1 } else { 1 };
+        let old = self.review.pos;
+        let direction = if pos < old { -1 } else { 1 };
         if !self.review.goto(pos) {
             return false;
         }
+        self.paging.record(
+            Instant::now(),
+            old.abs_diff(self.review.pos) == 1,
+            direction == self.direction && !self.grid,
+        );
         self.direction = direction;
-        self.paging = true;
         self.changed();
         true
     }
@@ -403,7 +433,9 @@ impl Model {
             return false;
         }
         if previous != self.review.id() {
-            self.paging = true;
+            self.paging
+                .record(Instant::now(), advance, self.direction == 1 && !self.grid);
+            self.direction = 1;
             self.changed();
         } else if self.review.filter != Filter::All {
             self.reveal();
@@ -412,6 +444,7 @@ impl Model {
         true
     }
     pub fn set_grid(&mut self, value: bool) {
+        self.paging = Paging::default();
         self.raw = None;
         self.review.selection.clear();
         self.marquee = None;
@@ -476,6 +509,15 @@ impl Model {
     // Highest priority first. Work is based on visible/adjacent indices only.
     pub fn request(&mut self, refine: bool) {
         self.refined = refine;
+        if refine {
+            self.paging.steps = 0;
+        }
+        let moving = !refine && !self.grid && self.raw.is_none() && !self.zoom.active();
+        let rapid = moving && self.paging.sustained();
+        let catching_up = rapid
+            && self.active_key().is_some_and(|key| {
+                !key.jpg && !self.loader.cached(key) && !self.loader.screen_ready(key)
+            });
         self.loader.set_view(self.active_key(), self.grid, self.raw);
         let mut plan = Vec::new();
         let layout = self.layout();
@@ -516,6 +558,15 @@ impl Model {
                 add(i, resolution);
             }
         } else if !self.review.is_empty() {
+            // If the spindle fell behind, first restore a small lead. The
+            // latest demand remains in the queue even when input stops here.
+            if catching_up {
+                for d in [4, 5] {
+                    if let Some(i) = pos.checked_add_signed(d * self.direction) {
+                        add(i, Level::Fast);
+                    }
+                }
+            }
             add(pos, Level::Fast);
             let fitted = self.fitted();
             let maxside = fitted.w.max(fitted.h) * self.dpi;
@@ -531,28 +582,48 @@ impl Model {
                     add(pos, level);
                 }
             }
-            for d in [self.direction, -self.direction, self.direction * 2] {
-                if let Some(i) = pos.checked_add_signed(d) {
+            let nearby: &[isize] = if rapid {
+                &[1, 2, 3, 4, 5, 6]
+            } else {
+                &[1, -1, 2]
+            };
+            for &d in nearby {
+                if let Some(i) = pos.checked_add_signed(d * self.direction) {
                     add(i, Level::Fast);
                 }
             }
             if layout.strip.h > 0. {
-                let range = layout.strip_range(self.strip_offset, n);
+                let mut range = layout.strip_range(self.strip_offset, n);
+                // Existing thumbnails remain displayable. Do not send the
+                // head backwards for a missing one during a sustained run.
+                if rapid {
+                    if self.direction > 0 {
+                        range.start = range.start.max(pos).min(range.end);
+                    } else {
+                        range.end = range.end.min(pos + 1).max(range.start);
+                    }
+                }
                 let mut cells: Vec<_> = range.clone().collect();
                 cells.sort_by_key(|i| i.abs_diff(pos));
                 for i in cells {
                     add(i, Level::Strip);
                 }
-                for i in range.end..(range.end + 4).min(n) {
-                    add(i, Level::Strip);
+                if !rapid || self.direction > 0 {
+                    for i in range.end..(range.end + 4).min(n) {
+                        add(i, Level::Strip);
+                    }
                 }
-                for i in range.start.saturating_sub(4)..range.start {
-                    add(i, Level::Strip);
+                if !rapid || self.direction < 0 {
+                    for i in range.start.saturating_sub(4)..range.start {
+                        add(i, Level::Strip);
+                    }
                 }
             }
             // Keep only close neighbours on open. The first directional step
             // widens the queue, while the next two images are already ready.
-            let ahead: &[isize] = if self.paging {
+            let ahead: &[isize] = if rapid {
+                &[]
+            } else if self.paging.last.is_some() {
                 &[3, -2, 4, -3, 5, 6]
             } else {
                 &[-2]
@@ -564,12 +635,28 @@ impl Model {
             }
         }
         let mut ahead = Vec::new();
-        let read_ahead =
-            self.paging && !self.grid && !refine && self.raw.is_none() && !self.zoom.active();
+        let read_ahead = self.paging.last.is_some() && moving;
         #[cfg(feature = "disk-bench")]
         let read_ahead = read_ahead && std::env::var("XUAN_NO_AHEAD").as_deref() != Ok("1");
         if read_ahead {
-            for offset in 1..=28 {
+            // Keep a short history for an abrupt reversal. Retain only
+            // compressed bytes already present, never start a backward read.
+            if rapid {
+                for offset in 1..=10 {
+                    let Some(&id) = pos
+                        .checked_add_signed(-self.direction * offset)
+                        .and_then(|i| self.review.visible.get(i))
+                    else {
+                        break;
+                    };
+                    let key = self.key(id, Level::Fast);
+                    if self.loader.screen_ready(key) {
+                        ahead.push((key, self.catalog.photos[id].clone()));
+                    }
+                }
+            }
+            let distance = if rapid { 64 } else { 28 };
+            for offset in 1..=distance {
                 let Some(&id) = pos
                     .checked_add_signed(self.direction * offset)
                     .and_then(|i| self.review.visible.get(i))
@@ -583,7 +670,7 @@ impl Model {
                 }
             }
         }
-        self.loader.request(plan, ahead);
+        self.loader.request(plan, ahead, rapid);
     }
 
     pub fn focus_target(&self) -> Target {
@@ -661,6 +748,28 @@ mod tests {
             len: 16,
             modified: 0,
         }
+    }
+
+    #[test]
+    fn deeper_prefetch_requires_recent_single_steps_in_the_same_direction() {
+        let mut moving = Paging::default();
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        moving.record(start, true, true);
+        moving.record(at(30), true, true);
+        assert!(!moving.sustained());
+        moving.record(at(60), true, true);
+        assert!(moving.sustained());
+        moving.record(at(90), true, false);
+        assert!(!moving.sustained());
+        moving.record(at(120), true, true);
+        moving.record(at(150), true, true);
+        assert!(moving.sustained());
+        moving.record(at(300), true, true);
+        assert!(!moving.sustained());
+        moving.record(at(330), true, true);
+        moving.record(at(360), false, true);
+        assert!(!moving.sustained());
     }
 
     #[test]

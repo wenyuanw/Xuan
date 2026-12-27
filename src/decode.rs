@@ -5,9 +5,9 @@ use crate::{
     catalog::{Asset, Kind, Photo},
     metadata::{Index, Info},
 };
-pub(crate) use screen::Screen;
 #[cfg(feature = "disk-bench")]
 pub use screen::disk_counts;
+pub(crate) use screen::{ReadPolicy, Screen};
 use std::{
     fs::File,
     path::Path,

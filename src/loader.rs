@@ -2,7 +2,7 @@
 //! work. COM decoders never enter the window thread or its message pump.
 use crate::{
     catalog::{Kind, Photo},
-    decode::{Decoder, Frame, Level, Screen},
+    decode::{Decoder, Frame, Level, ReadPolicy, Screen},
 };
 use std::{
     cell::Cell,
@@ -61,6 +61,7 @@ struct Queue {
 #[derive(Default)]
 struct Shared {
     queue: Mutex<Queue>,
+    disk: ReadPolicy,
     wake: Condvar,
 }
 
@@ -119,7 +120,7 @@ impl Pool {
                                     }
                                     q.reading.push(screen.clone());
                                     drop(q);
-                                    screen.prepare(&photo.primary);
+                                    screen.prepare(&photo.primary, &shared.disk);
                                     q = shared.queue.lock().unwrap();
                                     q.reading.retain(|s| !Arc::ptr_eq(s, &screen));
                                     continue;
@@ -132,11 +133,9 @@ impl Pool {
                             (Ok(d), Some(token)) => {
                                 d.load_until(&work.photo.primary, key.level, token)
                             }
-                            (Ok(d), None) => match work
-                                .screen
-                                .as_ref()
-                                .and_then(|s| s.decode(d, &work.photo.primary, key.level))
-                            {
+                            (Ok(d), None) => match work.screen.as_ref().and_then(|s| {
+                                s.decode(d, &work.photo.primary, key.level, &shared.disk)
+                            }) {
                                 Some(frame) => Ok(frame),
                                 None => d.decode(&work.photo, key.jpg, key.level),
                             },
@@ -229,6 +228,7 @@ struct Cache {
 }
 
 const MB: usize = 1024 * 1024;
+const SCREEN_SLOTS: usize = 80;
 const CAP: [usize; 4] = [68 * MB, 76 * MB, 52 * MB, 116 * MB];
 fn bucket(level: Level) -> usize {
     match level {
@@ -345,6 +345,7 @@ impl Loader {
     }
     pub fn reset(&mut self) {
         self.epoch = self.epoch.wrapping_add(1);
+        self.pool.shared.disk.sustained(false);
         self.pool.schedule(Vec::new(), VecDeque::new());
         self.screens.clear();
         self.wanted.clear();
@@ -353,7 +354,8 @@ impl Loader {
     pub fn set_view(&mut self, current: Option<Key>, grid: bool, sensor: Option<Level>) {
         self.cache.set_view(current, grid, sensor);
     }
-    pub fn request(&mut self, mut plan: Vec<Work>, ahead: Vec<(Key, Arc<Photo>)>) {
+    pub fn request(&mut self, mut plan: Vec<Work>, ahead: Vec<(Key, Arc<Photo>)>, rapid: bool) {
+        self.pool.shared.disk.sustained(rapid);
         self.wanted.clear();
         plan.retain(|w| self.wanted.insert(w.key) && self.cache.get(w.key).is_none());
         let future: HashSet<_> = ahead.iter().map(|(k, _)| *k).collect();
@@ -362,10 +364,10 @@ impl Loader {
                 || self.wanted.contains(&key.at(Level::Strip))
                 || future.contains(key)
         });
-        // Encoded data has a separate hard limit of 48 × 768 KiB. It is
+        // Encoded data has a separate hard limit of 80 × 768 KiB. It is
         // never counted against decoded frame space or persisted to disk.
         let mut screen_for = |key: Key| {
-            if self.screens.len() >= 48 && !self.screens.contains_key(&key) {
+            if self.screens.len() >= SCREEN_SLOTS && !self.screens.contains_key(&key) {
                 return None;
             }
             Some(self.screens.entry(key).or_default().clone())
@@ -402,6 +404,9 @@ impl Loader {
             }
         }
         ready
+    }
+    pub fn screen_ready(&self, key: Key) -> bool {
+        self.screens.get(&key).is_some_and(|s| s.ready())
     }
     pub fn cached(&self, key: Key) -> bool {
         self.cache.items.contains_key(&key)
@@ -540,9 +545,12 @@ mod tests {
                 work(jpg),
                 work(key(1).at(Level::Fit)),
             ],
-            (2..80).map(|i| (key(i), photo.clone())).collect(),
+            (2..SCREEN_SLOTS + 10)
+                .map(|i| (key(i), photo.clone()))
+                .collect(),
+            true,
         );
-        assert_eq!(loader.screens.len(), 48);
+        assert_eq!(loader.screens.len(), SCREEN_SLOTS);
         {
             let q = shared.queue.lock().unwrap();
             assert!(Arc::ptr_eq(
@@ -551,10 +559,10 @@ mod tests {
             ));
             assert!(q.todo[2].screen.is_none());
             assert!(q.todo[3].screen.is_none());
-            assert_eq!(q.ahead.len(), 47);
+            assert_eq!(q.ahead.len(), SCREEN_SLOTS - 1);
         }
         let next = loader.screens[&key(2)].clone();
-        loader.request(vec![work(key(2))], vec![]);
+        loader.request(vec![work(key(2))], vec![], false);
         assert_eq!(loader.screens.len(), 1);
         assert!(Arc::ptr_eq(&next, &loader.screens[&key(2)]));
         assert!(shared.queue.lock().unwrap().ahead.is_empty());
