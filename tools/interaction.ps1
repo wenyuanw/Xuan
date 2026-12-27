@@ -164,6 +164,10 @@ try {
     Wait-XuanState 'selected=2 .*pos=1 ' 'drag rectangle'
     $window.Click(732,716)
     Wait-XuanState 'selected=2 stars=2 rejects=0 ' 'two stars'
+    $window.Click(380,105)
+    Wait-XuanState 'selected=2 stars=1 rejects=0 ' 'corner star only edits that card and keeps the batch'
+    $window.Click(380,105)
+    Wait-XuanState 'selected=2 stars=2 rejects=0 ' 'restore corner star without losing selection'
     $window.Inspect(350,188,$true)
     $window.Inspect(350,188,$false)
     Wait-XuanState 'selected=2 .*modal=Context' 'right-click keeps selection'

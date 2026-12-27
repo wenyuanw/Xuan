@@ -14,12 +14,100 @@ use xuan::{
     catalog::Catalog,
     decode::{Apartment, Level},
     geometry::pt,
-    model::{Modal, Model, Scope, Target},
+    model::{Action, Hit, Modal, Model, Scope, Target},
     paint::Canvas,
     review::{Filter, Mark, Review},
     store::Preferences,
     ui,
 };
+// Test actual D2D hit boxes at all chrome breakpoints. In this mode no
+// screenshots are saved, including when the input is a real camera folder.
+fn check_controls(hits: &[Hit], m: &Model) {
+    let l = m.layout();
+    let controls = hits
+        .iter()
+        .filter(|h| {
+            h.action != Action::Header
+                && (l.header.contains(h.rect.center()) || l.foot.contains(h.rect.center()))
+        })
+        .collect::<Vec<_>>();
+    for action in [
+        Action::OpenPhoto,
+        Action::Compare,
+        Action::ShowGrid,
+        Action::Appearance,
+        Action::Quit,
+    ] {
+        assert!(
+            controls.iter().any(|h| h.action == action),
+            "missing {action:?}"
+        );
+    }
+    for (i, h) in controls.iter().enumerate() {
+        let a = h.rect;
+        assert!(
+            a.x >= 0. && a.r() <= l.window.r() && a.y >= 0. && a.b() <= l.window.b(),
+            "off-screen {:?} at {:?}",
+            h.action,
+            m.size
+        );
+        assert_eq!(
+            ui::hit_at(hits, a.center()),
+            h.action,
+            "covered button at {:?}",
+            m.size
+        );
+        for other in &controls[..i] {
+            let overlap = a.intersection(other.rect);
+            assert!(
+                overlap.w * overlap.h <= 0.1,
+                "{:?} and {:?} overlap at {:?}",
+                h.action,
+                other.action,
+                m.size
+            );
+        }
+    }
+    if m.comparing() {
+        assert_eq!(ui::hit_at(hits, l.divider.center()), Action::Divider);
+        assert_eq!(ui::hit_at(hits, l.reference.center()), Action::Reference);
+        assert_eq!(ui::hit_at(hits, l.stage.center()), Action::Canvas);
+    }
+}
+fn layout_sweep(wic: &IWICImagingFactory, m: &mut Model) -> Result<()> {
+    assert!(m.review.len() >= 2, "Use an album with at least two photos");
+    let (mut canvas, _) = Canvas::offscreen(wic, 1520, 540, 1.)?;
+    let mut checked = 0;
+    for grid in [false, true] {
+        m.set_grid(grid);
+        for pair in [false, true] {
+            if pair && (grid || !m.begin_compare()) {
+                continue;
+            }
+            for width in [
+                820, 889, 890, 934, 935, 954, 955, 999, 1000, 1059, 1060, 1089, 1090, 1159, 1160,
+                1200, 1440,
+            ] {
+                m.resize(width as f32, 530., 1.);
+                for alternate in [false, true] {
+                    m.light = alternate;
+                    m.info = alternate && !grid;
+                    m.prefs.auto_advance = alternate;
+                    m.pair.split = if alternate { 0.7 } else { 0.5 };
+                    m.zoom.ratio = if alternate && !grid { 2. } else { 1. };
+                    m.scanning = !alternate && !grid;
+                    m.loader.receive();
+                    let hits = ui::draw(&mut canvas, m)?;
+                    check_controls(&hits, m);
+                    checked += 1;
+                }
+            }
+        }
+    }
+    println!("{checked} native layouts checked");
+    Ok(())
+}
+
 fn main() -> Result<()> {
     let mut args = env::args_os().skip(1);
     let path = args.next().map(PathBuf::from);
@@ -41,6 +129,9 @@ fn main() -> Result<()> {
         let catalog = Arc::new(catalog);
         let review = Review::new(vec![Mark::None; catalog.photos.len()], focus);
         m.install(catalog, review, false);
+    }
+    if env::var_os("XUAN_CHECK_LAYOUTS").is_some() {
+        return layout_sweep(&wic, &mut m);
     }
     m.light = env::var_os("XUAN_PREVIEW_LIGHT").is_some();
     let shot = |m: &mut Model, name: &str, w: u32, h: u32, scale: f32| -> Result<()> {
@@ -124,6 +215,9 @@ fn main() -> Result<()> {
     if env::var_os("XUAN_PREVIEW_4K").is_some() {
         shot(&mut m, "4k", 3840, 2160, 2.)?;
     }
+    m.scanning = true;
+    shot(&mut m, "paging", 1440, 900, 1.)?;
+    m.scanning = false;
     if m.begin_compare() {
         shot(&mut m, "compare", 1440, 900, 1.)?;
         shot(&mut m, "pair-small", 820, 530, 1.)?;

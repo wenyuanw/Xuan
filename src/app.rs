@@ -885,10 +885,16 @@ impl App {
                     shift || self.drag_shift,
                 );
             }
-            Action::TilePick(pos) => {
-                self.m.review.selection.clear();
-                self.set_pos(pos);
-                self.mark(Mark::Pick, false);
+            Action::TilePick(pos) if self.m.grid && pos < self.m.review.len() => {
+                // A corner star edits just that tile. Keep the temporary
+                // batch intact unless filtering removes items from the grid.
+                self.m.review.goto(pos);
+                self.m.mark(Mark::Pick, false);
+                if self.m.review.filter == Filter::All {
+                    self.mark_dirty();
+                } else {
+                    self.changed();
+                }
             }
             Action::Filter(f) => {
                 self.m.filter(f);

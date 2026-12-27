@@ -228,8 +228,10 @@ impl App {
             }
             self.invalidate();
         } else if hit == Action::Canvas && !self.m.zoom.active() {
-            let right = self.m.layout().stage.r() - 82.;
-            if (pos.x < 82.) != (old.x < 82.) || (pos.x > right) != (old.x > right) {
+            let area = self.m.layout().stage;
+            let left = area.x + 82.;
+            let right = area.r() - 82.;
+            if (pos.x < left) != (old.x < left) || (pos.x > right) != (old.x > right) {
                 self.invalidate();
             }
         }

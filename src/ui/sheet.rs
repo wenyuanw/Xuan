@@ -398,12 +398,16 @@ impl Ui<'_> {
             } else {
                 rect(r.r() - 31., r.y + 7., 24., 24.)
             };
-            if hot || mark != Mark::None {
+            // Keep the corner target stable between the first mouse move,
+            // the hover repaint and mouse-up, even when removing a star.
+            if mark != Mark::Reject {
+                self.hit(
+                    badge.inset(-3., -3.).intersection(view),
+                    Action::TilePick(pos),
+                );
+            }
+            if hot || mark != Mark::None || self.m.pressed == Action::TilePick(pos) {
                 if mark != Mark::Reject {
-                    self.hit(
-                        badge.inset(-3., -3.).intersection(view),
-                        Action::TilePick(pos),
-                    );
                     self.c.rounded(badge, 5., 0xcc151617);
                     self.c.icon(
                         badge,

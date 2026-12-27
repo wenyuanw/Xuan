@@ -315,7 +315,13 @@ impl Ui<'_> {
         if text.is_empty() {
             return;
         }
-        let Some(hit) = self.hits.iter().find(|h| h.action == a) else {
+        // Header / canvas arrows and both scan buttons may share an action.
+        let Some(hit) = self
+            .hits
+            .iter()
+            .rev()
+            .find(|h| h.action == a && h.rect.contains(self.m.pointer))
+        else {
             return;
         };
         let r = hit.rect;
