@@ -14,6 +14,7 @@ pub mod paint;
 pub mod review;
 mod sony;
 pub mod store;
+pub(crate) mod style;
 pub mod task;
 pub mod thumbnails;
 pub mod ui;

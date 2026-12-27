@@ -3,9 +3,10 @@ use crate::{
     geometry::*,
     icons::Icon,
     model::{Action, Hit, Modal, Model, Scope, Target, XmpScope, bytes, count},
-    paint::{Align::*, *},
+    paint::{Align::*, Canvas},
     review::{Filter, Mark},
     store::Theme,
+    style::*,
 };
 
 mod assist;
@@ -27,7 +28,10 @@ pub fn draw(c: &mut Canvas, m: &Model) -> windows::core::Result<Vec<Hit>> {
         m.reference_image(),
         m.grid,
     );
-    c.begin(if m.full { 0x000000 } else { STAGE }, m.light && !m.full);
+    c.begin(
+        if m.full { 0x000000 } else { STAGE },
+        Palette::for_view(m.light, m.full),
+    );
     let mut u = Ui {
         c,
         m,
@@ -204,7 +208,7 @@ impl Ui<'_> {
     fn button_bg(&mut self, r: Rect, a: Action, base: u32, over: u32, radius: f32) {
         self.hit(r, a);
         let bg = if self.m.pressed == a {
-            0x41434b
+            PRESSED
         } else if self.hot(a) {
             over
         } else {
@@ -215,7 +219,7 @@ impl Ui<'_> {
         }
     }
     fn tool(&mut self, r: Rect, a: Action, icon: Icon, size: f32, selected: bool) {
-        self.button_bg(r, a, if selected { 0x393026 } else { 0 }, HOVER, 7.);
+        self.button_bg(r, a, if selected { ACCENT_BG } else { 0 }, HOVER, 7.);
         self.c.icon(
             r,
             icon,
@@ -235,9 +239,9 @@ impl Ui<'_> {
             a,
             base,
             if base == ACCENT {
-                0xffcf96
+                ACCENT_HOVER
             } else if base == DANGER {
-                0xff9a93
+                DANGER_HOVER
             } else {
                 HOVER
             },
@@ -328,7 +332,7 @@ impl Ui<'_> {
         let stage = self.l.stage;
         let r = rect(stage.cx() - w * 0.5, stage.b() - 66., w, 38.);
         self.c.rounded(r, 9., 0xf226272b);
-        self.c.outline(r, 9., 0x30ffffff, 1.);
+        self.c.outline(r, 9., HAIRLINE, 1.);
         self.c
             .text(r.inset(10., 0.), message, 13., false, INK, Center);
     }
@@ -353,7 +357,7 @@ impl Ui<'_> {
         let y = if r.y < 80. { r.b() + 10. } else { r.y - 40. };
         let tip = rect(x, y, width, 30.);
         self.c.rounded(tip, 6., 0xfa34353b);
-        self.c.outline(tip, 6., 0x30ffffff, 1.);
+        self.c.outline(tip, 6., HAIRLINE, 1.);
         self.c.text(tip, text, 12., false, INK, Center);
     }
 }

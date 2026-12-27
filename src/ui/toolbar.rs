@@ -12,8 +12,8 @@ impl Ui<'_> {
         self.identity(group.x - 11.);
         self.stars(rect(group.x, group.y, 100., group.h));
         for (i, (mark, title, key, icon, ink, bg)) in [
-            (Mark::Pick, "保留", "P", Icon::Flag, ACCENT, 0x393026),
-            (Mark::Reject, "待删", "X", Icon::Reject, DANGER, 0x432c30),
+            (Mark::Pick, "保留", "P", Icon::Flag, ACCENT, ACCENT_BG),
+            (Mark::Reject, "待删", "X", Icon::Reject, DANGER, DANGER_BG),
         ]
         .into_iter()
         .enumerate()
@@ -173,7 +173,7 @@ impl Ui<'_> {
                 item,
                 action,
                 if on && action != Action::ToggleStrip {
-                    0x393026
+                    ACCENT_BG
                 } else {
                     0
                 },
@@ -213,7 +213,7 @@ impl Ui<'_> {
         let running = self.m.scanning;
         let both = rect(play.x, y, play_width + rate.w, 32.);
         self.c
-            .rounded(both, 8., if running { 0x393026 } else { RAISED });
+            .rounded(both, 8., if running { ACCENT_BG } else { RAISED });
         let fg = if running { ACCENT } else { TEXT };
         if self.m.review.len() > 1 + usize::from(self.m.comparing()) {
             self.button_bg(play, Action::Scan, 0, HOVER, 7.);
@@ -289,7 +289,7 @@ impl Ui<'_> {
             self.button_bg(
                 row,
                 Action::SetPace(pace),
-                if on { 0x393026 } else { 0 },
+                if on { ACCENT_BG } else { 0 },
                 HOVER,
                 6.,
             );
@@ -381,7 +381,7 @@ impl Ui<'_> {
             }
             let b = row.shift(0., i as f32 * 36.);
             if on {
-                self.c.rounded(b, 6., 0x393026);
+                self.c.rounded(b, 6., ACCENT_BG);
             }
             if !available {
                 self.c.icon(rect(b.x + 8., b.y, 24., b.h), icon, 17., DIM);

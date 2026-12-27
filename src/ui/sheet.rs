@@ -102,7 +102,7 @@ impl Ui<'_> {
                 (estimated(title, 12.) + 42.).min(all.x - x - 5.),
                 26.,
             );
-            self.button_bg(chip, Action::ResetFilters, 0x393026, HOVER, 6.);
+            self.button_bg(chip, Action::ResetFilters, ACCENT_BG, HOVER, 6.);
             self.c.text(
                 rect(chip.x + 10., chip.y, chip.w - 31., chip.h),
                 title,
@@ -312,12 +312,12 @@ impl Ui<'_> {
             self.c.rounded(
                 r.shift(0., offset).inset(-offset * 0.5, -offset * 0.5),
                 13. + offset * 0.5,
-                alpha(0x0d1219, opacity),
+                alpha(SHADOW_RGB, opacity),
             );
         }
         self.hit(r, Action::None);
-        self.c.rounded(r, 13., 0x202126);
-        self.c.outline(r, 13., 0x44454a, 1.);
+        self.c.rounded(r, 13., FLOATING);
+        self.c.outline(r, 13., BORDER, 1.);
         let y = r.cy() - 17.;
         self.c.text(
             rect(r.x + 12., r.y, 94., r.h),
@@ -355,7 +355,7 @@ impl Ui<'_> {
                 "保留",
                 pick,
                 ACCENT,
-                0x393026,
+                ACCENT_BG,
             ),
             (
                 r.x + 304.,
@@ -364,7 +364,7 @@ impl Ui<'_> {
                 "待删",
                 reject,
                 DANGER,
-                0x432c30,
+                DANGER_BG,
             ),
             (
                 r.r() - 215.,
@@ -382,7 +382,7 @@ impl Ui<'_> {
                 "删除",
                 false,
                 DANGER,
-                0x432c30,
+                DANGER_BG,
             ),
         ] {
             let b = rect(x, y, 66., 34.);

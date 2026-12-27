@@ -3,11 +3,11 @@ use super::*;
 impl Ui<'_> {
     pub(super) fn card(&self, w: f32, h: f32) -> Rect {
         let r = self.l.window.centered(w, h);
-        self.c.fill(self.l.window, 0x9e050608);
+        self.c.fill(self.l.window, SCRIM);
         self.c
-            .rounded(r.shift(0., 10.).inset(-3., -4.), 18., 0x38000000);
-        self.c.rounded(r, 14., 0x202126);
-        self.c.outline(r, 14., 0x44454a, 1.);
+            .rounded(r.shift(0., 10.).inset(-3., -4.), 18., SHADOW);
+        self.c.rounded(r, 14., FLOATING);
+        self.c.outline(r, 14., BORDER, 1.);
         r
     }
 
@@ -50,7 +50,7 @@ impl Ui<'_> {
                 rect(r.r() - 114., r.b() - 54., 88., 32.),
                 Action::StopOperation,
                 label,
-                0x393a42,
+                SOFT_BUTTON,
                 INK,
             );
             return;
@@ -400,7 +400,7 @@ impl Ui<'_> {
         y += 72.;
         if choices {
             let row = rect(x, y, width, 37.);
-            self.c.rounded(row, 8., 0x101115);
+            self.c.rounded(row, 8., WELL);
             let tw = (width - 6.) / 3.;
             for (i, (target, label)) in [
                 (

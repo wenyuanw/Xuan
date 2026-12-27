@@ -38,7 +38,7 @@ impl Ui<'_> {
         let labels = !compact;
         let tw = if labels { 78. } else { 42. };
         let tabs = r.centered(tw * modes.len() as f32 + 6., 36.);
-        self.c.rounded(tabs, 9., 0x101115);
+        self.c.rounded(tabs, 9., WELL);
         for (i, (action, icon, title, on)) in modes.into_iter().enumerate() {
             let cell = rect(tabs.x + 3. + i as f32 * tw, cy - 15., tw, 30.);
             if on {
@@ -49,7 +49,7 @@ impl Ui<'_> {
                     if action == Action::Compare {
                         TINT
                     } else {
-                        0x34353b
+                        ACTIVE_TAB
                     },
                 );
                 self.c.outline(cell, 6., alpha(INK, 12), 1.);
@@ -136,7 +136,7 @@ impl Ui<'_> {
         self.button_bg(
             filter,
             Action::Arrange,
-            if on { 0x393026 } else { 0 },
+            if on { ACCENT_BG } else { 0 },
             HOVER,
             7.,
         );
@@ -238,7 +238,7 @@ impl Ui<'_> {
         self.button_bg(
             organize,
             Action::Organize,
-            if on { 0x393026 } else { 0 },
+            if on { ACCENT_BG } else { 0 },
             HOVER,
             7.,
         );
@@ -280,7 +280,7 @@ impl Ui<'_> {
         self.button_bg(
             btn,
             Action::Assist,
-            if on { 0x393026 } else { 0 },
+            if on { ACCENT_BG } else { 0 },
             HOVER,
             7.,
         );

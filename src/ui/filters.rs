@@ -72,7 +72,7 @@ impl Ui<'_> {
             self.button_bg(
                 b,
                 Action::Filter(flag),
-                if active { 0x393026 } else { RAISED },
+                if active { ACCENT_BG } else { RAISED },
                 HOVER,
                 8.,
             );
@@ -119,7 +119,7 @@ impl Ui<'_> {
         self.button_bg(
             any,
             Action::MinRating(0),
-            if min == 0 { 0x393026 } else { 0 },
+            if min == 0 { ACCENT_BG } else { 0 },
             HOVER,
             6.,
         );
@@ -224,7 +224,7 @@ impl Ui<'_> {
             self.button_bg(
                 b,
                 Action::SetOrder(next),
-                if active { 0x393026 } else { 0 },
+                if active { ACCENT_BG } else { 0 },
                 HOVER,
                 7.,
             );
@@ -254,7 +254,7 @@ impl Ui<'_> {
         self.c
             .fill(rect(r.x + 16., r.b() - 67., r.w - 32., 1.), LINE);
         let group = rect(r.x + 15., r.b() - 53., r.w - 30., 38.);
-        self.c.rounded(group, 8., 0x101115);
+        self.c.rounded(group, 8., WELL);
         for (descending, label) in [(false, "升序"), (true, "降序")] {
             let on = descending == order.descending;
             let cell = rect(
@@ -269,7 +269,7 @@ impl Ui<'_> {
                     descending,
                     ..order
                 }),
-                if on { 0x34353b } else { 0 },
+                if on { ACTIVE_TAB } else { 0 },
                 HOVER,
                 6.,
             );

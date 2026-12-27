@@ -14,7 +14,7 @@ impl Ui<'_> {
             let card = rect(r.x + 13. + i as f32 * 102., r.y + 46., 96., 99.);
             let selected = self.m.prefs.theme == theme;
             let a = Action::SetTheme(theme);
-            self.button_bg(card, a, if selected { 0x393026 } else { 0 }, RAISED, 8.);
+            self.button_bg(card, a, if selected { ACCENT_BG } else { 0 }, RAISED, 8.);
             self.c.outline(
                 card,
                 8.,
@@ -105,7 +105,7 @@ impl Ui<'_> {
         self.menu_row(r, a, icon, label, "", TEXT);
         let track = rect(r.r() - 44., r.cy() - 9., 34., 18.);
         self.c
-            .rounded(track, 9., if on { ACCENT } else { 0x51525a });
+            .rounded(track, 9., if on { ACCENT } else { SWITCH_OFF });
         self.c.circle(
             pt(track.x + if on { 25. } else { 9. }, track.cy()),
             6.5,
@@ -163,7 +163,7 @@ impl Ui<'_> {
         };
         self.c.text(line, &usage, 12., false, MUTED, Right);
         let track = rect(line.x, card.y + 39., line.w, 4.);
-        self.c.rounded(track, 2., 0x44454a);
+        self.c.rounded(track, 2., BORDER);
         let n = self.m.cache_bytes.unwrap_or_default();
         if n > 0 {
             let width = (n.min(LIMIT) as f32 * track.w / LIMIT as f32).max(3.);

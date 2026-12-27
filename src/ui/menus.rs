@@ -19,11 +19,11 @@ impl Ui<'_> {
             self.c.rounded(
                 r.shift(0., offset).inset(-offset * 0.6, -offset * 0.6),
                 12. + offset * 0.6,
-                alpha(0x0d1219, opacity),
+                alpha(SHADOW_RGB, opacity),
             );
         }
-        self.c.rounded(r, 12., 0x202126);
-        self.c.outline(r, 12., 0x44454a, 1.);
+        self.c.rounded(r, 12., FLOATING);
+        self.c.outline(r, 12., BORDER, 1.);
         r
     }
 

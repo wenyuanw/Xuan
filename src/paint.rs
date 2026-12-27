@@ -4,6 +4,7 @@ use crate::{
     decode::{Frame, Level},
     geometry::{Point, Rect},
     loader::Key,
+    style::Palette,
 };
 use std::{
     collections::{HashMap, VecDeque},
@@ -25,77 +26,6 @@ use windows::{
     core::{Interface, Result, w},
 };
 use windows_numerics::{Matrix3x2, Vector2};
-
-pub const INK: u32 = 0xf1f2f4;
-pub const TEXT: u32 = 0xc9cbd0;
-pub const MUTED: u32 = 0x999ba4;
-pub const DIM: u32 = 0x73767f;
-pub const ACCENT: u32 = 0xffbe70;
-pub const DANGER: u32 = 0xff8179;
-pub const STAGE: u32 = 0x0d0e10;
-pub const PANEL: u32 = 0x151619;
-pub const SURFACE: u32 = 0x1b1d20;
-pub const ORANGE: u32 = 0xff914e;
-pub const JADE: u32 = 0x87e0c4;
-pub const TINT: u32 = 0x20362f;
-pub const PAPER: u32 = 0x121417;
-pub const RAISED: u32 = 0x27282e;
-pub const HOVER: u32 = 0x32343a;
-pub const LINE: u32 = 0x303136;
-pub const DARK: u32 = 0x121316;
-
-pub fn alpha(rgb: u32, a: u8) -> u32 {
-    (rgb & 0xffffff) | ((a as u32).max(1) << 24)
-}
-// Paired UI colors only. Photo textures never flow through this function.
-// Resolve the opacity separately so the same role can render a translucent
-// overlay or a solid button without sharing its opacity with the bitmap.
-fn palette(c: u32, light: bool) -> u32 {
-    if !light {
-        return c;
-    }
-    if c == 0x9e050608 {
-        return 0x611c212b;
-    }
-    if c == 0x38000000 {
-        return 0x100f1925;
-    }
-    let rgb = match c & 0xffffff {
-        STAGE => 0xf4f3ee,
-        SURFACE => 0xfffefa,
-        PAPER => 0xf4f3ee,
-        ORANGE => 0xb8490b,
-        JADE => 0x1e6148,
-        TINT => 0xe1ede5,
-        PANEL => 0xfdfcf8,
-        INK => 0x1a1e24,
-        TEXT => 0x3f4550,
-        MUTED => 0x606773,
-        DIM => 0x707781,
-        DARK => 0xffffff,
-        ACCENT => 0xaf520a,
-        DANGER => 0xb72c39,
-        RAISED => 0xecebe6,
-        HOVER => 0xe4e4df,
-        LINE | 0x2b2c30 | 0x292a2e => 0xdedfd9,
-        0x17181c | 0x202126 | 0x26272b | 0x292a30 | 0x1a1b20 | 0x1b1b20 => 0xffffff,
-        0x101115 | 0x24252a | 0x33343a | 0x393a42 | 0x35363c => 0xeae9e3,
-        0x3b3c43 | 0x34353b | 0x393b42 => 0xffffff,
-        0x44454a | 0x383940 | 0x41434b => 0xcdd2da,
-        0x393026 | 0x403126 | 0x433427 | 0x292620 => 0xffebd6,
-        0x432c30 | 0x472d32 => 0xffe4e7,
-        0x51525a | 0x46484f => 0xb0b6be,
-        0x686a71 | 0x6b6d73 => 0xa5abb6,
-        0x1e2024 | 0x121317 | 0x16171a => 0xffffff,
-        0x3c3d44 | 0x24252c | 0xe4e5e8 => 0xc4cad2,
-        0xffffff => 0x293242,
-        0x3a2712 => 0xfff9eb,
-        0xffcf96 => 0x944205,
-        0xff9a93 => 0x992532,
-        other => other,
-    };
-    c & 0xff000000 | rgb
-}
 
 fn color(c: u32) -> D2D1_COLOR_F {
     D2D1_COLOR_F {
@@ -220,7 +150,7 @@ pub struct Canvas {
     budget: usize,
     clock: u64,
     pub dpi: f32,
-    light: bool,
+    palette: Palette,
     pub times: Option<DrawTimes>,
 }
 
@@ -353,7 +283,8 @@ impl Canvas {
     ) -> Result<Self> {
         unsafe {
             let writer = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)?;
-            let brush = target.CreateSolidColorBrush(&color(INK), None)?;
+            // pen() assigns the resolved color before each draw.
+            let brush = target.CreateSolidColorBrush(&color(0), None)?;
             let stroke = factory.CreateStrokeStyle(
                 &D2D1_STROKE_STYLE_PROPERTIES {
                     startCap: D2D1_CAP_STYLE_ROUND,
@@ -392,7 +323,7 @@ impl Canvas {
                 stroke,
                 writer,
                 dpi,
-                light: false,
+                palette: Palette::Dark,
                 times: std::env::var_os("XUAN_PHASES").map(|_| DrawTimes::default()),
                 fonts: HashMap::new(),
                 layouts: TextCache::new(),
@@ -432,15 +363,15 @@ impl Canvas {
         }
         Ok(())
     }
-    pub fn begin(&mut self, c: u32, light: bool) {
-        self.light = light;
+    pub(crate) fn begin(&mut self, c: u32, palette: Palette) {
+        self.palette = palette;
         if let Some(times) = &mut self.times {
             *times = DrawTimes::default();
         }
         self.clock += 1;
         unsafe {
             self.target.BeginDraw();
-            self.target.Clear(Some(&color(palette(c, self.light))));
+            self.target.Clear(Some(&color(self.palette.resolve(c))));
         }
     }
     pub fn end(&mut self) -> Result<()> {
@@ -500,7 +431,7 @@ impl Canvas {
 
     fn pen(&self, c: u32) -> &ID2D1SolidColorBrush {
         unsafe {
-            self.brush.SetColor(&color(palette(c, self.light)));
+            self.brush.SetColor(&color(self.palette.resolve(c)));
         }
         &self.brush
     }
