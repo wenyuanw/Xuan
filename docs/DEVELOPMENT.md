@@ -1,6 +1,6 @@
 # Xuan 开发指南
 
-[返回首页](../README.md) · [性能实测](../PERFORMANCE.md) · [RAW 解码与样片](RAW.md)
+[返回首页](../README.md) · [原生 UI 组件](COMPONENTS.md) · [性能实测](../PERFORMANCE.md) · [RAW 解码与样片](RAW.md)
 
 ## 构建与打包
 
@@ -76,6 +76,7 @@ Remove-Item -LiteralPath Env:XUAN_CHECK_LAYOUTS
 | `selection.ps1` | 用合成样片验证回看、评分、排序、筛选、XMP、缓存、分组和手动选片 |
 | `smoke.ps1`、`interaction.ps1` | 在独立设置目录运行原生交互测试，包括多文件夹拖放、框选、连翻、网格选择、对照缩放、外观和重启。只有指定 `-CheckRecycle` 才会将测试生成的图片移入回收站 |
 | `probe` | 快速预览、全尺寸内嵌图，以及原生与 Windows 的 RAW 解码 |
+| [`native_component_gallery`](COMPONENTS.md#运行预览) | 无需相册，检查深浅色及三档缩放，可导出原生组件预览 |
 | `preview` | 设置 `XUAN_CHECK_LAYOUTS` 时，在内存中检查深浅色、菜单、网格和工具栏的点击区域。至少需要两组照片，四组以上覆盖全部 294 项 |
 | `stream.ps1` | 每秒 60 次输入、往返各 600 次。对照测试需要至少 603 组照片 |
 | `pace.ps1` | 使用应用内的 `S` 键连翻，记录预览提交间隔。每档 10 秒的测试需至少 123 组照片，前 121 组应可正常显示 |
@@ -94,5 +95,7 @@ Xuan 使用 Rust 直接调用 Win32、Direct2D 和 DirectWrite，界面无需 We
 - `decode/libraw` 在需要时验证和加载随包的解码库。多品牌样片和限制见 [RAW 兼容性](RAW.md)。
 - `loader`、`thumbnails`、`model` 和 `review` 管理按视口调度的解码线程、分级缓存和可撤销的选片状态。
 - `analysis` 负责连拍、相似性、清晰度、亮度统计和眼部分析。`task` 在低优先级线程上处理分析、EXIF 索引和 XMP 预检。
-- `win`、`app`、`geometry`、`paint`、`ui` 负责原生消息、窗口缩放、Direct2D 绘制和输入响应。
+- `ui` 使用[内部组件](COMPONENTS.md)组合单张、网格、对照和菜单。组件共享 `geometry` 的布局和刻度、`style` 的深浅色以及同一份点击区域。
+- `paint` 在 Direct2D 画布上绘制图形和照片，使用 DirectWrite 排版。
+- `win` 管理 Win32 消息、DWM 窗口外观和 DPI，`app` 负责输入、动作和按需刷新。
 - `store`、`io_worker`、`files` 负责原子保存、串行文件任务、无覆盖复制和 [Windows Shell 回收选项](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ifileoperation-setoperationflags)。
