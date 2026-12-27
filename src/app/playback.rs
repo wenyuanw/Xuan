@@ -168,8 +168,8 @@ impl App {
         self.arm_scan(Instant::now() + period(self.m.prefs.pace.rate()));
         self.invalidate();
     }
-    pub(super) fn cycle_speed(&mut self) {
-        self.m.prefs.pace = self.m.prefs.pace.next();
+    pub(super) fn set_speed(&mut self, pace: xuan::store::Pace) {
+        self.m.prefs.pace = pace;
         let fps = self.m.prefs.pace.rate();
         if self.m.scanning {
             self.arm_scan(Instant::now() + period(fps));
@@ -217,7 +217,11 @@ impl App {
         }
     }
     pub fn motion_tick(&mut self) {
-        if self.m.loading || self.m.modal != Modal::None || self.m.busy.is_some() || self.m.grid {
+        if self.m.loading
+            || !matches!(self.m.modal, Modal::None | Modal::PaceMenu)
+            || self.m.busy.is_some()
+            || self.m.grid
+        {
             self.stop_motion();
             return;
         }

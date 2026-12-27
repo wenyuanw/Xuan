@@ -66,6 +66,9 @@ impl Ui<'_> {
             }
             Modal::Appearance => self.appearance(),
             Modal::Settings => self.settings(),
+            Modal::PaceMenu => self.pace_menu(),
+            Modal::Sources => self.sources(),
+            Modal::PhotoMenu => self.photo_menu(),
             Modal::ClearCache => self.confirm_clear_cache(),
             Modal::More => self.more(),
             Modal::Arrange => self.arrange(),
@@ -98,10 +101,11 @@ impl Ui<'_> {
         };
         let n = plan.changes.len();
         let w = plan.writes();
-        let scope = if self.m.grid && !self.m.review.selection.is_empty() {
-            "网格所选"
-        } else {
-            "当前列表"
+        let scope = match self.m.xmp_scope {
+            XmpScope::Current if self.m.comparing() => "右侧当前照片",
+            XmpScope::Current => "当前照片",
+            XmpScope::Selection => "网格所选",
+            XmpScope::List => "当前列表",
         };
         let source = format!(
             "{}  ·  {} 张照片     {} 份跳过或受保护",
@@ -309,6 +313,8 @@ impl Ui<'_> {
             (true, Target::Current) if self.m.comparing() => "将右侧照片移入回收站？".to_owned(),
             (true, _) => "将照片移入回收站？".to_owned(),
             (_, Target::Picks) => "导出保留照片".to_owned(),
+            (_, Target::Current) if self.m.comparing() => "复制右侧当前照片".to_owned(),
+            (_, Target::Current) => "复制这张照片".to_owned(),
             _ => "复制所选照片".to_owned(),
         };
         let tint = if deleting { DANGER } else { ACCENT };

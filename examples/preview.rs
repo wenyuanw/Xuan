@@ -44,6 +44,28 @@ fn check_controls(hits: &[Hit], m: &Model) {
             "missing {action:?}"
         );
     }
+    for a in [
+        Action::ToggleFull,
+        Action::PaceMenu,
+        Action::Sources,
+        Action::PhotoMenu,
+        Action::ToggleInfo,
+        Action::ToggleStrip,
+    ] {
+        assert_eq!(
+            controls.iter().filter(|h| h.action == a).count(),
+            usize::from(!m.grid),
+            "misplaced {a:?} in {:?}",
+            m.size
+        );
+        if !m.grid {
+            assert!(
+                controls
+                    .iter()
+                    .any(|h| h.action == a && l.foot.contains(h.rect.center()))
+            );
+        }
+    }
     for (i, h) in controls.iter().enumerate() {
         let a = h.rect;
         assert!(
@@ -156,6 +178,9 @@ fn layout_sweep(wic: &IWICImagingFactory, m: &mut Model) -> Result<()> {
             Modal::Appearance,
             Modal::Settings,
             Modal::ClearCache,
+            Modal::PaceMenu,
+            Modal::Sources,
+            Modal::PhotoMenu,
             Modal::Help,
             Modal::Sidecars,
             Modal::Context,
@@ -317,6 +342,9 @@ fn main() -> Result<()> {
         for (modal, name) in [
             (Modal::Appearance, "appearance"),
             (Modal::Settings, "settings"),
+            (Modal::PaceMenu, "pace"),
+            (Modal::PhotoMenu, "photo"),
+            (Modal::Sources, "sources"),
         ] {
             m.resize(1200., 760., 1.);
             m.modal = Modal::None;
@@ -324,6 +352,9 @@ fn main() -> Result<()> {
             let action = match modal {
                 Modal::Appearance => Action::Appearance,
                 Modal::Settings => Action::Settings,
+                Modal::PaceMenu => Action::PaceMenu,
+                Modal::PhotoMenu => Action::PhotoMenu,
+                Modal::Sources => Action::Sources,
                 _ => unreachable!(),
             };
             m.menu_pos = ui::draw(&mut canvas, &m)?
@@ -334,6 +365,11 @@ fn main() -> Result<()> {
                 .center();
             m.modal = modal;
             shot(&mut m, name, 1200, 760, 1.)?;
+        }
+        m.modal = Modal::None;
+        shot(&mut m, "narrow", 820, 530, 1.)?;
+        if m.begin_compare() {
+            shot(&mut m, "pair", 1200, 760, 1.)?;
         }
         return Ok(());
     }

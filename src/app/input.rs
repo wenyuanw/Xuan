@@ -198,7 +198,7 @@ impl App {
                 }
                 VK_O => Action::Arrange,
                 VK_D => Action::Parameters,
-                VK_M => Action::Sidecars,
+                VK_M => Action::Sidecars(self.m.default_xmp_scope()),
                 VK_B => Action::Assist,
                 VK_E => Action::EyeZoom,
                 VK_K if self.m.review.view().inside_group() => {
@@ -548,11 +548,16 @@ impl App {
         }
         self.drag_pan = self.m.pane_zoom(self.m.pressed == Action::Reference).pan;
         if self.m.scanning && self.m.pressed == Action::Scan {
+            self.m.modal = Modal::None;
             self.pause_scan();
             self.m.pressed = Action::None;
             return;
         }
-        if self.m.pressed != Action::Speed {
+        if !matches!(
+            self.m.pressed,
+            Action::Speed | Action::PaceMenu | Action::SetPace(_)
+        ) && self.m.modal != Modal::PaceMenu
+        {
             self.stop_motion();
         }
         if let Some(diag) = &mut self.diagnostics {

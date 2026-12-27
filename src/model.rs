@@ -5,7 +5,7 @@ use crate::{
     geometry::*,
     loader::{Key, Loader, Work},
     review::{Filter, Mark, Review},
-    store::{Preferences, Snapshot, Theme},
+    store::{Pace, Preferences, Snapshot, Theme},
 };
 use std::{
     sync::Arc,
@@ -111,6 +111,14 @@ pub enum Target {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum XmpScope {
+    Current,
+    Selection,
+    #[default]
+    List,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Modal {
     #[default]
     None,
@@ -124,6 +132,9 @@ pub enum Modal {
     Appearance,
     Settings,
     ClearCache,
+    Sources,
+    PhotoMenu,
+    PaceMenu,
     Arrange,
     More,
     Context,
@@ -143,6 +154,9 @@ impl Modal {
             self,
             Self::Appearance
                 | Self::Settings
+                | Self::Sources
+                | Self::PhotoMenu
+                | Self::PaceMenu
                 | Self::More
                 | Self::Arrange
                 | Self::Folders(_)
@@ -204,7 +218,7 @@ pub enum Action {
     StopStudy,
     View(crate::analysis::View),
     BackView,
-    Sidecars,
+    Sidecars(XmpScope),
     ReadStars,
     SaveStars,
     Reveal,
@@ -217,6 +231,8 @@ pub enum Action {
     MinRating(u8),
     Next,
     Prev,
+    Sources,
+    PhotoMenu,
     Source(bool),
     Raw,
     ToggleAdvance,
@@ -224,6 +240,8 @@ pub enum Action {
     Recall(usize),
     DismissRecent,
     Speed,
+    PaceMenu,
+    SetPace(Pace),
     Delete(Target),
     Export(Target),
     ZoomIn,
@@ -275,6 +293,7 @@ impl Action {
             ToggleInfo => "照片信息  ·  I",
             ToggleStrip => "显示或隐藏胶片条  ·  T",
             ToggleFull if m.full => "退出全屏  ·  Esc",
+            ToggleFull if m.comparing() => "全屏对照  ·  F",
             ToggleFull => "全屏看图  ·  F",
             Assist => "辅助选片  ·  B",
             EyeZoom => "查看眼部或恢复适应窗口  ·  E",
@@ -286,7 +305,11 @@ impl Action {
                 "展开本组  ·  Enter    对照推荐  ·  C"
             }
             BackView => "返回上一级  ·  Backspace",
-            Sidecars => "同步 XMP 旁车文件  ·  M",
+            Sidecars(_) => "同步 XMP 旁车文件  ·  M",
+            PhotoMenu if m.grid => "所选照片操作",
+            PhotoMenu if m.comparing() => "右侧当前照片的操作",
+            PhotoMenu => "当前照片操作",
+            Sources => "图像来源  ·  J / R",
             Help => "快捷键  ·  ?",
             Reveal => "在资源管理器中显示  ·  Ctrl + R",
             Mark(crate::review::Mark::Pick) => "保留或取消保留  ·  P / 空格",
@@ -298,12 +321,13 @@ impl Action {
             Delete(Target::Rejects) => "清理当前列表的待删照片  ·  Ctrl + Delete",
             Delete(_) => "移入回收站  ·  Delete",
             Export(Target::Selection) => "复制当前选择  ·  Ctrl + E",
+            Export(Target::Current) => "复制当前照片到其他文件夹",
             Export(_) => "复制保留的照片到其他文件夹  ·  Ctrl + E",
             Next => "下一张  ·  →",
             Prev => "上一张  ·  ←",
             Scan if m.scanning => "暂停连翻  ·  S",
             Scan => "自动连翻  ·  S",
-            Speed => "切换连翻速度  ·  Shift + S",
+            Speed | PaceMenu => "选择连翻速度  ·  Shift + S",
             ToggleAdvance if m.prefs.auto_advance => "关闭标记后自动前进  ·  A",
             ToggleAdvance => "标记后自动前进  ·  A",
             ZoomIn => "放大  ·  +",
@@ -391,6 +415,7 @@ pub struct Model {
     sheet: ContactSheet,
     pub modal: Modal,
     pub sidecars: Option<crate::xmp::Plan>,
+    pub xmp_scope: XmpScope,
     pub busy: Option<Operation>,
     pub loading: bool,
     pub toast: Option<(String, Instant)>,
@@ -439,6 +464,7 @@ impl Model {
             sheet: ContactSheet::default(),
             modal: Modal::None,
             sidecars: None,
+            xmp_scope: XmpScope::List,
             busy: None,
             loading: false,
             toast: None,
@@ -1150,6 +1176,21 @@ impl Model {
         }
     }
 
+    pub fn default_xmp_scope(&self) -> XmpScope {
+        if self.focus_target() == Target::Selection {
+            XmpScope::Selection
+        } else {
+            XmpScope::List
+        }
+    }
+    pub fn xmp_ids(&self, scope: XmpScope) -> Vec<usize> {
+        match scope {
+            XmpScope::List => self.review.visible.clone(),
+            XmpScope::Selection => self.target_ids(Target::Selection),
+            XmpScope::Current => self.target_ids(Target::Current),
+        }
+    }
+
     pub fn export_target(&self) -> Target {
         if self.focus_target() == Target::Selection {
             Target::Selection
@@ -1429,6 +1470,8 @@ mod tests {
         assert!(m.review.selection.is_empty());
         assert_eq!(m.reference().unwrap().id, 4);
         assert_eq!(m.target_ids(m.focus_target()), vec![2]);
+        assert_eq!(m.xmp_ids(XmpScope::Current), vec![2]);
+        assert_eq!(m.xmp_ids(XmpScope::List), m.review.visible);
         m.jpg = true;
         m.changed();
         assert!(!m.reference_key().unwrap().jpg);

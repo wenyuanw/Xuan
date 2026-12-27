@@ -2,7 +2,7 @@ use crate::{
     decode::{Level, Source},
     geometry::*,
     icons::Icon,
-    model::{Action, Hit, Modal, Model, Scope, Target, bytes, count},
+    model::{Action, Hit, Modal, Model, Scope, Target, XmpScope, bytes, count},
     paint::{Align::*, *},
     review::{Filter, Mark},
     store::Theme,
@@ -17,6 +17,7 @@ mod gallery;
 mod menus;
 mod settings;
 mod sheet;
+mod toolbar;
 mod viewer;
 
 pub fn draw(c: &mut Canvas, m: &Model) -> windows::core::Result<Vec<Hit>> {
@@ -127,11 +128,7 @@ impl Ui<'_> {
                 if self.m.info {
                     self.info();
                 }
-                if self.m.comparing() {
-                    self.compare_footer()
-                } else {
-                    self.footer()
-                }
+                self.footer();
                 if self.l.strip.h > 0. {
                     self.filmstrip();
                 }
@@ -151,7 +148,10 @@ impl Ui<'_> {
             if self.m.modal.popover() && self.m.busy.is_none() {
                 // Allow direct switching between header popovers in one click.
                 self.hits.retain(|h| {
-                    self.l.header.contains(h.rect.center())
+                    matches!(
+                        h.action,
+                        Action::Sources | Action::PaceMenu | Action::PhotoMenu
+                    ) || self.l.header.contains(h.rect.center())
                         && matches!(
                             h.action,
                             Action::Appearance

@@ -758,7 +758,7 @@ impl Diagnostics {
             String::new()
         };
         let row = format!(
-            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={} compare={} pin={:?} link={} split={:.0} zoom={:.2} left={:.2} filter={:?} todo={} order={:?} desc={} indexed={} rewind={} recent={} item={:?} grid_hits={} grid_ready={} rating={} min_rating={} xmp={:?} inspecting={} paused={} measured={:?} view={:?} swept={} advance={} cache={} usage={:?} tiles={targets}",
+            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={} compare={} pin={:?} link={} split={:.0} zoom={:.2} left={:.2} filter={:?} todo={} order={:?} desc={} indexed={} rewind={} recent={} item={:?} grid_hits={} grid_ready={} rating={} min_rating={} xmp={:?} inspecting={} paused={} measured={:?} view={:?} swept={} advance={} cache={} usage={:?} jpg={} raw={:?} full={} scope={:?} examined={} tiles={targets}",
             m.catalog.folders.len(),
             m.review.len(),
             m.grid,
@@ -803,7 +803,12 @@ impl Diagnostics {
             m.assist.done(),
             m.prefs.auto_advance,
             m.prefs.cache_grid,
-            m.cache_bytes
+            m.cache_bytes,
+            m.jpg,
+            m.raw,
+            m.full,
+            m.xmp_scope,
+            m.sidecars.as_ref().map_or(0, |s| s.examined)
         );
         if row != self.2 {
             if let Some(file) = self.1.as_mut() {

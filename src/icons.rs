@@ -23,7 +23,9 @@ pub enum Icon {
     Swap,
     Link,
     Unlink,
-    Fullscreen,
+    PhotoFull,
+    Play,
+    Up,
     ExitFullscreen,
     Star,
     Starred,
@@ -263,7 +265,21 @@ impl Canvas {
                 tile(2.5, 4., 19., 16., 2.);
                 line(3., 15.5, 21., 15.5);
             }
-            Fullscreen => {
+            Up => path(&[(5., 15.), (12., 8.), (19., 15.)]),
+            Play => {
+                let points =
+                    [(6., 3.5), (20., 12.), (6., 20.5)].map(|(a, b)| (x + a * s, y + b * s));
+                self.polygon(&points, c);
+            }
+            PhotoFull => {
+                path(&[
+                    (6., 15.5),
+                    (10.5, 10.),
+                    (14., 14.),
+                    (16., 12.),
+                    (18.5, 15.5),
+                ]);
+                self.circle(p(15.5, 8.), 1.45 * s, c);
                 for (a, d) in [(3.5, 1.), (20.5, -1.)] {
                     for (b, e) in [(3.5, 1.), (20.5, -1.)] {
                         path(&[(a, b + 5. * e), (a, b), (a + 5. * d, b)]);

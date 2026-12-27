@@ -225,7 +225,6 @@ impl Ui<'_> {
                     || self.m.review.filter != Filter::All
                     || self.m.review.min_rating > 0,
             ),
-            (Action::ToggleFull, Icon::Fullscreen, false),
             (
                 Action::Assist,
                 Icon::Spark,
@@ -233,12 +232,8 @@ impl Ui<'_> {
                     || self.m.assist.progress.is_some()
                     || scoped && view != crate::analysis::View::Exif,
             ),
-            (Action::ToggleInfo, Icon::Info, self.m.info),
         ] {
-            if (self.m.grid && matches!(a, Action::ToggleFull | Action::ToggleInfo))
-                || (w < 900. && a == Action::Assist)
-                || (w < 890. && a == Action::ToggleInfo)
-            {
+            if self.m.grid && w < 900. && a == Action::Assist {
                 continue;
             }
             self.tool(rect(x, cy - 16., 32., 32.), a, ico, 18., on);
@@ -254,52 +249,6 @@ impl Ui<'_> {
                 MUTED,
                 Left,
             );
-        }
-        if !self.m.grid && !self.m.review.is_empty() {
-            let playing = self.m.scanning;
-            let is_zoomed = self.m.zoom.active();
-            if is_zoomed && x - tabs.r() > 155. {
-                let fit = rect(x - 25., cy - 15., 57., 30.);
-                self.button_bg(fit, Action::Fit, 0, HOVER, 6.);
-                self.c
-                    .text(fit, &self.m.zoom_label(), 12., true, ORANGE, Center);
-                x -= 64.;
-            }
-            let label = x - tabs.r() > 55.;
-            let scan = rect(
-                if label { x - 33. } else { x },
-                cy - 16.,
-                if label { 65. } else { 32. },
-                32.,
-            );
-            self.button_bg(
-                scan,
-                Action::Scan,
-                if playing { 0x393026 } else { 0 },
-                HOVER,
-                7.,
-            );
-            let ink = if playing { ORANGE } else { TEXT };
-            self.c.icon(
-                if label {
-                    rect(scan.x + 8., scan.y, 17., 32.)
-                } else {
-                    scan
-                },
-                if playing { Icon::Pause } else { Icon::Fast },
-                17.,
-                ink,
-            );
-            if label {
-                self.c.text(
-                    rect(scan.x + 30., scan.y, 34., 32.),
-                    if playing { "暂停" } else { "连翻" },
-                    12.5,
-                    playing,
-                    ink,
-                    Left,
-                );
-            }
         }
     }
 }

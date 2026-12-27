@@ -64,7 +64,16 @@ impl Ui<'_> {
         if let Some(level) = self.m.raw {
             let source = self.m.loader.get(key.at(level)).map(|f| f.source);
             let done = source.is_some();
-            let r = rect(area.r() - 171., area.b() - 46., 151., 30.);
+            let r = rect(
+                area.r() - 171.,
+                if self.m.full && self.m.full_controls {
+                    area.y + 18.
+                } else {
+                    area.b() - 46.
+                },
+                151.,
+                30.,
+            );
             self.button_bg(r, Action::Raw, 0xe51a1b20, HOVER, 7.);
             self.c.text(
                 r,
@@ -106,8 +115,9 @@ impl Ui<'_> {
                 self.c.icon(r, ico, 20., if hot { INK } else { MUTED });
             }
         }
+        self.c.unclip();
         if self.m.rapid() && (!self.m.full || !self.m.full_controls || self.m.scanning) {
-            self.rapid_indicator(area);
+            self.rapid_indicator(if self.m.full { self.l.window } else { area });
         }
         if !self.m.full && !self.m.rapid() && self.m.review.current_mark() != Mark::None {
             let r = rect(area.r() - 48., area.y + 15., 26., 26.);
@@ -115,13 +125,34 @@ impl Ui<'_> {
         }
         if self.m.full {
             if self.m.full_controls {
-                let exit = rect(area.r() - 61., 20., 40., 40.);
-                self.button_bg(exit, Action::ToggleFull, 0xcd24252c, HOVER, 10.);
-                self.c.icon(exit, Icon::ExitFullscreen, 21., INK);
+                let exit = rect(area.r() - 150., area.b() - 61., 130., 40.);
+                self.button_bg(exit, Action::ToggleFull, 0xdd24252c, HOVER, 9.);
+                self.c.icon(
+                    rect(exit.x + 8., exit.y, 24., 40.),
+                    Icon::ExitFullscreen,
+                    17.,
+                    INK,
+                );
+                self.c.text(
+                    rect(exit.x + 37., exit.y, 65., 40.),
+                    "退出全屏",
+                    13.,
+                    true,
+                    INK,
+                    Left,
+                );
+                self.c.text(
+                    rect(exit.r() - 39., exit.y, 28., 40.),
+                    "Esc",
+                    11.5,
+                    false,
+                    MUTED,
+                    Right,
+                );
                 let c = rect(
-                    area.x + 16.,
+                    16.,
                     area.b() - 61.,
-                    236_f32.min((area.w * 0.5 - 40.).max(50.)),
+                    236_f32.min((self.l.window.w * 0.5 - 40.).max(50.)),
                     40.,
                 );
                 self.c.rounded(c, 9., 0xcd16171a);
@@ -141,7 +172,7 @@ impl Ui<'_> {
             }
             if !self.m.rapid() {
                 self.badge(
-                    rect(area.cx() - 13., area.b() - 53., 26., 26.),
+                    rect(self.l.window.cx() - 13., area.b() - 53., 26., 26.),
                     self.m.review.current_mark(),
                 );
             }
@@ -167,7 +198,6 @@ impl Ui<'_> {
             };
             self.c.text(b, label, 12., true, color, Center);
         }
-        self.c.unclip();
     }
 
     pub(super) fn rapid_indicator(&mut self, area: Rect) {
@@ -207,91 +237,6 @@ impl Ui<'_> {
         }
     }
 
-    pub(super) fn footer(&mut self) {
-        let r = self.l.foot;
-        let (w, cy) = (r.w, r.cy());
-        self.c.fill(r, STAGE);
-        let buttons = self.review_buttons(r);
-        let photo = self.m.current().unwrap();
-        let pair = photo.jpeg.is_some();
-        let show_index = w >= 955.;
-        let name_right = buttons.x - 20.;
-        let left = if w >= 1020. { 22. } else { 14. };
-        let tag_w = if pair { 83. } else { 0. };
-        let index = format!(
-            "{}   /   {}",
-            count(self.m.review.pos + 1),
-            count(self.m.review.len())
-        );
-        let counter = if show_index {
-            estimated(&index, 13.) + 23.
-        } else {
-            0.
-        };
-        let label = photo.source(self.m.jpg).name();
-        let name_w = (estimated(label, 13.) + 6.)
-            .clamp(70., (name_right - left - tag_w - counter - 12.).max(70.));
-        let name = rect(left, cy - 16., name_w, 32.);
-        self.hit(name, Action::Reveal);
-        self.c.text(
-            name,
-            label,
-            13.,
-            true,
-            if self.hot(Action::Reveal) {
-                ORANGE
-            } else {
-                INK
-            },
-            Left,
-        );
-        let mut x = name.r() + 7.;
-        if pair {
-            self.source_switch(x, cy);
-            x += tag_w + 9.;
-        }
-        if show_index {
-            self.separator(x + 4., cy - 7., 14.);
-            self.c.text(
-                rect(x + 20., name.y, name_right - x - 20., 32.),
-                &index,
-                12.,
-                true,
-                MUTED,
-                Left,
-            );
-        }
-        self.details(r, buttons.r(), if show_index { None } else { Some(&index) });
-    }
-
-    pub(super) fn source_switch(&mut self, x: f32, cy: f32) {
-        let tag = rect(x, cy - 10., 83., 20.);
-        self.c.outline(tag, 4.5, LINE, 1.);
-        for jpg in [false, true] {
-            let active = self.m.jpg == jpg;
-            let part = rect(
-                x + if jpg { 44. } else { 0. },
-                tag.y,
-                if jpg { 39. } else { 44. },
-                tag.h,
-            );
-            self.button_bg(
-                part,
-                Action::Source(jpg),
-                if active { RAISED } else { 0 },
-                HOVER,
-                4.,
-            );
-            self.c.text(
-                part,
-                if jpg { "JPG" } else { "RAW" },
-                10.5,
-                active,
-                if active { INK } else { MUTED },
-                Center,
-            );
-        }
-    }
     pub(super) fn stars(&mut self, r: Rect, dark: bool) {
         let rev = &self.m.review;
         let rating = if self.m.grid && !rev.selection.is_empty() {
@@ -333,117 +278,6 @@ impl Ui<'_> {
                 color,
             );
         }
-    }
-
-    pub(super) fn review_buttons(&mut self, r: Rect) -> Rect {
-        let compact = r.w < 1060.;
-        let bw = if compact { 70. } else { 96. };
-        let group = r.centered(bw * 2. + 55. + 112., 34.);
-        self.stars(rect(group.x, group.y, 100., group.h), false);
-        for (i, (mark, label, key, icon, fg, bg)) in [
-            (Mark::Pick, "保留", "P", Icon::Flag, ACCENT, 0x393026),
-            (Mark::Reject, "待删", "X", Icon::Reject, DANGER, 0x432c30),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let active = self.m.review.current_mark() == mark;
-            let a = Action::Mark(mark);
-            let cell = rect(group.x + 112. + (bw + 4.) * i as f32, group.y, bw, group.h);
-            self.button_bg(
-                cell,
-                a,
-                if active { bg } else { 0 },
-                if active { bg } else { HOVER },
-                6.,
-            );
-            let color = if active || self.hot(a) { fg } else { TEXT };
-            self.c.icon(
-                rect(cell.x + 10., cell.y, 17., cell.h),
-                if active && mark == Mark::Pick {
-                    Icon::Flagged
-                } else {
-                    icon
-                },
-                17.,
-                color,
-            );
-            self.c.text(
-                rect(cell.x + 33., cell.y, 31., cell.h),
-                label,
-                13.,
-                active,
-                color,
-                Left,
-            );
-            if !compact {
-                let k = rect(cell.r() - 28., r.cy() - 9., 18., 18.);
-                self.c.rounded(k, 4., alpha(INK, 19));
-                self.c.text(
-                    k,
-                    key,
-                    10.5,
-                    true,
-                    if active { color } else { MUTED },
-                    Center,
-                );
-            }
-        }
-        let del = rect(group.r() - 34., group.y, 34., group.h);
-        self.separator(del.x - 8., r.cy() - 8., 16.);
-        let action = Action::Delete(Target::Current);
-        self.button_bg(del, action, 0, 0x472d32, 6.);
-        self.c.icon(
-            del,
-            Icon::Trash,
-            17.,
-            if self.hot(action) { DANGER } else { TEXT },
-        );
-        group
-    }
-
-    pub(super) fn details(&mut self, r: Rect, after: f32, index: Option<&str>) {
-        let strip = rect(r.r() - 50., r.cy() - 17., 34., 34.);
-        self.button_bg(strip, Action::ToggleStrip, 0, HOVER, 6.);
-        self.c.icon(
-            strip,
-            Icon::Strip,
-            18.,
-            if self.m.prefs.filmstrip { TEXT } else { DIM },
-        );
-        let mut right = strip.x - 9.;
-        if self.m.prefs.auto_advance {
-            self.tool(
-                rect(right - 34., strip.y, 34., 34.),
-                Action::ToggleAdvance,
-                Icon::Bolt,
-                17.,
-                true,
-            );
-            right -= 44.;
-        }
-        let desc = if let Some(count) = index {
-            count.to_owned()
-        } else {
-            let exp = self
-                .m
-                .image()
-                .map(|(_, f)| f.info.exposure())
-                .unwrap_or_default();
-            if exp.is_empty() {
-                bytes(self.m.current().unwrap().source(self.m.jpg).len)
-            } else {
-                exp
-            }
-        };
-        self.c.text(
-            rect(after + 14., strip.y, right - after - 14., strip.h),
-            &desc,
-            12.,
-            false,
-            MUTED,
-            Right,
-        );
     }
 
     pub(super) fn info(&mut self) {

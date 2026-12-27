@@ -73,6 +73,35 @@ try {
     $window.DropDirectories([string[]]@($first,$second,$first))
     Wait-XuanState 'folders=2 count=10 ' 'two dropped folders, deduplicated'
     $window.Key(36)
+    $window.Click(72,643)
+    Wait-XuanState 'pos=0 .*modal=Sources' 'filename opens source chooser'
+    $window.Click(125,516)
+    Wait-XuanState 'modal=None .*jpg=true' 'choose paired JPEG'
+    $window.Click(72,643)
+    Wait-XuanState 'modal=Sources' 'reopen sources'
+    $window.Click(125,480)
+    Wait-XuanState 'modal=None .*jpg=false raw=None' 'restore camera preview'
+    $window.Click(344,643)
+    Wait-XuanState 'modal=PhotoMenu' 'single photo actions'
+    $window.Click(308,504)
+    Wait-XuanState 'modal=Export .*Current' 'copy targets only the current photo'
+    $window.Key(27)
+    $window.Click(1140,643)
+    Wait-XuanState 'grid=false .*full=true' 'photo toolbar enters immersive view'
+    $window.Key(27)
+    Wait-XuanState 'pos=0 .*full=false' 'exit restores current photo'
+    $window.Click(915,643)
+    Wait-XuanState 'modal=PaceMenu' 'open speed selector'
+    $window.Click(905,442)
+    Wait-XuanState 'modal=None .*speed=3' 'directly choose three photos per second'
+    $window.Click(844,643)
+    Wait-XuanState 'pos=[1-9] .*scan=true speed=3' 'play from the photo toolbar'
+    $window.Click(915,643)
+    Wait-XuanState 'modal=PaceMenu scan=true speed=3' 'speed selection does not pause playback'
+    $window.Click(905,478)
+    Wait-XuanState 'modal=None scan=true speed=6' 'change the running timer to six photos per second'
+    $window.Key(27)
+    $window.Key(36)
     $window.Key(83)
     Wait-XuanState 'pos=[1-9] .*scan=true speed=6' 'native auto paging'
     $window.Click(645,583)
@@ -145,6 +174,15 @@ try {
     $window.Key(36)
     $window.Click(600,29)
     Wait-XuanState 'pos=0 .*compare=true pin=Some\(1\)' 'compare current with adjacent'
+    $window.Click(1140,643)
+    Wait-XuanState 'compare=true pin=Some\(1\) .*full=true' 'fullscreen retains the pair'
+    $window.Key(27)
+    Wait-XuanState 'pos=0 .*compare=true pin=Some\(1\) .*full=false' 'return from fullscreen retains the pair'
+    $window.Click(344,643)
+    Wait-XuanState 'modal=PhotoMenu' 'right candidate actions'
+    $window.Click(319,542)
+    Wait-XuanState 'modal=Sidecars .*scope=Current examined=1' 'sidecar check excludes the left reference'
+    $window.Key(27)
     $window.Key(39)
     Wait-XuanState 'pos=2 .*compare=true pin=Some\(1\)' 'skip the pinned image'
     $window.Key(87)
@@ -170,6 +208,8 @@ try {
     Wait-XuanState 'pos=2 .*compare=false pin=None' 'exit keeps right-hand photo'
     $window.Key(71)
     Wait-XuanState 'grid=true selected=0 ' 'grid'
+    $window.Key(70)
+    Wait-XuanState 'grid=true .*full=false' 'no app fullscreen from grid'
     # Switch scope before selection. The two test folders share a name but not a path.
     $window.Click(94,204)
     Wait-XuanState 'folders=2 count=5 grid=true selected=0' 'restrict to one source'

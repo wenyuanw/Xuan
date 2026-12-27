@@ -13,7 +13,7 @@ use xuan::{
     files::Progress,
     geometry::{Point, pt},
     loader::Key,
-    model::{Action, Hit, Modal, Model, Operation, Scope, Target},
+    model::{Action, Hit, Modal, Model, Operation, Scope, Target, XmpScope},
     paint::{Canvas, HardwareTarget},
     review::{Filter, Mark},
     store::{Store, Theme},
@@ -712,10 +712,10 @@ impl App {
         }
     }
     fn toggle_full(&mut self) -> Effect {
-        self.m.full = !self.m.full;
-        if self.m.grid {
-            self.m.set_grid(false);
+        if !self.m.full && (self.m.grid || self.m.review.is_empty()) {
+            return Effect::None;
         }
+        self.m.full = !self.m.full;
         self.m.full_controls = true;
         self.m.fit_both();
         self.m.reveal();
@@ -725,12 +725,8 @@ impl App {
         Effect::Full(self.m.full)
     }
 
-    fn inspect_sidecars(&mut self) {
-        let ids: Vec<usize> = if self.m.grid && !self.m.review.selection.is_empty() {
-            self.m.review.selection.ids.iter().copied().collect()
-        } else {
-            self.m.review.visible.clone()
-        };
+    fn inspect_sidecars(&mut self, scope: XmpScope) {
+        let ids = self.m.xmp_ids(scope);
         if ids.is_empty() {
             self.notify("当前没有可同步的照片");
             return;
@@ -742,6 +738,7 @@ impl App {
             Ok(t) => {
                 self.xmp = Some(t);
                 self.m.sidecars = None;
+                self.m.xmp_scope = scope;
                 self.m.modal = Modal::Sidecars;
                 self.timer(SIDECARS, 80);
             }
@@ -846,7 +843,11 @@ impl App {
                 return Effect::None;
             }
         }
-        if !matches!(a, Action::Scan | Action::Speed) {
+        if !(matches!(
+            a,
+            Action::Scan | Action::Speed | Action::PaceMenu | Action::SetPace(_)
+        ) || self.m.modal == Modal::PaceMenu && a == Action::Cancel)
+        {
             self.stop_motion();
         }
         let center = self.m.layout().stage.center();
@@ -871,6 +872,9 @@ impl App {
                 (previous, a),
                 (_, Action::Cancel)
                     | (Modal::Settings, Action::Settings)
+                    | (Modal::PaceMenu, Action::PaceMenu)
+                    | (Modal::PhotoMenu, Action::PhotoMenu)
+                    | (Modal::Sources, Action::Sources)
                     | (Modal::Appearance, Action::Appearance)
                     | (Modal::More, Action::More)
                     | (Modal::Folders(_), Action::Folders)
@@ -1031,27 +1035,35 @@ impl App {
                 }
             }
             Action::SetOrder(o) => self.set_order(o),
-            Action::Appearance | Action::Settings | Action::More | Action::Arrange => {
+            Action::Appearance
+            | Action::Settings
+            | Action::More
+            | Action::Arrange
+            | Action::PaceMenu
+            | Action::Sources
+            | Action::PhotoMenu => {
                 self.m.menu_pos = self
                     .hits
                     .iter()
                     .find(|h| h.action == a)
                     .map_or(self.m.pointer, |h| h.rect.center());
-                self.m.modal = if a == Action::Settings {
-                    if !self.m.cache_pending
-                        && let Some(cache) = self.m.loader.thumbnails()
-                    {
-                        self.m.cache_bytes = None;
-                        self.m.cache_pending = true;
-                        self.worker.send(Job::CacheUsage(cache.clone()));
+                self.m.modal = match a {
+                    Action::Settings => {
+                        if !self.m.cache_pending
+                            && let Some(cache) = self.m.loader.thumbnails()
+                        {
+                            self.m.cache_bytes = None;
+                            self.m.cache_pending = true;
+                            self.worker.send(Job::CacheUsage(cache.clone()));
+                        }
+                        Modal::Settings
                     }
-                    Modal::Settings
-                } else if a == Action::Arrange {
-                    Modal::Arrange
-                } else if a == Action::More {
-                    Modal::More
-                } else {
-                    Modal::Appearance
+                    Action::Arrange => Modal::Arrange,
+                    Action::More => Modal::More,
+                    Action::PaceMenu => Modal::PaceMenu,
+                    Action::Sources => Modal::Sources,
+                    Action::PhotoMenu => Modal::PhotoMenu,
+                    _ => Modal::Appearance,
                 };
             }
             Action::SetTheme(theme) => self.set_theme(theme),
@@ -1207,10 +1219,11 @@ impl App {
             }
             Action::View(v) => self.apply_view(v),
             Action::BackView => self.apply_view(self.m.review.view().parent()),
-            Action::Sidecars => self.inspect_sidecars(),
+            Action::Sidecars(scope) => self.inspect_sidecars(scope),
             Action::Help => self.m.modal = Modal::Help,
             Action::Scan => self.toggle_scan(),
-            Action::Speed => self.cycle_speed(),
+            Action::Speed => self.set_speed(self.m.prefs.pace.next()),
+            Action::SetPace(pace) => self.set_speed(pace),
             Action::Next => self.go(1),
             Action::Prev => self.go(-1),
             Action::Thumb(pos) => self.set_pos(pos),
@@ -1272,7 +1285,11 @@ impl App {
                 }
             }
             Action::Source(jpg) => {
-                if self.m.current().is_some_and(|p| p.jpeg.is_some()) {
+                if self
+                    .m
+                    .current()
+                    .is_some_and(|p| p.jpeg.is_some() || !jpg && self.m.raw.is_some())
+                {
                     if self.m.grid {
                         self.m.set_grid(false);
                     }

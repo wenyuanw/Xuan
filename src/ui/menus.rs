@@ -114,7 +114,12 @@ impl Ui<'_> {
             ),
             (Action::Reveal, Icon::Folder, "定位到文件", "Ctrl + R"),
             (Action::Assist, Icon::Spark, "辅助选片", "B"),
-            (Action::Sidecars, Icon::Copy, "同步 XMP", "M"),
+            (
+                Action::Sidecars(self.m.default_xmp_scope()),
+                Icon::Copy,
+                "同步 XMP",
+                "M",
+            ),
         ] {
             self.menu_row(row, a, icon, label, key, TEXT);
             row.y += 28.;
