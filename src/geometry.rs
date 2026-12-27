@@ -222,7 +222,9 @@ impl Layout {
     }
 }
 
+mod scale;
 mod sheet;
+pub use scale::{DEFAULT_GRID_WIDTH, GRID_WIDTH, Scale};
 pub use sheet::{ContactSheet, Grid};
 
 #[cfg(test)]

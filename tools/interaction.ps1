@@ -230,6 +230,15 @@ try {
     Wait-XuanState 'grid=true selected=0 ' 'grid'
     $window.Key(70)
     Wait-XuanState 'grid=true .*full=false' 'no app fullscreen from grid'
+    # Drag into the ends of the track, then restore the original width.
+    $window.Drag(1088,80,1020,80,0)
+    Wait-XuanState 'grid=true selected=0 .*width=136 ' 'grid slider lower bound'
+    $window.Drag(1052,80,1176,80,0)
+    Wait-XuanState 'grid=true selected=0 .*width=380 ' 'grid slider upper bound'
+    $window.Click(1101,80)
+    Wait-XuanState 'grid=true selected=0 .*width=258 ' 'grid slider midpoint'
+    $window.Click(1032,80)
+    Wait-XuanState 'grid=true selected=0 .*width=226 ' 'grid size button restores width'
     # Switch scope before selection. The two test folders share a name but not a path.
     $window.Click(94,204)
     Wait-XuanState 'folders=2 count=5 grid=true selected=0' 'restrict to one source'

@@ -96,25 +96,6 @@ impl Ui<'_> {
         }
     }
 
-    pub(super) fn settings_switch(
-        &mut self,
-        r: Rect,
-        a: Action,
-        icon: Icon,
-        label: &str,
-        on: bool,
-    ) {
-        self.show(r, a, MenuItem::new(icon, label, "", TEXT));
-        let track = rect(r.r() - 44., r.cy() - 9., 34., 18.);
-        self.c
-            .rounded(track, 9., if on { ACCENT } else { SWITCH_OFF });
-        self.c.circle(
-            pt(track.x + if on { 25. } else { 9. }, track.cy()),
-            6.5,
-            if on { DARK } else { 0xf5f5f6 },
-        );
-    }
-
     pub(super) fn settings(&mut self) {
         let r = self.popover(self.m.menu_pos.x - 302., BAR - 3., 328., 339.);
         let section = |dy| rect(r.x + 18., r.y + dy, r.w - 36., 24.);
@@ -126,12 +107,10 @@ impl Ui<'_> {
             IconButton::new(Icon::Close, 15.),
         );
         self.c.text(section(44.), "选片", 12., true, MUTED, Left);
-        self.settings_switch(
+        self.show(
             row(69.),
             Action::ToggleAdvance,
-            Icon::Bolt,
-            "标记后自动前进",
-            self.m.prefs.auto_advance,
+            Switch::new(Icon::Bolt, "标记后自动前进", self.m.prefs.auto_advance),
         );
         self.c.text(
             rect(r.r() - 108., r.y + 69., 41., 36.),
@@ -145,12 +124,10 @@ impl Ui<'_> {
             .fill(rect(r.x + 18., r.y + 112., r.w - 36., 1.), LINE);
         self.c.text(section(119.), "存储", 12., true, MUTED, Left);
         let cache = self.m.prefs.cache_grid;
-        self.settings_switch(
+        self.show(
             row(145.),
             Action::ToggleCache,
-            Icon::Grid,
-            "缓存网格缩略图",
-            cache,
+            Switch::new(Icon::Grid, "缓存网格缩略图", cache),
         );
         let card = rect(r.x + 16., r.y + 187., r.w - 32., 90.);
         self.c.rounded(card, 8., RAISED);
@@ -163,13 +140,10 @@ impl Ui<'_> {
         };
         self.c.text(line, &usage, 12., false, MUTED, Right);
         let track = rect(line.x, card.y + 39., line.w, 4.);
-        self.c.rounded(track, 2., BORDER);
         let n = self.m.cache_bytes.unwrap_or_default();
-        if n > 0 {
-            let width = (n.min(LIMIT) as f32 * track.w / LIMIT as f32).max(3.);
-            self.c
-                .rounded(rect(track.x, track.y, width, track.h), 2., ACCENT);
-        }
+        ProgressBar::new(n, LIMIT, BORDER, ACCENT)
+            .min_width(3.)
+            .draw(self.c, track);
         let note = line.shift(0., 48.);
         self.c.text(
             note,

@@ -1,15 +1,17 @@
 //! Internal, immediate-mode UI components. Controls are composed each frame
 //! in logical pixels and painted in order on the existing native canvas.
 mod button;
+mod controls;
 mod layout;
 mod menu;
 mod overlay;
-pub(super) use menu::{MenuItem, Popover};
-pub(super) use overlay::{Dialog, Toast, Tooltip, estimated};
 
 use crate::{geometry::Rect, paint::Canvas};
 pub(super) use button::{Button, ButtonFace, IconButton};
+pub(super) use controls::{ProgressBar, Slider, Switch};
 pub(super) use layout::{Column, Row, Stack};
+pub(super) use menu::{MenuItem, Popover};
+pub(super) use overlay::{Dialog, Toast, Tooltip, estimated};
 
 /// The view binds an action and supplies input state. Components only draw,
 /// so they cannot change the active photo, write files or run application jobs.

@@ -446,7 +446,12 @@ pub struct Model {
 }
 
 impl Model {
-    pub fn new(prefs: Preferences, wakeup: impl Fn() + Send + Sync + 'static) -> Self {
+    pub fn new(mut prefs: Preferences, wakeup: impl Fn() + Send + Sync + 'static) -> Self {
+        prefs.grid_width = if prefs.grid_width.is_finite() {
+            GRID_WIDTH.clamp(prefs.grid_width)
+        } else {
+            DEFAULT_GRID_WIDTH
+        };
         let light = prefs.theme == Theme::Light;
         Self {
             prefs,
@@ -935,7 +940,7 @@ impl Model {
     }
     pub fn resize_grid(&mut self, change: f32) {
         let old = self.grid_layout();
-        self.prefs.grid_width = (self.prefs.grid_width + change).clamp(136., 380.);
+        self.prefs.grid_width = GRID_WIDTH.clamp(self.prefs.grid_width + change);
         self.anchor_grid(&old);
         self.request(false);
     }
@@ -944,8 +949,11 @@ impl Model {
         let w = (s.w - 2. * RAIL).max(1.);
         let length = (self.review.len() as f32 * STRIDE).max(1.);
         let thumb = (w * w / length).clamp(44f32.min(w), w);
-        let x = RAIL
-            + (w - thumb) * self.strip_offset / self.layout().strip_max(self.review.len()).max(1.);
+        let x = Scale::new(0., self.layout().strip_max(self.review.len())).position(
+            self.strip_offset,
+            RAIL,
+            w - thumb,
+        );
         rect(x, s.b() - 14., thumb, 3.)
     }
     pub fn scroll_rect(&self) -> Rect {
@@ -954,7 +962,7 @@ impl Model {
         let h = (view.h * view.h / (view.h + grid.max)).clamp(32f32.min(view.h), view.h);
         rect(
             view.r() - 10.,
-            view.y + (view.h - h) * grid.scroll / grid.max.max(1.),
+            Scale::new(0., grid.max).position(grid.scroll, view.y, view.h - h),
             4.,
             h,
         )

@@ -359,15 +359,18 @@ impl App {
             Action::Scrub => {
                 let l = self.m.layout();
                 let handle = self.m.scrub_rect();
-                let track = (l.strip.w - 2. * xuan::geometry::RAIL - handle.w).max(1.);
-                let fraction = (p.x - xuan::geometry::RAIL - self.grab) / track;
-                self.m.strip_offset = fraction.clamp(0., 1.) * l.strip_max(self.m.review.len());
+                let margin = xuan::geometry::RAIL;
+                self.m.strip_offset = Scale::new(0., l.strip_max(self.m.review.len())).value_at(
+                    p.x - self.grab,
+                    margin,
+                    l.strip.w - 2. * margin - handle.w,
+                );
                 self.m.request(self.m.refined);
                 self.invalidate();
             }
             Action::ScaleGrid if self.m.grid => {
                 let r = self.m.grid_scale_rect();
-                let to = 136. + 244. * ((p.x - r.x) / r.w.max(1.)).clamp(0., 1.);
+                let to = GRID_WIDTH.value_at(p.x, r.x, r.w);
                 if (self.m.prefs.grid_width - to).abs() >= 0.5 {
                     self.m.resize_grid(to - self.m.prefs.grid_width);
                     self.mark_dirty();
@@ -376,9 +379,11 @@ impl App {
             }
             Action::GridScroll => {
                 let grid = self.m.grid_layout();
-                let track = (grid.view.h - self.m.scroll_rect().h).max(1.);
-                self.m.grid_offset =
-                    ((p.y - grid.view.y - self.grab) / track).clamp(0., 1.) * grid.max;
+                self.m.grid_offset = Scale::new(0., grid.max).value_at(
+                    p.y - self.grab,
+                    grid.view.y,
+                    grid.view.h - self.m.scroll_rect().h,
+                );
                 self.m.request(false);
                 self.invalidate();
             }

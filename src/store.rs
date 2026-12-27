@@ -87,7 +87,7 @@ impl Default for Preferences {
             auto_advance: false,
             pace: Pace::default(),
             order: Default::default(),
-            grid_width: 226.,
+            grid_width: crate::geometry::DEFAULT_GRID_WIDTH,
             cache_grid: true,
             sidebar: true,
             maximized: false,

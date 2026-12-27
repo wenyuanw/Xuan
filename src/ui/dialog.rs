@@ -14,15 +14,7 @@ impl Ui<'_> {
                 Left,
             );
             let track = rect(r.x + 26., r.y + 73., r.w - 52., 4.);
-            self.c.rounded(track, 2., HOVER);
-            let pct = done as f32 / op.total.max(1) as f32;
-            if pct > 0. {
-                self.c.rounded(
-                    rect(track.x, track.y, track.w * pct.min(1.), 4.),
-                    2.,
-                    ACCENT,
-                );
-            }
+            ProgressBar::new(done as u64, op.total as u64, HOVER, ACCENT).draw(self.c, track);
             self.c.text(
                 rect(track.x, track.y + 9., track.w, 25.),
                 &format!("{} / {} 个文件", count(done), count(op.total)),

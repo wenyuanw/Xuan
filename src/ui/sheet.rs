@@ -129,23 +129,14 @@ impl Ui<'_> {
         let large = rect(r.r() + 4., y, 29., 30.);
         self.show(small, Action::GridSmaller, IconButton::new(Icon::Grid, 13.));
         self.show(large, Action::GridLarger, IconButton::new(Icon::Grid, 18.));
-        if r.w > 0. {
-            let pos = r.x + (self.m.prefs.grid_width - 136.) * r.w / 244.;
-            self.hit(r.inset(-3., 0.), Action::ScaleGrid);
-            self.c
-                .rounded(rect(r.x, r.cy() - 1.25, r.w, 2.5), 1.25, LINE);
-            self.c
-                .rounded(rect(r.x, r.cy() - 1.25, pos - r.x, 2.5), 1.25, JADE);
-            self.c.circle(
-                pt(pos, r.cy()),
-                if self.hot(Action::ScaleGrid) {
-                    6.5
-                } else {
-                    5.5
-                },
-                JADE,
-            );
-        }
+        self.show(
+            r,
+            Action::ScaleGrid,
+            Slider {
+                scale: GRID_WIDTH,
+                value: self.m.prefs.grid_width,
+            },
+        );
     }
 
     fn scope_row(
@@ -279,14 +270,7 @@ impl Ui<'_> {
             Right,
         );
         let bar = rect(24., row.b() + 57., side - 48., 2.5);
-        self.c.rounded(bar, 1.25, LINE);
-        if done > 0 && total > 0 {
-            self.c.rounded(
-                rect(bar.x, bar.y, bar.w * done as f32 / total as f32, bar.h),
-                1.25,
-                JADE,
-            );
-        }
+        ProgressBar::new(done as u64, total as u64, LINE, JADE).draw(self.c, bar);
         row.y = row.b() + 69.;
         for (f, name, ico, n) in filters {
             self.scope_row(row, Action::Filter(f), name, ico, n, f == review.filter);

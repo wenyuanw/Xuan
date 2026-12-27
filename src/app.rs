@@ -11,7 +11,7 @@ use windows::Win32::{
 use xuan::{
     decode::{Apartment, Level},
     files::Progress,
-    geometry::{Point, pt},
+    geometry::{GRID_WIDTH, Point, Scale, pt},
     loader::Key,
     model::{Action, Modal, Model, Operation, Scope, Target, XmpScope},
     paint::{Canvas, HardwareTarget},
@@ -93,11 +93,7 @@ pub struct App {
 impl App {
     pub fn new(hwnd: HWND, mut paths: Vec<PathBuf>) -> Self {
         let store = Store::local();
-        let mut prefs = store.preferences();
-        if !prefs.grid_width.is_finite() {
-            prefs.grid_width = 226.;
-        }
-        prefs.grid_width = prefs.grid_width.clamp(136., 380.);
+        let prefs = store.preferences();
         let grid = paths.first().is_some_and(|p| p.as_os_str() == "--grid");
         if grid {
             paths.remove(0);

@@ -59,12 +59,9 @@ impl Ui<'_> {
                 Right,
             );
             let track = rect(r.x + 18., r.y + 89., r.w - 36., 5.);
-            self.c.rounded(track, 2.5, HOVER);
-            if done > 0 {
-                let w = track.w * done.min(n) as f32 / n.max(1) as f32;
-                self.c
-                    .rounded(rect(track.x, track.y, w.max(4.), track.h), 2.5, JADE);
-            }
+            ProgressBar::new(done as u64, n as u64, HOVER, JADE)
+                .min_width(4.)
+                .draw(self.c, track);
             self.c.text(
                 line(107.),
                 "可关闭面板继续选片，翻片时分析会自动让行。",
@@ -222,12 +219,10 @@ impl Ui<'_> {
             );
             self.c
                 .fill(rect(r.x + 16., r.y + 209., r.w - 32., 1.), LINE);
-            self.settings_switch(
+            self.show(
                 rect(r.x + 8., r.y + 216., r.w - 16., 37.),
                 Action::StudyEyes,
-                Icon::Search,
-                "检测疑似闭眼    E",
-                !a.basic_only,
+                Switch::new(Icon::Search, "检测疑似闭眼    E", !a.basic_only),
             );
             self.show(
                 rect(r.x + 17., r.b() - 54., r.w - 34., 37.),
