@@ -107,6 +107,13 @@ function Invoke-XuanBenchmark([string]$Album,[string]$Binary,[scriptblock]$RunTe
         $exe=Join-Path $root 'Xuan-profile.exe'
         Copy-Item -LiteralPath $Binary -Destination $exe
         if ((Get-FileHash -LiteralPath $exe).Hash -ne (Get-FileHash -LiteralPath $Binary).Hash) {throw 'Executable mismatch'}
+        # A self-built EXE can run without LibRaw. Reproduce the shipped
+        # camera fallback when the pinned decoder accompanies this binary.
+        $vendor=Join-Path (Split-Path -Parent (Get-Item -LiteralPath $Binary).FullName) 'Xuan.LibRaw.dll'
+        if(Test-Path -LiteralPath $vendor -PathType Leaf){
+            if((Get-FileHash -LiteralPath $vendor).Hash -ne '2C4DF36D9011267FD3FFD5C23E80D69D5F42C3D503F03AC02448F5C8A7FE0FA2'){throw 'Unexpected camera library'}
+            Copy-Item -LiteralPath $vendor -Destination (Join-Path $root 'Xuan.LibRaw.dll')
+        }
         Write-Output "Output: $root"
         $env:TEMP=$root
         $env:TMP=$root

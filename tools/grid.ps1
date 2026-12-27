@@ -1,4 +1,4 @@
-# Measure G to the first complete, settled contact sheet. Launch a fresh
+# Measure the Grid button to the first settled contact sheet. Launch a fresh
 # process per sample. Reuse only the isolated profile's thumbnail directory.
 param(
     [Parameter(Mandatory=$true)][string]$Album,
@@ -26,8 +26,13 @@ Invoke-XuanBenchmark $Album $Binary {
             Wait-XuanFrame '(?m)^0,(Fast|Fit|Full),'
             if($pass -eq 0){Write-Host $handle.Size()}
             Start-Sleep -Milliseconds 800
+            # The explicit Grid button is idempotent, independent of the
+            # current desktop's modifier state. Use the actual window width.
+            if ($handle.Size() -notmatch '^(\d+) x'){throw 'Missing client size'}
+            $width=[int]$Matches[1]/$handle.Scale
+            $x=$width/2+$(if($width -ge 1090){78}else{42})
             $timer=[Diagnostics.Stopwatch]::StartNew()
-            $handle.Key(71)
+            $handle.Click($x,29)
             do {
                 $state=[regex]::Matches((Read-XuanLog $log),'(?m)^state .*')[-1].Value
                 if($state -match 'grid=true .*grid_hits=(\d+) grid_ready=true .*tiles=\d+,\d+,\d+,\d+'){
