@@ -52,7 +52,7 @@ fn main() {
         .add_string("ProductName", "Xuan")
         .add_string("OriginalFilename", "Xuan.exe")
         .add_string("FileDescription", "Xuan · Photo Viewer")
-        .add_manifest(include_str!("assets/xuan.manifest").to_owned())
+        .add_manifest(include_str!("assets/xuan.manifest").replace("\r\n", "\n"))
         .compile_to_res()
         .data;
     let ico = include_bytes!("assets/xuan-a5.ico");

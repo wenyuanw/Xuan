@@ -17,8 +17,18 @@ try {
             Copy-Item -LiteralPath $src.FullName -Destination $dst
         }
     }
-    $arg = ConvertTo-Json -InputObject ("dlltool=" + (Join-Path $tools 'llvm-dlltool.exe'))
-    $config = "# Xuan local LLVM path" + [Environment]::NewLine + "[target.x86_64-pc-windows-gnu]" + [Environment]::NewLine + 'rustflags = ["-C", ' + $arg + ', "-C", "linker=rust-lld", "-C", "linker-flavor=ld.lld"]'
+    # Rust embeds source locations from dependencies in panic messages. Keep
+    # the builder's user name and checkout paths out of distributed programs.
+    $cargoHome = if ($env:CARGO_HOME) { [IO.Path]::GetFullPath($env:CARGO_HOME) } else { Join-Path $HOME '.cargo' }
+    $flags = @(
+        '-C', ('dlltool=' + (Join-Path $tools 'llvm-dlltool.exe')),
+        '-C', 'linker=rust-lld', '-C', 'linker-flavor=ld.lld',
+        '-C', 'link-arg=--no-insert-timestamp',
+        '--remap-path-scope=macro,object,debuginfo',
+        "--remap-path-prefix=$cargoHome=/cargo",
+        "--remap-path-prefix=$PSScriptRoot=/xuan"
+    )
+    $config = "# Xuan local LLVM path" + [Environment]::NewLine + "[target.x86_64-pc-windows-gnu]" + [Environment]::NewLine + 'rustflags = ' + (ConvertTo-Json -InputObject $flags -Compress)
     $path = Join-Path $PSScriptRoot '.cargo\config.toml'
     if (!(Test-Path -LiteralPath $path) -or (Get-Content -LiteralPath $path -First 1) -in @('# Xuan local LLVM path','# Luma local LLVM path')) {
         [IO.File]::WriteAllText($path, $config, [Text.UTF8Encoding]::new($false))

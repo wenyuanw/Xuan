@@ -28,6 +28,13 @@ public static class Resources {
 '@
     }
     $exe=Get-Item -LiteralPath 'dist\Xuan.exe'
+    $raw=[IO.File]::ReadAllBytes($exe.FullName)
+    $strings=[Text.Encoding]::UTF8.GetString($raw).Replace([string][char]0,'')
+    $project=(Split-Path -Parent $PSScriptRoot).TrimEnd('\') + '\'
+    if ($strings -match '[A-Z]:[\\/]Users[\\/]' -or $strings -match [Regex]::Escape($project)) {
+        throw 'Build-machine path embedded in EXE. Rebuild with build.ps1.'
+    }
+    Write-Output 'OK no local Windows user paths in the executable'
     if($exe.VersionInfo.ProductName -cne 'Xuan' -or $exe.VersionInfo.OriginalFilename -cne $exe.Name){throw 'Incorrect EXE identity'}
     $mod=[XuanNativeTests.Resources]::LoadLibraryEx($exe.FullName,[IntPtr]::Zero,0x22)
     if ($mod -eq [IntPtr]::Zero){throw 'Could not open executable resources'}
