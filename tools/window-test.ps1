@@ -89,6 +89,9 @@ public class Window {
     // Fixed-rate posts do not slow down in response to the UI thread. Time
     // through observation of the flushed CSV, including queueing + polling.
     public double[] Stream(string log,int[] route,int hz,bool backtrack) {
+        return Stream(log,route,hz,backtrack,false);
+    }
+    public double[] Stream(string log,int[] route,int hz,bool backtrack,bool sideButtons) {
         Check();
         int count=route.Length-1;
         bool reverse=route[0]>route[1];
@@ -117,11 +120,21 @@ public class Window {
                     double now=(System.Diagnostics.Stopwatch.GetTimestamp()-start)/ticks;
                     if(sent<count && now>=next) {
                         Check();
-                        int code=route[sent+1]<route[sent] ? 37 : 39;
+                        bool left=route[sent+1]<route[sent];
                         result[2*sent]=(System.Diagnostics.Stopwatch.GetTimestamp()-start)/ticks;
-                        if(!PostMessage(hwnd,0x100,(IntPtr)code,(IntPtr)1) ||
-                           !PostMessage(hwnd,0x101,(IntPtr)code,(IntPtr)unchecked((int)0xc0000001)))
-                            throw new Exception("Input delivery failed");
+                        if(sideButtons) {
+                            // WM_XBUTTONDOWN / UP. Exercise the native side buttons
+                            // independently of the keyboard's modifier state.
+                            int button=(left ? 1 : 2)<<16;
+                            if(!PostMessage(hwnd,0x020b,(IntPtr)(button|(left ? 32 : 64)),IntPtr.Zero) ||
+                               !PostMessage(hwnd,0x020c,(IntPtr)button,IntPtr.Zero))
+                                throw new Exception("Mouse input delivery failed");
+                        } else {
+                            int code=left ? 37 : 39;
+                            if(!PostMessage(hwnd,0x100,(IntPtr)code,(IntPtr)1) ||
+                               !PostMessage(hwnd,0x101,(IntPtr)code,(IntPtr)unchecked((int)0xc0000001)))
+                                throw new Exception("Key input delivery failed");
+                        }
                         sent++;
                         next=Math.Max(next+period,now+period*0.8);
                     }

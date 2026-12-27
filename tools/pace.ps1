@@ -4,6 +4,7 @@ param(
     [Parameter(Mandatory=$true)][string]$Album,
     [string]$Binary="dist\Xuan.exe",
     [ValidateRange(2,120)][int]$Seconds=10,
+    [ValidateNotNullOrEmpty()][ValidateSet('3','6','12')][int[]]$Rates=@(3,6,12),
     [switch]$Compare
 )
 . (Join-Path $PSScriptRoot 'bench-common.ps1')
@@ -20,7 +21,7 @@ function Wait-PlaybackState([string]$Pattern) {
 }
 
 Invoke-XuanBenchmark $Album $Binary {
-    $summary=foreach ($rate in @(3,6,12)) {
+    $summary=foreach ($rate in ($Rates | Select-Object -Unique)) {
         $pace=switch($rate) {3 {'Slow'} 6 {'Normal'} 12 {'Fast'}}
         $theme=if($Compare){'Dark'}else{'Light'}
         $env:LOCALAPPDATA="$root\local-$rate"
@@ -71,16 +72,16 @@ Invoke-XuanBenchmark $Album $Binary {
         if ($times.Count -lt 2) {throw 'Insufficient playback samples'}
         $ticks=[Diagnostics.Stopwatch]::Frequency
         $gaps=for ($i=1;$i -lt $times.Count;$i++) {
-            [math]::Round(1000.0*($times[$i]-$times[$i-1])/$ticks,2)
+            1000.0*($times[$i]-$times[$i-1])/$ticks
         }
         $stats=Measure-XuanDistribution 'Preview interval (ms)' $gaps
-        $errors=foreach ($gap in $gaps) { [math]::Round([math]::Abs($gap-1000.0/$rate),2) }
+        $errors=foreach ($gap in $gaps) { [math]::Abs($gap-1000.0/$rate) }
         $errorStats=Measure-XuanDistribution 'Absolute interval error (ms)' $errors
         [PSCustomObject]@{
             TargetHz=$rate; Submitted=$times.Count; Requested=$n
             EffectiveHz=[math]::Round(($times.Count-1)*$ticks/($times[-1]-$times[0]),3)
-            MedianMs=$stats.Median; P95Ms=$stats.P95; MaxMs=$stats.Max
-            P95AbsErrorMs=$errorStats.P95
+            MedianMs=$stats.Median; P95Ms=[math]::Round($stats.P95,2); MaxMs=[math]::Round($stats.Max,2)
+            P95AbsErrorMs=[math]::Round($errorStats.P95,2)
             GapsOver1p5x=@($gaps | Where-Object {$_ -gt 1500/$rate}).Count
         }
     }

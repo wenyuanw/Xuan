@@ -15,7 +15,8 @@ param(
     [switch]$Backtrack,
     [switch]$DiskTest,
     [switch]$NoAhead,
-    [ValidateRange(-1,5000)][int]$InterruptRawMs=-1
+    [ValidateRange(-1,5000)][int]$InterruptRawMs=-1,
+    [switch]$SideButtons
 )
 if ($Light -and $Dark) {throw 'Choose either Light or Dark'}
 if ($NoAhead -and !$DiskTest) {throw 'NoAhead requires DiskTest'}
@@ -76,6 +77,7 @@ Invoke-XuanBenchmark $Album $Binary {
     }
     if($DiskTest -and (Read-XuanLog $log) -notmatch 'unbuffered=\d+ fallback=\d+ forced=true') {throw 'DiskTest requires --features disk-bench with forced reads enabled'}
     Write-Output $handle.Size()
+    if ($SideButtons) {Write-Output 'Input: mouse side buttons'} else {Write-Output 'Input: arrow keys'}
     if($Backtrack){Write-Output 'Backtrack 12/4. Only previews observed before the next key count.'}
     $passes=@('Forward')
     if($Reverse) {$passes+='Reverse'}
@@ -88,7 +90,7 @@ Invoke-XuanBenchmark $Album $Binary {
         $child.Refresh()
         $cpu=$child.TotalProcessorTime.TotalMilliseconds
         $before=[XuanNativeTests.Window]::CpuSample()
-        $data=$handle.Stream($csv,$route,$Hz,[bool]$Backtrack)
+        $data=$handle.Stream($csv,$route,$Hz,[bool]$Backtrack,[bool]$SideButtons)
         $after=[XuanNativeTests.Window]::CpuSample()
         $system=[math]::Round(100*(1-($after[0]-$before[0])/($after[1]-$before[1])),1)
         $child.Refresh()
@@ -102,6 +104,8 @@ Invoke-XuanBenchmark $Album $Binary {
             $submitDelay=if($submitted -ge 0){[math]::Round($submitted-$data[2*$i],3)}
             [PSCustomObject]@{id=$id; request_ms=[math]::Round($data[2*$i],3); observed_ms=[math]::Round($data[2*$i+1],3); latency_ms=$delay; submit_latency_ms=$submitDelay}
         }
+        # Retain timings for diagnosis even if the final position check fails.
+        $rows | Export-Csv -NoTypeInformation -LiteralPath "$root\stream-$pass.csv"
         $valid=@($rows | Where-Object {$_.observed_ms -ge 0})
         $onTime=@($valid | Where-Object {$_.latency_ms -lt 1000/$Hz}).Count
         $state=Read-XuanLog $log
@@ -136,7 +140,6 @@ Invoke-XuanBenchmark $Album $Binary {
         $spacing=for($i=1;$i -lt $Frames;$i++) { [math]::Round($data[2*$i]-$data[2*$i-2],3) }
         Measure-XuanDistribution 'Time between requests (ms)' $spacing | Format-Table -AutoSize
         Get-XuanMemory $pass | Format-Table -AutoSize
-        $rows | Export-Csv -NoTypeInformation -LiteralPath "$root\stream-$pass.csv"
         Start-Sleep -Milliseconds 500
     }
 }
