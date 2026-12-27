@@ -11,9 +11,9 @@ pub struct Switch<'a> {
 }
 
 impl<'a> Switch<'a> {
-    pub fn new(icon: Icon, label: &'a str, on: bool) -> Self {
+    pub fn new(icon: Icon, label: &'a str, key: &'a str, on: bool) -> Self {
         Self {
-            row: MenuItem::new(icon, label, "", TEXT),
+            row: MenuItem::new(icon, label, key, TEXT),
             on,
         }
     }
@@ -21,14 +21,23 @@ impl<'a> Switch<'a> {
 
 impl Component for Switch<'_> {
     fn draw(self, c: &mut Canvas, r: Rect, state: State) {
-        self.row.draw(c, r, state);
+        self.row.draw_row(c, r, state, 47.);
         let track = rect(r.r() - 44., r.cy() - 9., 34., 18.);
         let on = self.on;
-        c.rounded(track, 9., if on { ACCENT } else { SWITCH_OFF });
+        let track_color = match state {
+            State::Disabled => LINE,
+            _ if on => ACCENT,
+            _ => SWITCH_OFF,
+        };
+        c.rounded(track, 9., track_color);
         c.circle(
             pt(track.x + if on { 25. } else { 9. }, track.cy()),
             6.5,
-            if on { DARK } else { 0xf5f5f6 },
+            match state {
+                State::Disabled => DIM,
+                _ if on => DARK,
+                _ => 0xf5f5f6,
+            },
         );
     }
 }

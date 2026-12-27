@@ -110,15 +110,7 @@ impl Ui<'_> {
         self.show(
             row(69.),
             Action::ToggleAdvance,
-            Switch::new(Icon::Bolt, "标记后自动前进", self.m.prefs.auto_advance),
-        );
-        self.c.text(
-            rect(r.r() - 108., r.y + 69., 41., 36.),
-            "A",
-            12.,
-            false,
-            MUTED,
-            Right,
+            Switch::new(Icon::Bolt, "标记后自动前进", "A", self.m.prefs.auto_advance),
         );
         self.c
             .fill(rect(r.x + 18., r.y + 112., r.w - 36., 1.), LINE);
@@ -127,7 +119,7 @@ impl Ui<'_> {
         self.show(
             row(145.),
             Action::ToggleCache,
-            Switch::new(Icon::Grid, "缓存网格缩略图", cache),
+            Switch::new(Icon::Grid, "缓存网格缩略图", "", cache),
         );
         let card = rect(r.x + 16., r.y + 187., r.w - 32., 90.);
         self.c.rounded(card, 8., RAISED);

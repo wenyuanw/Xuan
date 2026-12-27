@@ -222,7 +222,7 @@ impl Ui<'_> {
             self.show(
                 rect(r.x + 8., r.y + 216., r.w - 16., 37.),
                 Action::StudyEyes,
-                Switch::new(Icon::Search, "检测疑似闭眼    E", !a.basic_only),
+                Switch::new(Icon::Search, "检测疑似闭眼", "E", !a.basic_only),
             );
             self.show(
                 rect(r.x + 17., r.b() - 54., r.w - 34., 37.),

@@ -23,18 +23,27 @@ impl<'a> MenuItem<'a> {
             tint,
         }
     }
-}
 
-impl Component for MenuItem<'_> {
-    fn draw(self, c: &mut Canvas, r: Rect, state: State) {
+    /// Share the whole-row highlight with the switch. Reserve its trailing
+    /// control before laying out text so long labels cannot run under it.
+    pub(super) fn draw_row(self, c: &mut Canvas, r: Rect, state: State, trailing: f32) {
         ButtonFace::plain(6.).draw(c, r, state);
-        let ink = if state == State::Disabled {
-            DIM
-        } else {
-            self.tint
+        let r = Rect {
+            w: (r.w - trailing).max(0.),
+            ..r
+        };
+        let ink = match state {
+            State::Disabled => DIM,
+            State::Pressed if self.tint == DANGER => DANGER_HOVER,
+            _ => self.tint,
         };
         c.icon(rect(r.x + 8., r.y, 24., r.h), self.icon, 17., ink);
-        let reserve = if self.key.is_empty() { 7. } else { 98. };
+        let key_width = (r.w - 41. - 12.).clamp(0., 86.);
+        let reserve = if self.key.is_empty() {
+            7.
+        } else {
+            key_width + 12.
+        };
         c.text(
             rect(r.x + 41., r.y, (r.w - 41. - reserve).max(0.), r.h),
             self.label,
@@ -43,16 +52,26 @@ impl Component for MenuItem<'_> {
             ink,
             Left,
         );
-        if !self.key.is_empty() {
+        if !self.key.is_empty() && key_width > 0. {
             c.text(
-                rect(r.r() - 98., r.y, 86., r.h),
+                rect(r.r() - reserve, r.y, key_width, r.h),
                 self.key,
                 12.,
                 false,
-                MUTED,
+                if matches!(state, State::Hovered | State::Pressed) {
+                    TEXT
+                } else {
+                    MUTED
+                },
                 Right,
             );
         }
+    }
+}
+
+impl Component for MenuItem<'_> {
+    fn draw(self, c: &mut Canvas, r: Rect, state: State) {
+        self.draw_row(c, r, state, 0.);
     }
 }
 

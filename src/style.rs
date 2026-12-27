@@ -27,7 +27,11 @@ pub const BORDER: u32 = 0x44454a;
 pub const WELL: u32 = 0x101115;
 pub const ACTIVE_TAB: u32 = 0x34353b;
 pub const ACCENT_HOVER: u32 = 0xffcf96;
+pub const ACCENT_PRESSED: u32 = 0xffac4c;
+pub const JADE_HOVER: u32 = 0x9fedd4;
+pub const JADE_PRESSED: u32 = 0x65cbab;
 pub const DANGER_HOVER: u32 = 0xff9a93;
+pub const DANGER_PRESSED: u32 = 0xf07069;
 pub const SWITCH_OFF: u32 = 0x51525a;
 pub const SCRIM: u32 = 0x9e050608;
 pub const SHADOW: u32 = 0x38000000;
@@ -98,7 +102,11 @@ impl Palette {
             0xffffff => 0x293242,
             0x3a2712 => 0xfff9eb,
             ACCENT_HOVER => 0x944205,
+            ACCENT_PRESSED => 0x813806,
+            JADE_HOVER => 0x184e3a,
+            JADE_PRESSED => 0x133f2f,
             DANGER_HOVER => 0x992532,
+            DANGER_PRESSED => 0x85202d,
             other => other,
         };
         c & 0xff000000 | rgb

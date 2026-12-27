@@ -80,8 +80,8 @@ fn render(c: &mut Canvas, theme: Palette) -> windows::core::Result<()> {
         rect(settings.x + 12., settings.y + 50., settings.w - 24., 84.),
         4.,
     );
-    Switch::new(Icon::Bolt, "标记后自动前进", false).draw(c, rows.take(40.), Idle);
-    Switch::new(Icon::Grid, "缓存网格缩略图", true).draw(c, rows.take(40.), Idle);
+    Switch::new(Icon::Bolt, "标记后自动前进", "A", false).draw(c, rows.take(40.), Idle);
+    Switch::new(Icon::Grid, "缓存网格缩略图", "", true).draw(c, rows.take(40.), Idle);
     let line = rect(settings.x + 22., settings.y + 150., settings.w - 44., 30.);
     c.text(line, "缩略图大小", 13., false, TEXT, Left);
     Slider {
