@@ -76,12 +76,12 @@ Remove-Item -LiteralPath Env:XUAN_CHECK_LAYOUTS
 | `selection.ps1` | 用合成样片验证回看、评分、排序、筛选、XMP、缓存、分组和手动选片 |
 | `smoke.ps1`、`interaction.ps1` | 在独立设置目录运行原生交互测试，包括多文件夹拖放、框选、连翻、网格选择、对照缩放、外观和重启。只有指定 `-CheckRecycle` 才会将测试生成的图片移入回收站 |
 | `probe` | 快速预览、全尺寸内嵌图，以及原生与 Windows 的 RAW 解码 |
-| `preview` | 设置 `XUAN_CHECK_LAYOUTS` 时，在内存中检查 222 种布局的按钮位置。至少需要两组照片 |
+| `preview` | 设置 `XUAN_CHECK_LAYOUTS` 时，在内存中检查深浅色、菜单、网格和工具栏的点击区域。至少需要两组照片，四组以上覆盖全部 294 项 |
 | `stream.ps1` | 每秒 60 次输入、往返各 600 次。对照测试需要至少 603 组照片 |
 | `pace.ps1` | 使用应用内的 `S` 键连翻，记录预览提交间隔。每档 10 秒的测试需至少 123 组照片，前 121 组应可正常显示 |
 | `grid.ps1` | 交替测量关闭缓存与重新打开已缓存网格的时间 |
 
-**截图与测试数据**　未设置 `XUAN_CHECK_LAYOUTS` 时，`preview` 会将包含相册照片的界面截图写入 `target\preview`。请勿随发布包分发。首页截图仅使用[公开样片](PHOTOS.md)。
+**截图与测试数据**　设置 `XUAN_PREVIEW_GUIDE` 可生成单张、回看、对照和网格截图。`XUAN_PREVIEW_MENUS` 用于检查外观、设置、筛选、整理、选区等菜单。未设置 `XUAN_CHECK_LAYOUTS` 时，`preview` 会将包含相册照片的界面截图写入 `target\preview`。请勿随发布包分发。首页截图仅使用[公开样片](PHOTOS.md)。
 
 `stream`、`pace`、`grid`、`benchmark` 和 `sensor` 在独立的临时 Windows 桌面和设置目录运行，不切换用户桌面。若无法创建桌面对象，脚本会在显示相册前停止。测试条件、计时口径及结果见[性能实测](../PERFORMANCE.md)。
 
