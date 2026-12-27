@@ -30,6 +30,8 @@ const FULL_HIDE: usize = 5;
 const PROGRESS: usize = 6;
 const SCROLL: usize = 7;
 const MARQUEE: usize = 8;
+const INITIAL_PAINT: usize = 9;
+const DISPLAY_TIMEOUT: usize = 10;
 
 #[derive(Default)]
 pub enum Effect {
@@ -360,6 +362,8 @@ impl App {
             .is_ok()
         {
             self.gpu_pending = Some(rx);
+            self.m.warming_display = true;
+            self.timer(DISPLAY_TIMEOUT, 750);
         }
     }
 
@@ -367,17 +371,21 @@ impl App {
         let Some(rx) = self.gpu_pending.as_ref() else {
             return;
         };
-        let Ok(prepared) = rx.try_recv() else {
-            return;
+        let prepared = match rx.try_recv() {
+            Ok(result) => result,
+            Err(std::sync::mpsc::TryRecvError::Empty) => return,
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => None,
         };
         self.gpu_pending = None;
+        self.cancel_timer(DISPLAY_TIMEOUT);
+        self.m.warming_display = false;
         let (w, h) = self.pixel_size;
         if let Some(canvas) = prepared.and_then(|t| t.attach(w, h, self.m.dpi).ok()) {
             self.canvas = Some(canvas);
-            self.invalidate();
         } else {
             self.gpu_failures += 1;
         }
+        self.invalidate();
     }
 
     pub fn paint(&mut self) -> windows::core::Result<()> {
@@ -385,11 +393,43 @@ impl App {
         if w == 0 || h == 0 {
             return Ok(());
         }
+        // On a local album, allow the index event to reach the UI before
+        // painting the empty/loading state. Network folders still get feedback.
+        if self.canvas.is_none() && self.m.loading && win::uptime().as_millis() < 50 {
+            self.timer(INITIAL_PAINT, 50);
+            return Ok(());
+        }
+        if self.canvas.is_none() {
+            self.cancel_timer(INITIAL_PAINT);
+        }
         let started = Instant::now();
+        // A timeout or a failed GPU startup must leave a full-quality software
+        // surface. Pixel inspection and explicit RAW requests also bypass it.
+        let inspecting = self.m.zoom.active() || self.m.raw.is_some();
+        if (!self.m.warming_display || inspecting)
+            && let Some(c) = self.canvas.as_mut()
+            && c.dpi < self.m.dpi
+            && c.resize(w, h, self.m.dpi).is_err()
+        {
+            self.canvas = None;
+        }
         for retry in [false, true] {
             if self.canvas.is_none() {
-                self.canvas = Some(Canvas::software(self.hwnd, w, h, self.m.dpi)?);
                 self.prepare_device();
+                // During the short driver startup on a high-DPI screen, use
+                // one physical backing pixel per logical pixel. Input and
+                // layout stay in DIPs; never downgrade the fallback renderer.
+                let half = self.m.warming_display
+                    && !inspecting
+                    && self.m.dpi >= 2.0
+                    && w as u64 * h as u64 > 4_000_000;
+                self.canvas = Some(if half {
+                    Canvas::software(self.hwnd, w.div_ceil(2), h.div_ceil(2), self.m.dpi * 0.5)?
+                } else {
+                    Canvas::software(self.hwnd, w, h, self.m.dpi)?
+                });
+                // Decode completions may have arrived during Direct2D startup.
+                self.ready();
             }
             let canvas = self.canvas.as_mut().unwrap();
             let initialized = started.elapsed();
@@ -809,6 +849,11 @@ impl App {
             self.cancel_timer(id);
         }
         match id {
+            INITIAL_PAINT => self.invalidate(),
+            DISPLAY_TIMEOUT => {
+                self.m.warming_display = false;
+                self.invalidate();
+            }
             REFINE => {
                 if !self.m.grid && !self.m.loading {
                     self.m.request(true);

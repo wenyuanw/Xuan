@@ -195,6 +195,8 @@ pub struct Model {
     pub full_controls: bool,
     pub direction: isize,
     pub refined: bool,
+    pub warming_display: bool,
+    paging: bool,
 }
 
 impl Model {
@@ -229,10 +231,13 @@ impl Model {
             full_controls: true,
             direction: 1,
             refined: false,
+            warming_display: false,
+            paging: false,
         }
     }
     pub fn install(&mut self, catalog: Arc<Catalog>, review: Review, prefer_jpg: bool) {
         self.loader.reset();
+        self.paging = false;
         self.prefs.folders = catalog.paths();
         self.prefs.last_folder = self.prefs.folders.first().cloned().unwrap_or_default();
         self.marquee = None;
@@ -302,7 +307,11 @@ impl Model {
         if !self.zoom.active() {
             if let Some(f) = self.loader.get(key) {
                 let dest = self.layout().fitted(f.info.oriented());
-                if dest.w.max(dest.h) * self.dpi <= f.width.max(f.height) as f32 * 1.02 {
+                // Fit is already being decoded. Avoid uploading its large
+                // texture twice during the first software-to-GPU transition.
+                if self.warming_display
+                    || dest.w.max(dest.h) * self.dpi <= f.width.max(f.height) as f32 * 1.02
+                {
                     return Some((key, f));
                 }
             }
@@ -377,6 +386,7 @@ impl Model {
             return false;
         }
         self.direction = direction;
+        self.paging = true;
         self.changed();
         true
     }
@@ -393,6 +403,7 @@ impl Model {
             return false;
         }
         if previous != self.review.id() {
+            self.paging = true;
             self.changed();
         } else if self.review.filter != Filter::All {
             self.reveal();
@@ -538,7 +549,14 @@ impl Model {
                     add(i, Level::Strip);
                 }
             }
-            for d in [3, -2, 4, -3, 5, 6] {
+            // Keep only close neighbours on open. The first directional step
+            // widens the queue, while the next two images are already ready.
+            let ahead: &[isize] = if self.paging {
+                &[3, -2, 4, -3, 5, 6]
+            } else {
+                &[-2]
+            };
+            for &d in ahead {
                 if let Some(i) = pos.checked_add_signed(d * self.direction) {
                     add(i, Level::Fast);
                 }
