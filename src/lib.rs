@@ -13,4 +13,5 @@ pub mod review;
 mod sony;
 pub mod store;
 pub mod task;
+pub mod thumbnails;
 pub mod ui;

@@ -62,6 +62,8 @@ struct Queue {
 struct Shared {
     queue: Mutex<Queue>,
     disk: ReadPolicy,
+    grid: AtomicBool,
+    thumbs: std::sync::OnceLock<Arc<crate::thumbnails::Thumbnails>>,
     wake: Condvar,
 }
 
@@ -132,6 +134,26 @@ impl Pool {
                         let result = match (&mut decoder, cancel.as_deref()) {
                             (Ok(d), Some(token)) => {
                                 d.load_until(&work.photo.primary, key.level, token)
+                            }
+                            (Ok(d), None)
+                                if key.is_thumb() && shared.grid.load(Ordering::Relaxed) =>
+                            {
+                                let slot = shared.thumbs.get().and_then(|cache| {
+                                    cache
+                                        .ticket(&work.photo, key.level)
+                                        .map(|ticket| (cache, ticket))
+                                });
+                                if let Some(frame) =
+                                    slot.and_then(|(cache, ticket)| cache.get(d, ticket))
+                                {
+                                    Ok(frame)
+                                } else {
+                                    let frame = d.decode(&work.photo, false, key.level);
+                                    if let (Some((cache, ticket)), Ok(thumb)) = (slot, &frame) {
+                                        cache.enqueue(ticket, thumb);
+                                    }
+                                    frame
+                                }
                             }
                             (Ok(d), None) => match work.screen.as_ref().and_then(|s| {
                                 s.decode(d, &work.photo.primary, key.level, &shared.disk)
@@ -343,6 +365,12 @@ impl Loader {
             screens: HashMap::new(),
         }
     }
+    pub fn set_thumbnails(&self, cache: crate::thumbnails::Thumbnails) {
+        let _ = self.pool.shared.thumbs.set(Arc::new(cache));
+    }
+    pub fn thumbnails(&self) -> Option<&Arc<crate::thumbnails::Thumbnails>> {
+        self.pool.shared.thumbs.get()
+    }
     pub fn epoch(&self) -> u64 {
         self.epoch
     }
@@ -358,6 +386,7 @@ impl Loader {
         self.cache.reference = key;
     }
     pub fn set_view(&mut self, current: Option<Key>, grid: bool, sensor: Option<Level>) {
+        self.pool.shared.grid.store(grid, Ordering::Relaxed);
         self.cache.set_view(current, grid, sensor);
     }
     pub fn request(

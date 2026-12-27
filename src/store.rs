@@ -70,6 +70,7 @@ pub struct Preferences {
     pub pace: Pace,
     pub order: crate::order::Order,
     pub grid_width: f32,
+    pub cache_grid: bool,
     pub sidebar: bool,
     pub maximized: bool,
 }
@@ -87,6 +88,7 @@ impl Default for Preferences {
             pace: Pace::default(),
             order: Default::default(),
             grid_width: 226.,
+            cache_grid: true,
             sidebar: true,
             maximized: false,
         }
@@ -130,6 +132,9 @@ impl Store {
         Self { root }
     }
 
+    pub fn thumbnails(&self, enabled: bool) -> crate::thumbnails::Thumbnails {
+        crate::thumbnails::Thumbnails::new(self.root.join("grid-v1"), enabled)
+    }
     pub fn preferences(&self) -> Preferences {
         read(&self.root.join("preferences.json")).unwrap_or_default()
     }

@@ -459,6 +459,7 @@ impl Ui<'_> {
                     "图像来源",
                     match f.source {
                         Source::Companion => "同名 JPEG",
+                        Source::Thumbnail => "本机缩略图",
                         Source::Embedded => "内嵌 JPEG 预览",
                         Source::Sensor => "14 位 RAW · Xuan",
                         Source::Native if current.level.is_raw() => "系统 RAW 解码",

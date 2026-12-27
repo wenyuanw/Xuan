@@ -178,7 +178,7 @@ impl Ui<'_> {
     }
 
     pub(super) fn appearance(&mut self) {
-        let r = self.popover(self.m.menu_pos.x - 110., BAR - 4., 220., 166.);
+        let r = self.popover(self.m.menu_pos.x - 110., BAR - 4., 220., 255.);
         self.c.text(
             rect(r.x + 18., r.y + 6., 147., 31.),
             "外观",
@@ -222,6 +222,29 @@ impl Ui<'_> {
                 );
             }
         }
+        self.c
+            .fill(rect(r.x + 15., r.y + 163., r.w - 30., 1.), LINE);
+        let row = rect(r.x + 7., r.y + 170., r.w - 14., 38.);
+        self.menu_row(
+            row,
+            Action::ToggleCache,
+            Icon::Grid,
+            "本机网格缓存",
+            if self.m.prefs.cache_grid {
+                "开"
+            } else {
+                "关"
+            },
+            TEXT,
+        );
+        self.menu_row(
+            row.shift(0., 39.),
+            Action::ClearCache,
+            Icon::Refresh,
+            "清理缩略图缓存",
+            "",
+            TEXT,
+        );
     }
 
     pub(super) fn folders(&mut self, start: usize) {

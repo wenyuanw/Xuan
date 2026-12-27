@@ -56,6 +56,7 @@ pub enum Source {
     Sensor,
     Native,
     Companion,
+    Thumbnail,
 }
 
 #[derive(Debug)]
@@ -226,6 +227,19 @@ impl Decoder {
                     format!("无法解码图像 · {e}")
                 }
             })
+    }
+
+    pub(crate) fn cached_thumbnail(&self, data: &[u8], info: Info) -> Option<Frame> {
+        if !data.starts_with(b"\xff\xd8") {
+            return None;
+        }
+        let size = Index::parse(data, data.len() as u64).info;
+        if size.width == 0 || size.height == 0 || size.width.max(size.height) > 850 {
+            return None;
+        }
+        let mut f = Self::embedded(&self.factory, data, Level::GridFine, info).ok()?;
+        f.source = Source::Thumbnail;
+        Some(f)
     }
 
     fn embedded(

@@ -108,6 +108,8 @@ impl App {
         let mut m = Model::new(prefs, move || win::wake(window, win::WM_READY));
         m.grid = grid || (resume && m.prefs.grid_view);
         m.light = win::update_theme(hwnd, m.prefs.theme);
+        m.loader
+            .set_thumbnails(store.thumbnails(m.prefs.cache_grid));
         let worker = Worker::new(store, hwnd);
         let mut app = Self {
             hwnd,
@@ -304,6 +306,7 @@ impl App {
                     self.refresh();
                     self.notify(s);
                 }
+                Event::Cleared(s) => self.notify(s),
                 Event::Exported(s) => {
                     self.m.busy = None;
                     self.cancel_timer(PROGRESS);
@@ -848,6 +851,24 @@ impl App {
                 };
             }
             Action::SetTheme(theme) => self.set_theme(theme),
+            Action::ToggleCache => {
+                let on = !self.m.prefs.cache_grid;
+                self.m.prefs.cache_grid = on;
+                if let Some(cache) = self.m.loader.thumbnails() {
+                    cache.enable(on);
+                }
+                self.mark_dirty();
+                self.notify(if on {
+                    "已开启本机网格缓存"
+                } else {
+                    "已停用网格缓存 · 可在外观菜单清理已有缩略图"
+                });
+            }
+            Action::ClearCache => {
+                if let Some(cache) = self.m.loader.thumbnails() {
+                    self.worker.send(Job::ClearCache(cache.clone()));
+                }
+            }
             Action::OpenPhoto | Action::ShowGrid => {
                 let grid = a == Action::ShowGrid;
                 if self.m.grid != grid {

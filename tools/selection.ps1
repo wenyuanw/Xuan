@@ -1,0 +1,95 @@
+# Native input regression for Xuan 1.4+. Never accepts a photo path. Uses a
+# private desktop, generated bitmap fixtures and a temporary application profile.
+param([string]$Binary='target\release\xuan.exe')
+. (Join-Path $PSScriptRoot 'bench-common.ps1')
+
+function Wait-CullingState([string]$Pattern,[string]$Label) {
+    $watch=[Diagnostics.Stopwatch]::StartNew()
+    do {
+        if($child.HasExited){throw "Window closed at $Label"}
+        if(Test-Path -LiteralPath $log){
+            $last=[regex]::Matches((Read-XuanLog $log),'(?m)^state .*')[-1].Value
+            if ($last -match $Pattern -and $last -match 'loading=false busy=false'){
+                Write-Output "OK $Label"
+                return
+            }
+        }
+        Start-Sleep -Milliseconds 22
+    } while ($watch.Elapsed.TotalSeconds -lt 10)
+    throw "$Label failed: $last"
+}
+
+function Write-CullingBitmap([string]$Path,[int]$Index) {
+    $w=256+$Index*4
+    $h=160
+    $n=$w*$h*3
+    $data=[byte[]]::new(54+$n)
+    $data[0]=66
+    $data[1]=77
+    foreach($pair in @(@(2,$data.Length),@(10,54),@(14,40),@(18,$w),@(22,$h),@(26,1572865),@(34,$n))) {
+        [BitConverter]::GetBytes([int]$pair[1]).CopyTo($data,[int]$pair[0])
+    }
+    $pixels=[byte[]]::new($n)
+    [Random]::new($Index).NextBytes($pixels)
+    $pixels.CopyTo($data,54)
+    [IO.File]::WriteAllBytes($Path,$data)
+}
+
+Invoke-XuanBenchmark $PSScriptRoot $Binary {
+    $samples=(New-Item -ItemType Directory -Path "$root\Samples").FullName
+    $env:LOCALAPPDATA="$root\Local"
+    $profileDir=(New-Item -ItemType Directory -Path "$env:LOCALAPPDATA\Xuan\PhotoBrowser" -Force).FullName
+    '{"pace":"Fast","theme":"Dark"}' | Set-Content -LiteralPath "$profileDir\preferences.json" -Encoding ASCII
+    1..36 | ForEach-Object {Write-CullingBitmap "$samples\sample-$_.bmp" $_}
+    $before=Get-ChildItem -LiteralPath $samples -File |Get-FileHash |Select-Object -ExpandProperty Hash
+    foreach ($pass in 1..2) {
+        $child=$desktop.StartViewer($exe,$samples)
+        $handle=[XuanNativeTests.Window]::new($child.Id,$desktop.DangerousGetHandle())
+        $log=Join-Path $root "xuan-actions-$($child.Id).log"
+        Show-XuanTestWindow
+        $handle.Resize(1200,760)
+        Wait-CullingState 'folders=1 count=36 grid=false' "open pass $pass"
+        if($pass -eq 1){
+            $handle.Key(83)
+            Wait-CullingState 'pos=(?:[7-9]|1\d) .*scan=true speed=12' 'playback'
+            [void]$handle.Send(0x100,8,1)
+            Wait-CullingState 'scan=true .*rewind=true' 'hold Backspace to rewind'
+            Start-Sleep -Milliseconds 320
+            [void]$handle.Send(0x101,8,0)
+            Wait-CullingState 'scan=true .*rewind=false' 'release to resume'
+            $handle.Key(83)
+            Wait-CullingState 'scan=false .*recent=6 ' 'six distinct submitted previews'
+            $handle.Key(27)
+            Wait-CullingState 'recent=0 ' 'dismiss history'
+            $handle.Key(36)
+            $handle.Key(80)
+            Wait-CullingState 'stars=1 rejects=0 pos=0 .*todo=35' 'pick first'
+            $handle.Key(71)
+            Wait-CullingState 'grid=true .*grid_ready=true' 'first grid'
+            $handle.Click(92,389)
+            Wait-CullingState 'count=35 .*filter=Unmarked' 'only unmarked'
+            $handle.Key(88)
+            Wait-CullingState 'count=34 .*rejects=1 .*todo=34' 'remove from unmarked'
+            $handle.Click(92,270)
+            Wait-CullingState 'count=36 .*filter=All' 'restore all'
+            $handle.Key(79)
+            Wait-CullingState 'modal=Arrange' 'arrange menu'
+            $handle.Click(146,150)
+            Wait-CullingState 'order=Taken .*indexed=36 ' 'asynchronous date sort'
+            $handle.Key(79)
+            Wait-CullingState 'modal=Arrange' 'reopen arrange menu'
+            $handle.Click(146,220)
+            Wait-CullingState 'order=Size ' 'sort by size'
+            $handle.Key(71)
+            Wait-CullingState 'grid=false .*order=Size' 'return to viewer'
+        } else {
+            Wait-CullingState 'stars=1 rejects=1 .*order=Size' 'restore marks and order'
+            $handle.Key(71)
+            Wait-CullingState 'grid=true .*grid_hits=[1-9]\d* grid_ready=true' 'read persistent thumbnails'
+        }
+        Stop-XuanBenchmark
+    }
+    $after=Get-ChildItem -LiteralPath $samples -File |Get-FileHash |Select-Object -ExpandProperty Hash
+    if(Compare-Object $before $after){throw 'A sample changed'}
+    Write-Output 'OK originals intact'
+}
