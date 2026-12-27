@@ -38,6 +38,7 @@ pub enum Job {
     ClearCache(Arc<xuan::thumbnails::Thumbnails>),
     Save(Snapshot),
     Recycle(Vec<Asset>, Progress),
+    Sidecars(xuan::xmp::Plan, Progress),
     Export(Vec<Asset>, PathBuf, Progress),
 }
 
@@ -88,6 +89,7 @@ impl Worker {
                             };
                             Event::Recycled(text)
                         }
+                        Job::Sidecars(plan, progress) => Event::Exported(plan.save(&progress)),
                         Job::Export(files, folder, progress) => {
                             let report = files::export(&files, &folder, &progress);
                             let mut text = format!("已复制 {} 个文件", report.copied);

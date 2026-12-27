@@ -15,3 +15,4 @@ pub mod store;
 pub mod task;
 pub mod thumbnails;
 pub mod ui;
+pub mod xmp;

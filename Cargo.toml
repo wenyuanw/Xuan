@@ -1,6 +1,6 @@
 [package]
 name = "xuan"
-version = "1.4.0"
+version = "1.5.0"
 edition = "2024"
 description = "A lightweight, native Windows photo viewer and culling tool built with Rust. Fast RAW previews, minimalist design, zero WebView dependencies."
 default-run = "xuan"
@@ -42,6 +42,7 @@ windows = { version = "0.62.2", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 jpeg-encoder = "0.7.1"
+roxmltree = "0.21"
 
 [build-dependencies]
 embedinator = "0.1.0"

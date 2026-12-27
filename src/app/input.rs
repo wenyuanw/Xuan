@@ -186,6 +186,7 @@ impl App {
                     return Effect::None;
                 }
                 VK_O => Action::Arrange,
+                VK_M => Action::Sidecars,
                 VK_G => Action::ToggleGrid,
                 VK_C if self.m.comparing() => Action::OpenPhoto,
                 VK_C => Action::Compare,

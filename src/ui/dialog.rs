@@ -17,11 +17,7 @@ impl Ui<'_> {
             let done = op.progress.current();
             self.c.text(
                 rect(r.x + 26., r.y + 19., 340., 30.),
-                if op.deleting {
-                    "正在移入回收站"
-                } else {
-                    "正在复制照片"
-                },
+                op.label,
                 17.,
                 true,
                 INK,
@@ -61,6 +57,7 @@ impl Ui<'_> {
         }
         match self.m.modal {
             Modal::None => (),
+            Modal::Sidecars | Modal::ReadStars | Modal::SaveStars => self.sidecar_dialog(),
             Modal::Help => self.help(),
             Modal::Delete { scope, target } | Modal::Export { scope, target } => {
                 self.confirm(target, scope)
@@ -70,6 +67,115 @@ impl Ui<'_> {
             Modal::Arrange => self.arrange(),
             Modal::Context => self.context(),
             Modal::Folders(start) => self.folders(start),
+        }
+    }
+
+    fn sidecar_dialog(&mut self) {
+        let r = self.card(502., 318.);
+        let body = |y, h| rect(r.x + 28., r.y + y, r.w - 56., h);
+        let title = match self.m.modal {
+            Modal::ReadStars => "导入 XMP 评分与标记",
+            Modal::SaveStars => "写入 XMP 旁车文件",
+            _ => "XMP 评分与标记",
+        };
+        self.c.text(body(22., 32.), title, 19., true, INK, Left);
+        let close = rect(r.x + 28., r.b() - 62., 84., 35.);
+        self.button(close, Action::Cancel, "取消", RAISED, TEXT);
+        let Some(plan) = &self.m.sidecars else {
+            self.c.text(
+                body(96., 55.),
+                "正在检查同名 .xmp 文件…",
+                14.,
+                false,
+                TEXT,
+                Left,
+            );
+            return;
+        };
+        let n = plan.changes.len();
+        let w = plan.writes();
+        let scope = if self.m.grid && !self.m.review.selection.is_empty() {
+            "网格所选"
+        } else {
+            "当前列表"
+        };
+        let source = format!(
+            "{}  ·  {} 张照片     {} 份跳过或受保护",
+            scope,
+            count(plan.examined),
+            count(plan.skipped)
+        );
+        self.c
+            .text(body(60., 27.), &source, 13., false, MUTED, Left);
+        let confirm = matches!(self.m.modal, Modal::ReadStars | Modal::SaveStars);
+        let lines = match self.m.modal {
+            Modal::ReadStars => [
+                format!("将替换本机 {} 张照片的评分或标记。", count(n)),
+                format!(
+                    "包含 {} 张新增待删照片，导入不会删除任何照片。",
+                    count(plan.rejects)
+                ),
+                "读取刚才检查的记录，可按 Ctrl + Z 整批撤销。".into(),
+            ],
+            Modal::SaveStars => [
+                format!(
+                    "在原照片旁新建 {} 份、更新 {} 份 .xmp。",
+                    count(w - plan.updates),
+                    count(plan.updates)
+                ),
+                "现有旁车会备份为 .bak，保留其他编辑信息。".into(),
+                "待删导出为 −1，其他软件可读取。照片原件保持不变。".into(),
+            ],
+            _ => [
+                format!(
+                    "可导入 {} 张，含 {} 张新增待删。",
+                    count(n),
+                    count(plan.rejects)
+                ),
+                format!(
+                    "可写入 {} 份，含 {} 份更新。只导出已评分或已标记项。",
+                    count(w),
+                    count(plan.updates)
+                ),
+                "同名 RAW 与 JPG 共用一份。跳过同名冲突或无效文件。".into(),
+            ],
+        };
+        for (i, s) in lines.iter().enumerate() {
+            self.c.text(
+                body(107. + i as f32 * 37., 30.),
+                s,
+                13.5,
+                i == 0,
+                if i == 0 { INK } else { TEXT },
+                Left,
+            );
+        }
+        self.c.fill(body(231., 1.), LINE);
+        if confirm {
+            let label = if self.m.modal == Modal::ReadStars {
+                "确认导入"
+            } else {
+                "确认写入"
+            };
+            self.button(
+                rect(r.r() - 146., close.y, 118., 35.),
+                Action::Confirm,
+                label,
+                JADE,
+                DARK,
+            );
+        } else {
+            for (nth, label, action, enabled) in [
+                (0, "导入…", Action::ReadStars, n > 0),
+                (1, "写入…", Action::SaveStars, w > 0),
+            ] {
+                let b = rect(r.r() - 258. + nth as f32 * 119., close.y, 111., 35.);
+                if enabled {
+                    self.button(b, action, label, TINT, JADE)
+                } else {
+                    self.c.text(b, label, 13., false, DIM, Center);
+                }
+            }
         }
     }
 

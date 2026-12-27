@@ -113,6 +113,9 @@ pub enum Modal {
     #[default]
     None,
     Help,
+    Sidecars,
+    ReadStars,
+    SaveStars,
     Folders(usize),
     Appearance,
     Arrange,
@@ -165,6 +168,9 @@ pub enum Action {
     ToggleStrip,
     ToggleFull,
     Help,
+    Sidecars,
+    ReadStars,
+    SaveStars,
     Reveal,
     Minimize,
     Maximize,
@@ -232,6 +238,7 @@ impl Action {
             ToggleStrip => "显示或隐藏胶片条  ·  T",
             ToggleFull if m.full => "退出全屏  ·  Esc",
             ToggleFull => "全屏看图  ·  F",
+            Sidecars => "同步 XMP 旁车文件  ·  M",
             Help => "快捷键  ·  ?",
             Reveal => "在资源管理器中显示  ·  Ctrl + R",
             Mark(crate::review::Mark::Pick) => "保留或取消保留  ·  P / 空格",
@@ -280,7 +287,7 @@ pub struct Hit {
 
 #[derive(Clone)]
 pub struct Operation {
-    pub deleting: bool,
+    pub label: &'static str,
     pub total: usize,
     pub progress: Progress,
 }
@@ -328,6 +335,7 @@ pub struct Model {
     pub folder_offset: usize,
     sheet: ContactSheet,
     pub modal: Modal,
+    pub sidecars: Option<crate::xmp::Plan>,
     pub busy: Option<Operation>,
     pub loading: bool,
     pub toast: Option<(String, Instant)>,
@@ -371,6 +379,7 @@ impl Model {
             folder_offset: 0,
             sheet: ContactSheet::default(),
             modal: Modal::None,
+            sidecars: None,
             busy: None,
             loading: false,
             toast: None,
@@ -417,6 +426,7 @@ impl Model {
         self.loading = false;
         self.jpg = prefer_jpg;
         self.modal = Modal::None;
+        self.sidecars = None;
         self.grid_offset = 0.;
         self.strip_offset = 0.;
         self.changed();

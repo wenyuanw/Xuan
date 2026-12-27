@@ -47,8 +47,8 @@ impl Ui<'_> {
     }
 
     pub(super) fn more(&mut self) {
-        let r = self.popover(self.m.menu_pos.x - 206., BAR - 4., 254., 441.);
-        let mut row = rect(r.x + 7., r.y + 7., r.w - 14., 31.);
+        let r = self.popover(self.m.menu_pos.x - 206., BAR - 4., 254., 436.);
+        let mut row = rect(r.x + 7., r.y + 7., r.w - 14., 28.);
         for (filter, ico, text, n) in [
             (Filter::All, Icon::Image, "全部照片", self.m.review.total()),
             (Filter::Picks, Icon::Flag, "保留", self.m.review.picks),
@@ -72,7 +72,7 @@ impl Ui<'_> {
                 &count(n),
                 if selected { INK } else { TEXT },
             );
-            row.y += 32.;
+            row.y += 29.;
         }
         self.c
             .fill(rect(row.x + 7., row.y + 5., row.w - 14., 1.), LINE);
@@ -107,10 +107,11 @@ impl Ui<'_> {
                 "Ctrl + Del",
             ),
             (Action::Reveal, Icon::Folder, "定位到文件", "Ctrl + R"),
+            (Action::Sidecars, Icon::Copy, "同步 XMP", "M"),
             (Action::Help, Icon::Keys, "快捷键", "F1"),
         ] {
             self.menu_row(row, a, icon, label, key, TEXT);
-            row.y += 32.;
+            row.y += 29.;
         }
     }
 

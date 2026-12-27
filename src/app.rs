@@ -37,6 +37,7 @@ const MOTION: usize = 11;
 const REFLOW: usize = 12;
 const INDEX: usize = 13;
 const RECENT: usize = 14;
+const SIDECARS: usize = 15;
 
 #[derive(Default)]
 pub enum Effect {
@@ -61,6 +62,7 @@ pub struct App {
     pixel_size: (u32, u32),
     worker: Worker,
     indexer: Option<xuan::task::Task<Vec<xuan::metadata::Info>>>,
+    xmp: Option<xuan::task::Task<xuan::xmp::Plan>>,
     dirty: bool,
     save_enabled: bool,
     closing: bool,
@@ -121,6 +123,7 @@ impl App {
             pixel_size: (0, 0),
             worker,
             indexer: None,
+            xmp: None,
             dirty: false,
             save_enabled: true,
             closing: false,
@@ -205,7 +208,14 @@ impl App {
         if paths.is_empty()
             || self.m.busy.is_some()
             || self.m.loading
-            || matches!(self.m.modal, Modal::Delete { .. } | Modal::Export { .. })
+            || matches!(
+                self.m.modal,
+                Modal::Delete { .. }
+                    | Modal::Export { .. }
+                    | Modal::Sidecars
+                    | Modal::ReadStars
+                    | Modal::SaveStars
+            )
         {
             return;
         }
@@ -680,6 +690,73 @@ impl App {
         Effect::Full(self.m.full)
     }
 
+    fn inspect_sidecars(&mut self) {
+        let ids: Vec<usize> = if self.m.grid && !self.m.review.selection.is_empty() {
+            self.m.review.selection.ids.iter().copied().collect()
+        } else {
+            self.m.review.visible.clone()
+        };
+        if ids.is_empty() {
+            self.notify("当前没有可同步的照片");
+            return;
+        }
+        let snapshot = self.m.snapshot();
+        match xuan::task::Task::spawn("xmp-read", move |gate| {
+            xuan::xmp::Plan::inspect(snapshot, ids, gate)
+        }) {
+            Ok(t) => {
+                self.xmp = Some(t);
+                self.m.sidecars = None;
+                self.m.modal = Modal::Sidecars;
+                self.timer(SIDECARS, 80);
+            }
+            Err(_) => self.notify("无法启动 XMP 读取任务"),
+        }
+    }
+    fn poll_sidecars(&mut self) {
+        use std::sync::mpsc::TryRecvError;
+        let Some(job) = &self.xmp else { return };
+        match job.poll() {
+            Ok(plan) => {
+                self.xmp = None;
+                if self.m.modal == Modal::Sidecars {
+                    self.m.sidecars = Some(plan);
+                    self.invalidate()
+                }
+            }
+            Err(TryRecvError::Empty) => self.timer(SIDECARS, 80),
+            Err(_) => {
+                self.xmp = None;
+                self.m.modal = Modal::None;
+                self.notify("无法读取 XMP 旁车文件");
+            }
+        }
+    }
+    fn apply_sidecars(&mut self, write: bool) {
+        let Some(plan) = self.m.sidecars.take() else {
+            return;
+        };
+        self.m.modal = Modal::None;
+        self.m.hover = Action::None;
+        if write && plan.writes() > 0 {
+            self.flush();
+            let progress = Progress::default();
+            self.m.busy = Some(Operation {
+                label: "正在写入 XMP",
+                total: plan.writes(),
+                progress: progress.clone(),
+            });
+            self.worker.send(Job::Sidecars(plan, progress));
+            self.timer(PROGRESS, 85);
+        } else if !write {
+            let n = self.m.review.edit(plan.changes);
+            self.m.decisions_changed();
+            self.changed();
+            self.notify(format!("已导入 {n} 张照片的记录 · Ctrl + Z 撤销"));
+        }
+        self.invalidate();
+    }
+
     fn start_operation(&mut self, dest: Option<PathBuf>) {
         let files = self.m.modal_files();
         if files.is_empty() {
@@ -688,7 +765,11 @@ impl App {
         let progress = Progress::default();
         self.flush();
         self.m.busy = Some(Operation {
-            deleting: dest.is_none(),
+            label: if dest.is_none() {
+                "正在移入回收站"
+            } else {
+                "正在复制照片"
+            },
             total: files.len(),
             progress: progress.clone(),
         });
@@ -754,8 +835,30 @@ impl App {
             }
         } else if self.m.modal != Modal::None {
             match a {
-                Action::Cancel => self.m.modal = Modal::None,
+                Action::Cancel => {
+                    self.xmp = None;
+                    self.m.sidecars = None;
+                    self.m.modal = Modal::None;
+                }
+                Action::ReadStars
+                    if self.m.modal == Modal::Sidecars
+                        && self
+                            .m
+                            .sidecars
+                            .as_ref()
+                            .is_some_and(|p| !p.changes.is_empty()) =>
+                {
+                    self.m.modal = Modal::ReadStars
+                }
+                Action::SaveStars
+                    if self.m.modal == Modal::Sidecars
+                        && self.m.sidecars.as_ref().is_some_and(|p| p.writes() > 0) =>
+                {
+                    self.m.modal = Modal::SaveStars
+                }
                 Action::Confirm => match self.m.modal {
+                    Modal::ReadStars => self.apply_sidecars(false),
+                    Modal::SaveStars => self.apply_sidecars(true),
                     Modal::Delete { .. } => self.start_operation(None),
                     Modal::Export { .. } if !self.m.modal_files().is_empty() => {
                         return Effect::Export;
@@ -1015,6 +1118,7 @@ impl App {
                 });
                 self.mark_dirty();
             }
+            Action::Sidecars => self.inspect_sidecars(),
             Action::Help => self.m.modal = Modal::Help,
             Action::Scan => self.toggle_scan(),
             Action::Speed => self.cycle_speed(),
@@ -1125,6 +1229,7 @@ impl App {
         match id {
             MOTION if self.clock.is_none() => self.motion_tick(),
             INDEX => self.poll_index(),
+            SIDECARS => self.poll_sidecars(),
             RECENT if self.m.recent.open => {
                 if matches!(self.m.hover, Action::Recall(_) | Action::DismissRecent)
                     || self.m.pressed != Action::None

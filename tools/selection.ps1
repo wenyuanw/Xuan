@@ -100,6 +100,23 @@ Invoke-XuanBenchmark $PSScriptRoot $Binary {
             Wait-CullingState 'order=Rating desc=true .*rating=5 ' 'highest rating first'
             $handle.Key(71)
             Wait-CullingState 'grid=false .*order=Rating' 'return to viewer'
+            $handle.Key(77)
+            Wait-CullingState 'modal=Sidecars .*xmp=Some\(\(0, 2\)\)' 'sidecar preview'
+            $handle.Click(767,494)
+            Wait-CullingState 'modal=SaveStars ' 'confirm scope'
+            if(Get-ChildItem -LiteralPath $samples -Filter '*.xmp'){throw 'Unconfirmed XMP write'}
+            $handle.Key(13)
+            Wait-CullingState 'busy=false modal=None .*xmp=None' 'export sidecars'
+            $xml=Get-ChildItem -LiteralPath $samples -Filter '*.xmp'
+            if ($xml.Count -ne 2 -or !(Select-String -LiteralPath $xml.FullName -Pattern 'xmp:Rating="-1"') -or !(Select-String -LiteralPath $xml.FullName -Pattern 'xmp:Rating="5"')){throw 'Missing XMP values'}
+            $handle.Key(50)
+            Wait-CullingState 'rating=2 ' 'new local score'
+            $handle.Key(77)
+            Wait-CullingState 'modal=Sidecars .*xmp=Some\(\(1, 1\)\)' 'review XMP changes'
+            $handle.Click(647,494)
+            Wait-CullingState 'modal=ReadStars ' 'verify import'
+            $handle.Key(13)
+            Wait-CullingState 'modal=None .*rating=5 .*xmp=None' 'XMP round trip'
         } else {
             Wait-CullingState 'stars=1 rejects=1 .*order=Rating .*rating=5 ' 'restore marks, ratings and order'
             $handle.Key(71)
@@ -117,7 +134,7 @@ Invoke-XuanBenchmark $PSScriptRoot $Binary {
         }
         Stop-XuanBenchmark
     }
-    $after=Get-ChildItem -LiteralPath $samples -File |Get-FileHash |Select-Object -ExpandProperty Hash
+    $after=Get-ChildItem -LiteralPath $samples -File -Filter '*.bmp' |Get-FileHash |Select-Object -ExpandProperty Hash
     if(Compare-Object $before $after){throw 'A sample changed'}
     Write-Output 'OK originals intact'
 }
