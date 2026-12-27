@@ -178,13 +178,16 @@ impl App {
             let _ = KillTimer(Some(self.hwnd), id);
         }
     }
-    fn changed(&mut self) {
+    fn defer_background(&self) {
         if let Some(job) = &self.study {
             job.defer()
         }
         if let Some(job) = &self.indexer {
             job.defer()
         }
+    }
+    fn changed(&mut self) {
+        self.defer_background();
         self.m.recent.open = false;
         self.inspecting = false;
         self.navigation_at = Instant::now();

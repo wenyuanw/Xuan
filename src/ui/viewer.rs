@@ -193,7 +193,9 @@ impl Ui<'_> {
         if playing {
             let rate = rect(panel.x + 124., panel.y + 5., 52., 26.);
             self.button_bg(rate, Action::Speed, RAISED, HOVER, 13.);
-            let label = if self.m.rewinding {
+            let label = if self.m.recent.waiting {
+                "读取中".to_string()
+            } else if self.m.rewinding {
                 "回看".to_string()
             } else {
                 format!("{} 张/秒", self.m.prefs.pace.rate())

@@ -6,8 +6,10 @@ param(
     [ValidateRange(2,120)][int]$Seconds=10,
     [ValidateNotNullOrEmpty()][ValidateSet('3','6','12')][int[]]$Rates=@(3,6,12),
     [switch]$Compare,
-    [switch]$Analyze
+    [switch]$Analyze,
+    [switch]$Stall
 )
+if($Stall -and ($Rates.Count -ne 1 -or $Rates[0] -ne 12)) {throw 'Stall requires -Rates 12 and a disk-bench build'}
 . (Join-Path $PSScriptRoot 'bench-common.ps1')
 
 function Wait-PlaybackState([string]$Pattern) {
@@ -29,7 +31,13 @@ Invoke-XuanBenchmark $Album $Binary {
         $profileDir=New-Item -ItemType Directory -Path "$env:LOCALAPPDATA\Xuan\PhotoBrowser" -Force
         @{pace=$pace;theme=$theme} | ConvertTo-Json | Set-Content -LiteralPath "$profileDir\preferences.json" -Encoding ASCII
         $handle=$null
-        $child=$desktop.StartViewer($exe,$source)
+        $originalStall=$env:XUAN_STALL_TEST
+        try {
+            $env:XUAN_STALL_TEST=if($Stall){'1'}else{$null}
+            $child=$desktop.StartViewer($exe,$source)
+        } finally {
+            $env:XUAN_STALL_TEST=$originalStall
+        }
         $handle=[XuanNativeTests.Window]::new($child.Id,$desktop.DangerousGetHandle())
         $csv=Join-Path $root "$tag-presentation-$($child.Id).csv"
         $log=Join-Path $root "$tag-actions-$($child.Id).log"
@@ -74,16 +82,23 @@ Invoke-XuanBenchmark $Album $Binary {
         Wait-PlaybackState "scan=false speed=$rate\b"
         Stop-XuanBenchmark
 
+        if ($Stall -and (Read-XuanLog $log) -notmatch 'stall=true') {throw 'Stall did not run. Build with --features disk-bench'}
         # Ignore later refinements or subsequent paints of the same photo.
         $seen=@{}
+        $lastId=0
         $times=@(foreach ($row in (Import-Csv -LiteralPath $csv)) {
             $id=[int]$row.id
             if ($id -lt 1 -or $id -gt $n -or $row.level -notmatch '^(Fast|Fit|Full)$' -or $seen[$id]) {continue}
             if ([long]$row.submitted_qpc -le 0) {throw 'This benchmark requires Xuan 1.3 or later'}
+            if ($id -lt $lastId) {throw "Playback out of order at $id"}
+            $lastId=$id
             $seen[$id]=$true
             [long]$row.submitted_qpc
         })
         if ($times.Count -lt 2) {throw 'Insufficient playback samples'}
+        if ($Stall -and ($times.Count -ne $n -or $times[-1] -le $times[0])) {
+            throw "Missed a delayed preview ($($times.Count)/$n)"
+        }
         $ticks=[Diagnostics.Stopwatch]::Frequency
         $gaps=for ($i=1;$i -lt $times.Count;$i++) {
             1000.0*($times[$i]-$times[$i-1])/$ticks

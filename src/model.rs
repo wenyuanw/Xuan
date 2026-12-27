@@ -326,6 +326,8 @@ pub struct Operation {
 pub struct Recent {
     pub ids: Vec<usize>,
     pub open: bool,
+    pub waiting: bool,
+    last_draw: Option<Instant>,
 }
 impl Recent {
     /// Called after Direct2D submitted a preview. An extra repaint, a higher
@@ -339,6 +341,7 @@ impl Recent {
             self.ids.remove(0);
         }
         self.ids.push(id);
+        self.last_draw = Some(Instant::now());
     }
 }
 
@@ -717,6 +720,30 @@ impl Model {
             .layout()
             .strip_centered(self.review.pos, self.review.len());
     }
+    pub fn playback_target(&self) -> Option<usize> {
+        let by = if self.rewinding { -1 } else { 1 };
+        self.destination(self.review.pos.saturating_add_signed(by))
+    }
+    /// Only timed playback waits for a preview. A rejected decode is a
+    /// terminal result, so an unreadable photo never stalls the album.
+    pub fn playback_ready(&self, now: Instant, period: Duration) -> bool {
+        let Some(current) = self.active_key() else {
+            return true;
+        };
+        if self.loader.failed(current).is_none()
+            && (self.recent.ids.last() != Some(&current.id)
+                || self
+                    .recent
+                    .last_draw
+                    .is_none_or(|t| now.saturating_duration_since(t) < period / 2))
+        {
+            return false;
+        }
+        self.playback_target().is_none_or(|i| {
+            self.loader
+                .cached(self.key(self.review.visible[i], Level::Fast))
+        })
+    }
     pub fn rapid(&self) -> bool {
         self.scanning || (!self.refined && self.paging.lead.is_some())
     }
@@ -884,14 +911,22 @@ impl Model {
             && !self.grid
             && self.raw.is_none()
             && (!self.zoom.active() || self.comparing());
-        let rapid = moving && self.paging.lead.is_some();
+        let rapid = moving && (self.scanning || self.paging.lead.is_some());
         let catching_up = rapid
+            && !self.scanning
             && self.active_key().is_some_and(|key| {
                 !key.jpg && !self.loader.cached(key) && !self.loader.screen_ready(key)
             });
         let reference = self.reference_key();
         let ref_pos = self.reference_pos();
         self.loader.pin_reference(reference);
+        let next = if self.scanning {
+            self.playback_target()
+        } else {
+            None
+        };
+        self.loader
+            .pin_next(next.map(|i| self.key(self.review.visible[i], Level::Fast)));
         self.loader.set_view(self.active_key(), self.grid, self.raw);
         let mut plan = Vec::new();
         let layout = self.layout();
@@ -948,6 +983,9 @@ impl Model {
                 }
             }
             add(pos, Level::Fast);
+            if let Some(i) = next {
+                add(i, Level::Fast);
+            }
             if let Some(i) = ref_pos {
                 add(i, Level::Fast);
                 if refine {
@@ -1267,6 +1305,24 @@ mod tests {
             r.submitted(n);
         }
         assert_eq!(r.ids, [1, 2, 3, 4, 8, 7]);
+    }
+
+    #[test]
+    fn playback_waits_for_a_submitted_preview_and_uses_the_unpinned_neighbour() {
+        let mut m = comparison_model(4);
+        m.begin_compare();
+        m.scanning = true;
+        assert_eq!(m.playback_target(), Some(2));
+        let dt = Duration::from_millis(83);
+        assert!(!m.playback_ready(Instant::now(), dt));
+        m.rewinding = true;
+        assert_eq!(m.playback_target(), None);
+        m.recent.submitted(0);
+        let start = m.recent.last_draw.unwrap();
+        assert!(!m.playback_ready(start, dt));
+        assert!(m.playback_ready(start + dt, dt));
+        m.rewinding = false;
+        assert!(!m.playback_ready(start + dt, dt));
     }
 
     #[test]

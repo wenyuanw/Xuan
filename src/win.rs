@@ -818,7 +818,8 @@ impl Diagnostics {
                 {
                     let (reads, misses, forced) = xuan::decode::disk_counts();
                     file.write(format!(
-                        "unbuffered={reads} fallback={misses} forced={forced}"
+                        "unbuffered={reads} fallback={misses} forced={forced} stall={}",
+                        xuan::loader::STALL_TEST.load(std::sync::atomic::Ordering::Relaxed)
                     ));
                 }
             }

@@ -48,6 +48,9 @@ pub struct Work {
 
 pub type Loaded = Result<Frame, String>;
 
+#[cfg(feature = "disk-bench")]
+pub static STALL_TEST: AtomicBool = AtomicBool::new(false);
+
 #[derive(Default)]
 struct Queue {
     stop: bool,
@@ -131,6 +134,16 @@ impl Pool {
                             }
                         };
                         let key = work.key;
+                        // Instrumented builds can hold a single preview long
+                        // enough to exhaust a six-frame lead at 12 Hz.
+                        #[cfg(feature = "disk-bench")]
+                        if key.id == 12
+                            && key.level == Level::Fast
+                            && std::env::var_os("XUAN_STALL_TEST").is_some()
+                            && !STALL_TEST.swap(true, Ordering::Relaxed)
+                        {
+                            thread::sleep(std::time::Duration::from_millis(1050));
+                        }
                         let result = match (&mut decoder, cancel.as_deref()) {
                             (Ok(d), Some(token)) => {
                                 d.load_until(&work.photo.primary, key.level, token)
@@ -248,6 +261,7 @@ struct Cache {
     used: [usize; 4],
     single: bool,
     reference: Option<Key>,
+    next: Option<Key>,
 }
 
 const MB: usize = 1024 * 1024;
@@ -321,7 +335,11 @@ impl Cache {
             let cold = self
                 .items
                 .iter()
-                .filter(|(k, _)| bucket(k.level) == class && Some(**k) != self.reference)
+                .filter(|(k, _)| {
+                    bucket(k.level) == class
+                        && Some(**k) != self.reference
+                        && Some(**k) != self.next
+                })
                 .min_by_key(|(_, e)| e.stamp.get())
                 .map(|(k, _)| *k);
             let Some(victim) = cold else {
@@ -381,6 +399,9 @@ impl Loader {
         self.screens.clear();
         self.wanted.clear();
         self.cache = Cache::default();
+    }
+    pub fn pin_next(&mut self, key: Option<Key>) {
+        self.cache.next = key;
     }
     pub fn pin_reference(&mut self, key: Option<Key>) {
         self.cache.reference = key;

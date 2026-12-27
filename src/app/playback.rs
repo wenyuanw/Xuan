@@ -63,6 +63,8 @@ impl App {
             self.clock = None;
             self.cancel_timer(MOTION);
             self.m.scanning = false;
+            self.m.loader.pin_next(None);
+            self.m.recent.waiting = false;
             self.m.rewinding = false;
             if matches!(motion, Motion::Hold { repeated: true, .. }) {
                 self.m.pressed = Action::None;
@@ -119,8 +121,12 @@ impl App {
             return;
         }
         self.m.rewinding = pressed;
+        self.m.recent.waiting = false;
         if pressed && self.m.step(-1) {
             self.changed();
+        } else {
+            self.m.direction = if pressed { -1 } else { 1 };
+            self.m.request(false);
         }
         let step = if pressed {
             period(4)
@@ -154,11 +160,8 @@ impl App {
         }
         self.clock = Clock::new();
         self.m.scanning = true;
-        if let Some((key, _)) = self.m.image()
-            && key.level >= Level::Fast
-        {
-            self.m.recent.submitted(key.id);
-        }
+        self.defer_background();
+        self.m.direction = 1;
         self.m.raw = None;
         self.m.fit_both();
         self.m.request(false);
@@ -231,6 +234,20 @@ impl App {
                     self.arm_scan(due);
                     return;
                 }
+                // Do not jump over a late frame or flash a blank stage.
+                // A short retry yields the message loop to input and decoder
+                // completion. Resuming starts a fresh period, never a burst.
+                if !self.m.playback_ready(now, step) {
+                    let slow = self.navigation_at.elapsed() > step + Duration::from_millis(150);
+                    if slow && !self.m.recent.waiting {
+                        self.m.recent.waiting = true;
+                        self.m.request(false);
+                        self.invalidate();
+                    }
+                    self.arm_scan(now + Duration::from_millis(if slow { 16 } else { 6 }));
+                    return;
+                }
+                self.m.recent.waiting = false;
                 if self.m.step(if self.m.rewinding { -1 } else { 1 }) {
                     self.changed();
                     self.arm_scan(next_deadline(due, now, step));
