@@ -83,6 +83,17 @@ try {
     $null=$window.Send(8,0,0)
     Wait-XuanState 'scan=false' 'focus loss stops the slideshow'
     $window.Key(36)
+    Wait-XuanState 'pos=0 .*scan=false' 'restart at the beginning'
+    $window.Hold(1159,338,470)
+    Wait-XuanState 'pos=[2-8] .*scan=false' 'hold the right arrow for repeated advances'
+    Start-Sleep -Milliseconds 110
+    $stopped=[regex]::Matches((Get-Content -LiteralPath $log -Raw -Encoding UTF8),'pos=\d+ ')[-1].Value
+    Start-Sleep -Milliseconds 250
+    Wait-XuanState $stopped 'release stops the arrow timer'
+    $window.Click(41,338)
+    $previous=[int]($stopped -replace '\D','')-1
+    Wait-XuanState "pos=$previous " 'a short arrow click moves exactly once'
+    $window.Key(36)
     $window.Drag(64,701,486,701,0)
     Wait-XuanState 'pos=4 .*scan=false' 'scrub the fixed filmstrip without recentering'
     $window.Key(36)

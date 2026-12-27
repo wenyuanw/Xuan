@@ -174,6 +174,17 @@ public class Window {
             Send(0x200,modifiers,lp);Send(0x201,1|modifiers,lp);Send(0x202,modifiers,lp);
         } finally { SetThreadDpiAwarenessContext(old); }
     }
+    public void Hold(double x,double y,int ms) {
+        var old=SetThreadDpiAwarenessContext((IntPtr)(-4));
+        try {
+            int lp=((int)(y*Scale)<<16)+(int)(x*Scale);
+            Send(0x200,0,lp);
+            Thread.Sleep(80); // Let a button that appears on hover paint first.
+            Send(0x201,1,lp);
+            try { Thread.Sleep(ms); }
+            finally { Send(0x202,0,lp); }
+        } finally { SetThreadDpiAwarenessContext(old); }
+    }
     public void Drag(double x1,double y1,double x2,double y2,int modifiers) {
         var old=SetThreadDpiAwarenessContext((IntPtr)(-4));
         try {

@@ -73,6 +73,7 @@ pub struct App {
     scroll_target: Option<f32>,
     wheel: f32,
     motion: Option<playback::Motion>,
+    clock: Option<playback::Clock>,
     navigation_at: Instant,
     presented: Option<Key>,
     next_upload: Option<Key>,
@@ -129,6 +130,7 @@ impl App {
             scroll_target: None,
             wheel: 0.,
             motion: None,
+            clock: None,
             navigation_at: Instant::now(),
             presented: None,
             next_upload: None,
@@ -982,7 +984,7 @@ impl App {
             self.cancel_timer(id);
         }
         match id {
-            MOTION => self.motion_tick(),
+            MOTION if self.clock.is_none() => self.motion_tick(),
             REFLOW => {
                 if self.m.grid {
                     if self.m.pressed != Action::None

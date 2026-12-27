@@ -2,10 +2,44 @@
 //! priority queue, so a key, a thumbnail and the clock all use the same path.
 use super::*;
 use std::time::Duration;
+use windows::{
+    Win32::{Foundation::HANDLE, System::Threading::*},
+    core::Owned,
+};
+
+// One auto-reset timer per playback session. The window thread waits on it
+// alongside input, with no extra worker and no change to system resolution.
+pub(super) struct Clock(Owned<HANDLE>);
+
+impl Clock {
+    pub(super) fn new() -> Option<Self> {
+        unsafe {
+            let handle = CreateWaitableTimerExW(
+                None,
+                None,
+                CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                (TIMER_MODIFY_STATE | SYNCHRONIZATION_SYNCHRONIZE).0,
+            )
+            .ok()?;
+            Some(Self(Owned::new(handle)))
+        }
+    }
+
+    fn arm(&self, remaining: Duration) -> bool {
+        // A negative relative timeout counts 100 ns units. Never pass zero
+        // (an absolute timestamp), even if the deadline has just elapsed.
+        let delay = -(remaining.as_nanos().div_ceil(100).max(1) as i64);
+        unsafe { SetWaitableTimer(*self.0, &delay, 0, None, None, false).is_ok() }
+    }
+}
 
 pub(super) enum Motion {
     Auto(Instant),
-    Hold { direction: isize, repeated: bool },
+    Hold {
+        direction: isize,
+        repeated: bool,
+        due: Instant,
+    },
     Edge,
 }
 
@@ -26,6 +60,7 @@ fn next_deadline(due: Instant, now: Instant, step: Duration) -> Instant {
 impl App {
     pub(super) fn stop_motion(&mut self) {
         if let Some(motion) = self.motion.take() {
+            self.clock = None;
             self.cancel_timer(MOTION);
             self.m.scanning = false;
             if matches!(motion, Motion::Hold { repeated: true, .. }) {
@@ -44,10 +79,30 @@ impl App {
         self.stop_motion();
         self.end_inspect();
     }
+    pub fn motion_timer(&self) -> Option<HANDLE> {
+        self.clock.as_ref().map(|clock| *clock.0)
+    }
+    pub fn fallback_timer(&mut self) {
+        self.clock = None;
+        if let Some(Motion::Auto(due) | Motion::Hold { due, .. }) = self.motion {
+            self.arm_motion(due);
+        }
+    }
+    fn arm_motion(&mut self, due: Instant) {
+        let remaining = due.saturating_duration_since(Instant::now());
+        if self
+            .clock
+            .as_ref()
+            .is_some_and(|clock| clock.arm(remaining))
+        {
+            return;
+        }
+        self.clock = None;
+        self.timer(MOTION, (remaining.as_millis() as u32).max(1));
+    }
     fn arm_scan(&mut self, due: Instant) {
-        let ms = due.saturating_duration_since(Instant::now()).as_millis() as u32;
         self.motion = Some(Motion::Auto(due));
-        self.timer(MOTION, ms.max(1));
+        self.arm_motion(due);
     }
     pub(super) fn toggle_scan(&mut self) {
         let playing = self.m.scanning;
@@ -70,6 +125,7 @@ impl App {
                 .is_some_and(|p| self.m.review.visible.first() == Some(&p.id));
             self.set_pos(usize::from(first_is_pinned));
         }
+        self.clock = Clock::new();
         self.m.scanning = true;
         self.m.raw = None;
         self.m.fit_both();
@@ -89,11 +145,14 @@ impl App {
         self.invalidate();
     }
     pub(super) fn hold_arrow(&mut self, direction: isize) {
+        self.clock = Clock::new();
+        let due = Instant::now() + Duration::from_millis(235);
         self.motion = Some(Motion::Hold {
             direction,
             repeated: false,
+            due,
         });
-        self.timer(MOTION, 235);
+        self.arm_motion(due);
     }
     pub(super) fn release_motion(&mut self) -> bool {
         let repeated = matches!(self.motion, Some(Motion::Hold { repeated: true, .. }));
@@ -122,7 +181,7 @@ impl App {
             self.stop_drag_motion();
         }
     }
-    pub(super) fn motion_tick(&mut self) {
+    pub fn motion_tick(&mut self) {
         if self.m.loading || self.m.modal != Modal::None || self.m.busy.is_some() || self.m.grid {
             self.stop_motion();
             return;
@@ -143,18 +202,25 @@ impl App {
                     self.stop_motion();
                 }
             }
-            Some(Motion::Hold { direction, .. }) => {
+            Some(Motion::Hold { direction, due, .. }) => {
                 if !matches!(self.m.pressed, Action::Prev | Action::Next) {
                     self.stop_motion();
                     return;
                 }
+                let now = Instant::now();
+                if now + Duration::from_millis(2) < due {
+                    self.arm_motion(due);
+                    return;
+                }
+                let due = next_deadline(due, now, Duration::from_millis(68));
                 self.motion = Some(Motion::Hold {
                     direction,
                     repeated: true,
+                    due,
                 });
                 if self.m.step(direction) {
                     self.changed();
-                    self.timer(MOTION, 68);
+                    self.arm_motion(due);
                 } else {
                     self.stop_motion();
                 }

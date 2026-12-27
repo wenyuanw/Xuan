@@ -20,6 +20,7 @@ use windows::{
             Com::*,
             LibraryLoader::GetModuleHandleW,
             Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW},
+            Threading::INFINITE,
         },
         UI::{
             Controls::WM_MOUSELEAVE,
@@ -202,14 +203,42 @@ pub fn run() -> Result<()> {
         let _ = UpdateWindow(hwnd);
         let mut msg = MSG::default();
         loop {
-            match GetMessageW(&mut msg, None, 0, 0).0 {
-                0 => break,
-                -1 => return Err(Error::from_thread()),
-                _ => {
-                    let _ = TranslateMessage(&msg);
-                    DispatchMessageW(&msg);
+            if let Some(timer) = with(|app| app.motion_timer()).flatten() {
+                // Do not keep an App borrow across a Win32 wait or message
+                // dispatch. The UI thread alone owns and closes the handle.
+                match MsgWaitForMultipleObjectsEx(
+                    Some(&[timer]),
+                    INFINITE,
+                    QS_ALLINPUT,
+                    MWMO_INPUTAVAILABLE,
+                ) {
+                    WAIT_OBJECT_0 => {
+                        with(App::motion_tick);
+                        continue;
+                    }
+                    WAIT_FAILED => {
+                        with(App::fallback_timer);
+                        continue;
+                    }
+                    _ => {}
+                }
+                // A sent (nonqueued) message can start or stop playback
+                // without leaving anything in the queue for GetMessage.
+                if !PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    continue;
+                }
+                if msg.message == WM_QUIT {
+                    break;
+                }
+            } else {
+                match GetMessageW(&mut msg, None, 0, 0).0 {
+                    0 => break,
+                    -1 => return Err(Error::from_thread()),
+                    _ => {}
                 }
             }
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
         }
         APP.with(|cell| {
             cell.borrow_mut().take();
