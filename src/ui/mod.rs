@@ -129,6 +129,9 @@ impl Ui<'_> {
         {
             self.batch_button();
         }
+        if self.m.recent.open && !self.m.grid && !self.m.review.is_empty() {
+            self.recent_strip();
+        }
         if self.m.busy.is_some() || self.m.modal != Modal::None {
             self.hits.clear();
             self.dialog();

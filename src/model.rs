@@ -175,6 +175,8 @@ pub enum Action {
     Raw,
     ToggleAdvance,
     Scan,
+    Recall(usize),
+    DismissRecent,
     Speed,
     Delete(Target),
     Export(Target),
@@ -275,6 +277,26 @@ pub struct Operation {
     pub progress: Progress,
 }
 
+#[derive(Default)]
+pub struct Recent {
+    pub ids: Vec<usize>,
+    pub open: bool,
+}
+impl Recent {
+    /// Called after Direct2D submitted a preview. An extra repaint, a higher
+    /// resolution or a dropped frame must never evict a different photo.
+    pub fn submitted(&mut self, id: usize) {
+        if self.ids.last() == Some(&id) {
+            return;
+        }
+        self.ids.retain(|&n| n != id);
+        if self.ids.len() == 6 {
+            self.ids.remove(0);
+        }
+        self.ids.push(id);
+    }
+}
+
 pub struct Model {
     pub prefs: Preferences,
     pub catalog: Arc<Catalog>,
@@ -309,6 +331,8 @@ pub struct Model {
     pub direction: isize,
     pub refined: bool,
     pub scanning: bool,
+    pub rewinding: bool,
+    pub recent: Recent,
     pub warming_display: bool,
     paging: Paging,
 }
@@ -350,6 +374,8 @@ impl Model {
             direction: 1,
             refined: false,
             scanning: false,
+            rewinding: false,
+            recent: Recent::default(),
             warming_display: false,
             paging: Paging::default(),
         }
@@ -379,6 +405,7 @@ impl Model {
         self.catalog = catalog;
         self.review = review;
         self.shots.clear();
+        self.recent = Recent::default();
         self.loading = false;
         self.jpg = prefer_jpg;
         self.modal = Modal::None;
@@ -883,6 +910,13 @@ impl Model {
                     add(i, Level::Fast);
                 }
             }
+            if self.recent.open {
+                for &id in &self.recent.ids {
+                    if let Some(i) = self.review.position(id) {
+                        add(i, Level::Strip)
+                    }
+                }
+            }
             if layout.strip.h > 0. {
                 let mut range = layout.strip_range(self.strip_offset, n);
                 // Existing thumbnails remain displayable. Do not send the
@@ -1150,6 +1184,15 @@ mod tests {
         });
         m.review = Review::new(vec![Mark::None; n], 0);
         m
+    }
+
+    #[test]
+    fn rewind_is_bounded_to_unique_presentations_not_keypresses() {
+        let mut r = Recent::default();
+        for n in [0, 0, 1, 2, 3, 4, 7, 8, 8, 7] {
+            r.submitted(n);
+        }
+        assert_eq!(r.ids, [1, 2, 3, 4, 8, 7]);
     }
 
     #[test]

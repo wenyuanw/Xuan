@@ -171,14 +171,12 @@ impl Ui<'_> {
         if playing {
             let rate = rect(panel.x + 124., panel.y + 5., 52., 26.);
             self.button_bg(rate, Action::Speed, RAISED, HOVER, 13.);
-            self.c.text(
-                rate,
-                &format!("{} 张/秒", self.m.prefs.pace.rate()),
-                11.,
-                true,
-                TEXT,
-                Center,
-            );
+            let label = if self.m.rewinding {
+                "回看".to_string()
+            } else {
+                format!("{} 张/秒", self.m.prefs.pace.rate())
+            };
+            self.c.text(rate, &label, 11., true, TEXT, Center);
             let stop = rect(panel.r() - 31., rate.y, 26., 26.);
             self.button_bg(stop, Action::Scan, RAISED, HOVER, 13.);
             self.c.icon(stop, Icon::Pause, 14., INK);

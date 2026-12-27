@@ -20,7 +20,7 @@ impl Ui<'_> {
         let pin = self.m.reference().is_some_and(|pin| pin.id == id);
         let key = self.m.key(id, Level::Strip);
         let current = pos == self.m.review.pos;
-        let hot = self.hot(Action::Thumb(pos));
+        let hot = self.hot(Action::Thumb(pos)) || self.hot(Action::Recall(id));
         let mark = self.m.review.marks[id];
         let opacity = if current || pin || hot {
             1.
@@ -68,6 +68,63 @@ impl Ui<'_> {
             self.c.icon(badge, Icon::Pin, 13., JADE);
         }
         self.badge(rect(r.x + 5., r.y + 5., 17., 17.), mark);
+    }
+
+    pub(super) fn recent_strip(&mut self) {
+        let shown = &self.m.recent.ids;
+        if shown.is_empty() {
+            return;
+        }
+        let w = (shown.len() as f32 * 104. + 26.)
+            .max(278.)
+            .min(self.l.window.w - 36.);
+        let y = self.l.stage.b()
+            - if self.m.full && self.m.full_controls {
+                194.
+            } else {
+                136.
+            };
+        let r = rect(self.l.window.cx() - w / 2., y, w, 119.);
+        self.hit(r, Action::DismissRecent);
+        self.c.rounded(r.shift(0., 5.), 13., alpha(0x000000, 40));
+        self.c.rounded(r, 12., PANEL);
+        self.c.outline(r, 12., LINE, 1.);
+        self.c.text(
+            rect(r.x + 15., r.y + 3., 107., 32.),
+            "刚刚看过",
+            12.,
+            true,
+            INK,
+            Left,
+        );
+        self.c.text(
+            rect(r.x + 103., r.y + 3., r.w - 150., 32.),
+            "S  继续连翻",
+            11.5,
+            false,
+            MUTED,
+            Right,
+        );
+        self.tool(
+            rect(r.r() - 37., r.y + 3., 30., 30.),
+            Action::DismissRecent,
+            Icon::Close,
+            14.,
+            false,
+        );
+        let step = ((w - 26.) / shown.len() as f32).min(104.);
+        for (i, &id) in shown.iter().enumerate() {
+            if let Some(pos) = self.m.review.position(id) {
+                let item = rect(
+                    r.cx() - step * (shown.len() as f32 * 0.5 - i as f32) + 4.,
+                    r.y + 39.,
+                    step - 8.,
+                    65.,
+                );
+                self.miniature(pos, item);
+                self.hit(item.inset(-3., -3.), Action::Recall(id));
+            }
+        }
     }
 
     pub(super) fn filmstrip(&mut self) {

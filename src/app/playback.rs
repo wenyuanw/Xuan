@@ -63,6 +63,7 @@ impl App {
             self.clock = None;
             self.cancel_timer(MOTION);
             self.m.scanning = false;
+            self.m.rewinding = false;
             if matches!(motion, Motion::Hold { repeated: true, .. }) {
                 self.m.pressed = Action::None;
             }
@@ -104,12 +105,38 @@ impl App {
         self.motion = Some(Motion::Auto(due));
         self.arm_motion(due);
     }
-    pub(super) fn toggle_scan(&mut self) {
-        let playing = self.m.scanning;
+    pub(super) fn pause_scan(&mut self) {
         self.stop_motion();
-        if playing {
+        if self.m.recent.ids.len() >= 2 {
+            self.m.recent.open = true;
+            self.m.request(true);
+            self.timer(RECENT, 5500);
+            self.invalidate();
+        }
+    }
+    pub fn rewind(&mut self, pressed: bool) {
+        if !self.m.scanning || self.m.rewinding == pressed {
             return;
         }
+        self.m.rewinding = pressed;
+        if pressed && self.m.step(-1) {
+            self.changed();
+        }
+        let step = if pressed {
+            period(4)
+        } else {
+            period(self.m.prefs.pace.rate())
+        };
+        self.arm_scan(Instant::now() + step);
+        self.invalidate();
+    }
+    pub(super) fn toggle_scan(&mut self) {
+        if self.m.scanning {
+            self.pause_scan();
+            return;
+        }
+        self.stop_motion();
+        self.m.recent = Default::default();
         if self.m.review.len() < 2 + usize::from(self.m.comparing()) {
             self.notify("当前列表没有其他照片");
             return;
@@ -127,6 +154,11 @@ impl App {
         }
         self.clock = Clock::new();
         self.m.scanning = true;
+        if let Some((key, _)) = self.m.image()
+            && key.level >= Level::Fast
+        {
+            self.m.recent.submitted(key.id);
+        }
         self.m.raw = None;
         self.m.fit_both();
         self.m.request(false);
@@ -189,17 +221,23 @@ impl App {
         match self.motion {
             None => {}
             Some(Motion::Auto(due)) => {
-                let step = period(self.m.prefs.pace.rate());
+                let step = period(if self.m.rewinding {
+                    4
+                } else {
+                    self.m.prefs.pace.rate()
+                });
                 let now = Instant::now();
                 if now + Duration::from_millis(2) < due {
                     self.arm_scan(due);
                     return;
                 }
-                if self.m.step(1) {
+                if self.m.step(if self.m.rewinding { -1 } else { 1 }) {
                     self.changed();
                     self.arm_scan(next_deadline(due, now, step));
+                } else if self.m.rewinding {
+                    self.arm_scan(now + step);
                 } else {
-                    self.stop_motion();
+                    self.pause_scan();
                 }
             }
             Some(Motion::Hold { direction, due, .. }) => {

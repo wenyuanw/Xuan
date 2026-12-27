@@ -557,6 +557,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
                     let _ = DestroyWindow(hwnd);
                 }
             }
+            WM_KEYUP if w.0 as u16 == VK_BACK.0 => {
+                with(|app| app.rewind(false));
+            }
             WM_KEYDOWN => perform(
                 hwnd,
                 with(|app| app.key(w.0 as u16, l.0 & (1 << 30) != 0)).unwrap_or_default(),

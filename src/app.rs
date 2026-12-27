@@ -36,6 +36,7 @@ const DISPLAY_TIMEOUT: usize = 10;
 const MOTION: usize = 11;
 const REFLOW: usize = 12;
 const INDEX: usize = 13;
+const RECENT: usize = 14;
 
 #[derive(Default)]
 pub enum Effect {
@@ -169,6 +170,7 @@ impl App {
         if let Some(job) = &self.indexer {
             job.defer()
         }
+        self.m.recent.open = false;
         self.inspecting = false;
         self.navigation_at = Instant::now();
         self.presented = None;
@@ -493,6 +495,12 @@ impl App {
             match ui::draw(canvas, &self.m) {
                 Ok(hits) => {
                     self.hits = hits;
+                    if self.m.scanning
+                        && let Some((key, _)) = self.m.image()
+                        && key.level >= Level::Fast
+                    {
+                        self.m.recent.submitted(key.id);
+                    }
                     if let Some(diag) = self.diagnostics.as_mut() {
                         let drawn = started.elapsed();
                         let elapsed = self.navigation_at.elapsed();
@@ -709,6 +717,16 @@ impl App {
     }
 
     fn activate(&mut self, a: Action, shift: bool) -> Effect {
+        if self.m.recent.open {
+            self.m.recent.open = false;
+            self.invalidate();
+            if let Action::Recall(id) = a {
+                if let Some(pos) = self.m.review.position(id) {
+                    self.set_pos(pos);
+                }
+                return Effect::None;
+            }
+        }
         if !matches!(a, Action::Scan | Action::Speed) {
             self.stop_motion();
         }
@@ -1058,6 +1076,16 @@ impl App {
         match id {
             MOTION if self.clock.is_none() => self.motion_tick(),
             INDEX => self.poll_index(),
+            RECENT if self.m.recent.open => {
+                if matches!(self.m.hover, Action::Recall(_) | Action::DismissRecent)
+                    || self.m.pressed != Action::None
+                {
+                    self.timer(RECENT, 1250);
+                } else {
+                    self.m.recent.open = false;
+                    self.invalidate();
+                }
+            }
             REFLOW => {
                 if self.m.grid {
                     if self.m.pressed != Action::None

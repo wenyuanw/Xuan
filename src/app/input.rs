@@ -75,8 +75,17 @@ impl App {
         if !ctrl && key == VK_S {
             return self.activate(if shift { Action::Speed } else { Action::Scan }, false);
         }
+        if key == VK_BACK && self.m.scanning && !ctrl {
+            self.rewind(true);
+            return Effect::None;
+        }
+        if key == VK_ESCAPE && self.m.recent.open {
+            self.m.recent.open = false;
+            self.invalidate();
+            return Effect::None;
+        }
         if key == VK_ESCAPE && self.m.scanning {
-            self.stop_motion();
+            self.pause_scan();
             return Effect::None;
         }
         self.stop_motion();
@@ -505,7 +514,7 @@ impl App {
         self.m.pressed = self.hit(p);
         self.drag_pan = self.m.pane_zoom(self.m.pressed == Action::Reference).pan;
         if self.m.scanning && self.m.pressed == Action::Scan {
-            self.stop_motion();
+            self.pause_scan();
             self.m.pressed = Action::None;
             return;
         }
@@ -622,6 +631,7 @@ impl App {
     }
 
     pub fn wheel(&mut self, p: Point, delta: f32, horizontal: bool) {
+        self.m.recent.open = false;
         self.stop_motion();
         if let Modal::Folders(start) = self.m.modal {
             let next = start.saturating_add_signed(if delta > 0. { -1 } else { 1 });
