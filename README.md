@@ -116,9 +116,11 @@ $env:XUAN_CHECK_LAYOUTS = '1'
 cargo run --release --example preview -- 'D:\Photos' 0
 Remove-Item Env:XUAN_CHECK_LAYOUTS
 .\tools\stream.ps1 -Album 'D:\Photos' -Frames 600 -Hz 60 -Compare -Light -Reverse
+.\tools\pace.ps1 -Album 'D:\Photos' -Seconds 10
+.\tools\pace.ps1 -Album 'D:\Photos' -Seconds 10 -Compare
 ```
 
-`probe` 可验证快速预览和全尺寸内嵌图，或抽测原生与 Windows 的 RAW 解码。设置 `XUAN_CHECK_LAYOUTS` 后，`preview` 只在内存中检查 102 种布局的按钮位置，至少需要两组照片。未设置时会在 `target\preview` 下生成含真实照片的本地界面截图，请勿随发布包分发。上面的对照测速需要至少 603 组照片。`smoke.ps1` 使用生成的测试素材和独立的设置目录。`interaction.ps1` 额外检查多文件夹拖放、框选、连翻、网格选择、双图同步与独立缩放、外观和重启。只有显式使用 `-CheckRecycle` 时，两种窗口测试才会将自行生成的测试图放进 Windows 回收站。
+`probe` 可验证快速预览和全尺寸内嵌图，或抽测原生与 Windows 的 RAW 解码。设置 `XUAN_CHECK_LAYOUTS` 后，`preview` 只在内存中检查 102 种布局的按钮位置，至少需要两组照片。未设置时会在 `target\preview` 下生成含真实照片的本地界面截图，请勿随发布包分发。上面的方向键对照测速需要至少 603 组照片。`pace.ps1` 按 `S` 启动应用内的三档自动连翻，记录各张预览之间的实际提交间隔。每档 10 秒的测试至少需要 123 组照片，开头 121 组应可正常显示。`smoke.ps1` 使用生成的测试素材和独立的设置目录。`interaction.ps1` 额外检查多文件夹拖放、框选、连翻、网格选择、双图同步与独立缩放、外观和重启。只有显式使用 `-CheckRecycle` 时，两种窗口测试才会将自行生成的测试图放进 Windows 回收站。
 
 ### 实现
 

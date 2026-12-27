@@ -1,0 +1,89 @@
+# Exercise the real S-key playback timer. There is no externally paced key
+# loop and no timeBeginPeriod call. Timestamps come from submitted previews.
+param(
+    [Parameter(Mandatory=$true)][string]$Album,
+    [string]$Binary="dist\Xuan.exe",
+    [ValidateRange(2,120)][int]$Seconds=10,
+    [switch]$Compare
+)
+. (Join-Path $PSScriptRoot 'bench-common.ps1')
+
+function Wait-PlaybackState([string]$Pattern) {
+    $clock=[Diagnostics.Stopwatch]::StartNew()
+    do {
+        if ($child.HasExited) {throw 'Playback window closed'}
+        Start-Sleep -Milliseconds 15
+        $state=[regex]::Matches((Read-XuanLog $log),'(?m)^state .*')[-1].Value
+        if ($state -match $Pattern) {return}
+    } while ($clock.Elapsed.TotalSeconds -lt 5)
+    throw "Playback state mismatch ($state)"
+}
+
+Invoke-XuanBenchmark $Album $Binary {
+    $summary=foreach ($rate in @(3,6,12)) {
+        $pace=switch($rate) {3 {'Slow'} 6 {'Normal'} 12 {'Fast'}}
+        $theme=if($Compare){'Dark'}else{'Light'}
+        $env:LOCALAPPDATA="$root\local-$rate"
+        $profileDir=New-Item -ItemType Directory -Path "$env:LOCALAPPDATA\Xuan\PhotoBrowser" -Force
+        @{pace=$pace;theme=$theme} | ConvertTo-Json | Set-Content -LiteralPath "$profileDir\preferences.json" -Encoding ASCII
+        $handle=$null
+        $child=Start-Process -FilePath $exe -ArgumentList ('"'+$source+'"') -WindowStyle Hidden -PassThru
+        $handle=[XuanNativeTests.Window]::new($child.Id)
+        $csv=Join-Path $root "$tag-presentation-$($child.Id).csv"
+        $log=Join-Path $root "$tag-actions-$($child.Id).log"
+        $handle.ShowBehind()
+        Wait-XuanFrame '(?m)^0,(Fast|Fit|Full),'
+        $n=$rate*$Seconds
+        $state=Read-XuanLog $log
+        if ($state -notmatch 'folders=1 count=(\d+) grid=false' -or [int]$Matches[1] -le ($n+2)) {
+            throw 'Use a larger album or shorten the playback time'
+        }
+        if ($Compare) {
+            $pin=[int]$Matches[1]-2
+            $handle.Key(35)
+            $handle.Key(67)
+            $handle.Key(36)
+            Wait-PlaybackState "pos=0 .*compare=true pin=Some\($pin\)"
+        }
+        Start-Sleep -Milliseconds 1100
+        $handle.Key(83)
+        Wait-PlaybackState "scan=true speed=$rate\b"
+        $clock=[Diagnostics.Stopwatch]::StartNew()
+        while ((Read-XuanLog $csv) -notmatch "(?m)^$n,(Fast|Fit|Full),") {
+            if ($clock.Elapsed.TotalSeconds -gt $Seconds*2+5 -or $child.HasExited) {
+                throw "Failed to reach photo $n. Use a run of decodable photos and keep focus unchanged."
+            }
+            Start-Sleep -Milliseconds 15
+        }
+        $handle.Key(27)
+        Wait-PlaybackState "scan=false speed=$rate\b"
+        Stop-XuanBenchmark
+
+        # Ignore later refinements or subsequent paints of the same photo.
+        $seen=@{}
+        $times=@(foreach ($row in (Import-Csv -LiteralPath $csv)) {
+            $id=[int]$row.id
+            if ($id -lt 1 -or $id -gt $n -or $row.level -notmatch '^(Fast|Fit|Full)$' -or $seen[$id]) {continue}
+            if ([long]$row.submitted_qpc -le 0) {throw 'This benchmark requires Xuan 1.3 or later'}
+            $seen[$id]=$true
+            [long]$row.submitted_qpc
+        })
+        if ($times.Count -lt 2) {throw 'Insufficient playback samples'}
+        $ticks=[Diagnostics.Stopwatch]::Frequency
+        $gaps=for ($i=1;$i -lt $times.Count;$i++) {
+            [math]::Round(1000.0*($times[$i]-$times[$i-1])/$ticks,2)
+        }
+        $stats=Measure-XuanDistribution 'Preview interval (ms)' $gaps
+        $errors=foreach ($gap in $gaps) { [math]::Round([math]::Abs($gap-1000.0/$rate),2) }
+        $errorStats=Measure-XuanDistribution 'Absolute interval error (ms)' $errors
+        [PSCustomObject]@{
+            TargetHz=$rate; Submitted=$times.Count; Requested=$n
+            EffectiveHz=[math]::Round(($times.Count-1)*$ticks/($times[-1]-$times[0]),3)
+            MedianMs=$stats.Median; P95Ms=$stats.P95; MaxMs=$stats.Max
+            P95AbsErrorMs=$errorStats.P95
+            GapsOver1p5x=@($gaps | Where-Object {$_ -gt 1500/$rate}).Count
+        }
+    }
+    $summary | Export-Csv -NoTypeInformation -LiteralPath "$root\playback.csv"
+    $summary | Format-Table -AutoSize
+}
