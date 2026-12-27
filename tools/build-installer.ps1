@@ -20,7 +20,7 @@ try {
         throw 'Install Inno Setup 6.7.3 (or newer 6.x), or set XUAN_ISCC to the full path to ISCC.exe.'
     }
     & .\tools\prepare-libraw.ps1 -Destination dist
-$exe=Get-Item -LiteralPath 'dist\Xuan.exe'
+    $exe=Get-Item -LiteralPath 'dist\Xuan.exe'
     $version=$exe.VersionInfo.ProductVersion
     if ($exe.VersionInfo.ProductName -ne 'Xuan' -or $version -notmatch '^\d+\.\d+\.\d+$') {
         throw 'Invalid Xuan release version.'

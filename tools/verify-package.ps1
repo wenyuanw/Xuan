@@ -29,11 +29,23 @@ public static class Resources {
     }
     $exe=Get-Item -LiteralPath 'dist\Xuan.exe'
     $notices=Get-Content -LiteralPath 'dist\QuickStart.txt' -Encoding UTF8 -Raw
-foreach ($needle in @('Shiqi Yu','Google LLC','Apache License')){
-    if(!$notices.Contains($needle)){throw "Missing notice for $needle"}
-}
-$raw=[IO.File]::ReadAllBytes($exe.FullName)
+    $version = $exe.VersionInfo.ProductVersion
+    if ($version -notmatch '^(\d+\.\d+)\.\d+$' -or !$notices.StartsWith("Xuan $($Matches[1]) ")) {throw "Version mismatch in guide ($version)"}
+    foreach ($needle in @('Shiqi Yu','Google LLC','Apache License')){
+        if(!$notices.Contains($needle)){throw "Missing notice for $needle"}
+    }
+    $known=@{
+        'dist\Xuan.LibRaw.dll'='2C4DF36D9011267FD3FFD5C23E80D69D5F42C3D503F03AC02448F5C8A7FE0FA2'
+        'assets\models\yunet.onnx'='8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4'
+        'assets\models\face-landmarks.onnx'='7d6e82dee82a1dca5fbddb282b3cc74571833a530de317fc22ae325c3358beeb'
+    }
+    foreach ($name in $known.Keys) {
+        if ((Get-FileHash -LiteralPath $name).Hash -ne $known[$name]){throw "Wrong vendor asset $name"}
+    }
+    $raw=[IO.File]::ReadAllBytes($exe.FullName)
     $strings=[Text.Encoding]::UTF8.GetString($raw).Replace([string][char]0,'')
+    if ($strings.Contains('XUAN_STALL_TEST')) {throw 'Benchmark-only code present in a release'}
+    Write-Output 'OK guide version, notices, vendor file hashes and release configuration'
     $project=(Split-Path -Parent $PSScriptRoot).TrimEnd('\') + '\'
     if ($strings -match '[A-Z]:[\\/]Users[\\/]' -or $strings -match [Regex]::Escape($project)) {
         throw 'Build-machine path embedded in EXE. Rebuild with build.ps1.'
