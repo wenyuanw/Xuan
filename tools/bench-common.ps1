@@ -4,6 +4,38 @@ if (-not ('XuanNativeTests.BenchDesktop' -as [type])) {
     Add-Type -Path (Join-Path $PSScriptRoot 'bench-desktop.cs')
 }
 
+# Exercise the same B/Enter path as a user. Wait until the analysis actually
+# reads previews. Record progress so a disabled worker cannot pass as idle.
+function Get-XuanSweepPosition {
+    $last=[regex]::Matches((Read-XuanLog $log),'(?m)^state .*')[-1].Value
+    if($last -match 'inspecting=true paused=false .*swept=(\d+)'){return [int]$Matches[1]}
+    return -1
+}
+# Use only state samples during navigation, excluding the 500 ms idle gap
+# between directions and the delay spent opening/closing the analysis panel.
+function Get-XuanSweepRange([int]$Offset) {
+    $rows=(Read-XuanLog $log).Substring($Offset)
+    $samples=[regex]::Matches($rows,'(?m)^state .*inspecting=true paused=false .*swept=(\d+)')
+    if($samples.Count -lt 2){throw 'Missing analysis samples during navigation'}
+    $start=[int]$samples[0].Groups[1].Value
+    $end=[int]$samples[-1].Groups[1].Value
+    if($end -lt $start -or $rows -match '(?m)^state .*inspecting=false'){throw 'Lost analysis worker during navigation'}
+    "Background progress during navigation $start -> $end ($($samples.Count) samples)"
+}
+function Start-XuanSweep {
+    $handle.Key(66)
+    $handle.Key(13)
+    $ready=[Diagnostics.Stopwatch]::StartNew()
+    do{
+        Start-Sleep -Milliseconds 25
+        if($child.HasExited){throw 'Viewer exited before background analysis'}
+        $done=Get-XuanSweepPosition
+    }while($done -lt 2 -and $ready.Elapsed.TotalSeconds -lt 12)
+    if($done -lt 2){throw 'Analysis did not start. Use Xuan 2.0 or newer and a large album.'}
+    $handle.Key(27)
+    Write-Host "Analysis started ($done previews processed)"
+}
+
 function Measure-XuanDistribution([string]$Metric,[double[]]$Values) {
     if (!$Values.Count) {throw "No samples: $Metric"}
     $sorted=@($Values|Sort-Object)

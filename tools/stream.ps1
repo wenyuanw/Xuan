@@ -16,6 +16,7 @@ param(
     [switch]$DiskTest,
     [switch]$NoAhead,
     [ValidateRange(-1,5000)][int]$InterruptRawMs=-1,
+    [switch]$Analyze,
     [switch]$SideButtons
 )
 if ($Light -and $Dark) {throw 'Choose either Light or Dark'}
@@ -79,6 +80,7 @@ Invoke-XuanBenchmark $Album $Binary {
     Write-Output $handle.Size()
     if ($SideButtons) {Write-Output 'Input: mouse side buttons'} else {Write-Output 'Input: arrow keys'}
     if($Backtrack){Write-Output 'Backtrack 12/4. Only previews observed before the next key count.'}
+    if($Analyze){Start-XuanSweep}
     $passes=@('Forward')
     if($Reverse) {$passes+='Reverse'}
     foreach($pass in $passes){
@@ -87,6 +89,7 @@ Invoke-XuanBenchmark $Album $Binary {
             $handle.Key(82)
             if($InterruptRawMs -gt 0){Start-Sleep -Milliseconds $InterruptRawMs}
         }
+        if($Analyze){$startOffset=(Read-XuanLog $log).Length}
         $child.Refresh()
         $cpu=$child.TotalProcessorTime.TotalMilliseconds
         $before=[XuanNativeTests.Window]::CpuSample()
@@ -97,6 +100,7 @@ Invoke-XuanBenchmark $Album $Binary {
         $duration=$data[2*$Frames-2]-$data[0]
         $rate=[math]::Round(($Frames-1)*1000/$duration,2)
         $util=[math]::Round(100*($child.TotalProcessorTime.TotalMilliseconds-$cpu)/($duration+250+1000/$Hz)/[Environment]::ProcessorCount,1)
+        if($Analyze){Get-XuanSweepRange $startOffset}
         $rows=for($i=0;$i -lt $Frames;$i++){
             $delay=if($data[2*$i+1] -ge 0){ [math]::Round($data[2*$i+1]-$data[2*$i],3) }
             $id=$route[$i+1]

@@ -5,7 +5,8 @@ param(
     [string]$Binary="dist\Xuan.exe",
     [ValidateRange(2,120)][int]$Seconds=10,
     [ValidateNotNullOrEmpty()][ValidateSet('3','6','12')][int[]]$Rates=@(3,6,12),
-    [switch]$Compare
+    [switch]$Compare,
+    [switch]$Analyze
 )
 . (Join-Path $PSScriptRoot 'bench-common.ps1')
 
@@ -47,6 +48,10 @@ Invoke-XuanBenchmark $Album $Binary {
             Wait-PlaybackState "pos=0 .*compare=true pin=Some\($pin\)"
         }
         Start-Sleep -Milliseconds 1100
+        if($Analyze){
+            Start-XuanSweep
+            $startOffset=(Read-XuanLog $log).Length
+        }
         $handle.Key(83)
         Wait-PlaybackState "scan=true speed=$rate\b"
         $clock=[Diagnostics.Stopwatch]::StartNew()
@@ -64,6 +69,7 @@ Invoke-XuanBenchmark $Album $Binary {
             }
             Start-Sleep -Milliseconds 15
         }
+        if($Analyze){Write-Host (Get-XuanSweepRange $startOffset)}
         $handle.Key(27)
         Wait-PlaybackState "scan=false speed=$rate\b"
         Stop-XuanBenchmark

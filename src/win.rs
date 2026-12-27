@@ -750,7 +750,7 @@ impl Diagnostics {
     }
     pub fn state(&mut self, m: &xuan::model::Model) {
         let row = format!(
-            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={} compare={} pin={:?} link={} split={:.0} zoom={:.2} left={:.2} filter={:?} todo={} order={:?} desc={} indexed={} rewind={} recent={} item={:?} grid_hits={} grid_ready={} rating={} min_rating={} xmp={:?} inspecting={} paused={} measured={:?} view={:?}",
+            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={} compare={} pin={:?} link={} split={:.0} zoom={:.2} left={:.2} filter={:?} todo={} order={:?} desc={} indexed={} rewind={} recent={} item={:?} grid_hits={} grid_ready={} rating={} min_rating={} xmp={:?} inspecting={} paused={} measured={:?} view={:?} swept={}",
             m.catalog.folders.len(),
             m.review.len(),
             m.grid,
@@ -800,7 +800,8 @@ impl Diagnostics {
             m.assist.progress.is_some(),
             m.assist.paused,
             m.assist.report.as_ref().map(|r| r.photos.len()),
-            m.review.view()
+            m.review.view(),
+            m.assist.done()
         );
         if row != self.2 {
             if let Some(file) = self.1.as_mut() {
