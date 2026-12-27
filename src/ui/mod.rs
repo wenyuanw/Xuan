@@ -9,6 +9,7 @@ use crate::{
 };
 
 mod chrome;
+mod compare;
 mod dialog;
 mod gallery;
 mod menus;
@@ -16,7 +17,11 @@ mod sheet;
 mod viewer;
 
 pub fn draw(c: &mut Canvas, m: &Model) -> windows::core::Result<Vec<Hit>> {
-    c.prepare_view(if m.grid { None } else { m.image() }, m.grid);
+    c.prepare_view(
+        if m.grid { None } else { m.image() },
+        m.reference_image(),
+        m.grid,
+    );
     c.begin(if m.full { 0x000000 } else { STAGE }, m.light && !m.full);
     let mut u = Ui {
         c,
@@ -90,12 +95,23 @@ impl Ui<'_> {
         } else if self.m.grid {
             self.grid();
         } else {
+            if self.m.comparing() {
+                self.comparison();
+            }
             self.viewer();
+            if self.m.comparing() && !self.m.full {
+                self.c
+                    .outline(self.l.stage.inset(0.5, 0.5), 0., alpha(JADE, 141), 1.);
+            }
             if !self.m.full {
                 if self.m.info {
                     self.info();
                 }
-                self.footer();
+                if self.m.comparing() {
+                    self.compare_footer()
+                } else {
+                    self.footer()
+                }
                 if self.l.strip.h > 0. {
                     self.filmstrip();
                 }

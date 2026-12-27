@@ -55,7 +55,7 @@ impl App {
         if playing {
             return;
         }
-        if self.m.review.len() < 2 {
+        if self.m.review.len() < 2 + usize::from(self.m.comparing()) {
             self.notify("当前列表没有其他照片");
             return;
         }
@@ -63,12 +63,16 @@ impl App {
             self.m.set_grid(false);
             self.changed();
         }
-        if self.m.review.pos + 1 == self.m.review.len() {
-            self.set_pos(0);
+        if !self.m.can_step(1) {
+            let first_is_pinned = self
+                .m
+                .reference()
+                .is_some_and(|p| self.m.review.visible.first() == Some(&p.id));
+            self.set_pos(usize::from(first_is_pinned));
         }
         self.m.scanning = true;
         self.m.raw = None;
-        self.m.zoom = xuan::geometry::Zoom::fit();
+        self.m.fit_both();
         self.m.request(false);
         self.arm_scan(Instant::now() + period(self.m.prefs.pace.rate()));
         self.invalidate();

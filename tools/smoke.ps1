@@ -20,6 +20,12 @@ function Get-XuanAlbum {
     $file = Get-ChildItem -Path "$profileDir\Xuan\PhotoBrowser\albums\*.json" -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($file) { Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8 | ConvertFrom-Json }
 }
+function Set-XuanFilter([int]$Index) {
+    $window.Click(984,29)
+    Wait-XuanCondition { (Get-Content -LiteralPath $log | Where-Object { $_ -like 'state *' } | Select-Object -Last 1) -match 'modal=More ' } 'filter menu opened'
+    $window.Click(902,(78+35*$Index))
+    Wait-XuanCondition { (Get-Content -LiteralPath $log | Where-Object { $_ -like 'state *' } | Select-Object -Last 1) -match 'modal=None ' } 'filter chosen'
+}
 function Start-XuanFixture([switch]$Resume) {
     $parameters = @{FilePath=$binary;WindowStyle='Hidden';PassThru=$true}
     if (!$Resume) { $parameters.ArgumentList = '"' + $pictures + '"' }
@@ -71,11 +77,11 @@ try {
         $album=Get-XuanAlbum
         $album.last_file -eq 'B.png' -and ($album.decisions.PSObject.Properties.Value -contains 'Pick') -and ($album.decisions.PSObject.Properties.Value -contains 'Reject')
     } 'saved two decisions'
-    $window.Click(600,29)
+    Set-XuanFilter 1
     Wait-XuanCondition { (Get-XuanAlbum).last_file -eq "$stem.ARW" } 'filtered to selected pair'
-    $window.Click(700,29)
+    Set-XuanFilter 2
     Wait-XuanCondition { (Get-XuanAlbum).last_file -eq 'B.png' } 'filtered to rejected photo'
-    $window.Click(495,29)
+    Set-XuanFilter 0
     Start-Sleep -Milliseconds 140
     $window.Key(71) # Grid
     Start-Sleep -Milliseconds 220

@@ -103,6 +103,29 @@ try {
     if (!(Test-Path -LiteralPath "$second\$stem.ARW")) {throw 'Folder removal affected a fixture'}
     $window.DropDirectories([string[]]@($first,$second))
     Wait-XuanState 'folders=2 count=10 ' 'reopen both folders'
+    $window.Key(36)
+    $window.Click(600,29)
+    Wait-XuanState 'pos=0 .*compare=true pin=Some\(1\)' 'compare current with adjacent'
+    $window.Key(39)
+    Wait-XuanState 'pos=2 .*compare=true pin=Some\(1\)' 'skip the pinned image'
+    $window.Key(87)
+    Wait-XuanState 'pos=1 .*compare=true pin=Some\(2\)' 'swap keeps two different images'
+    $window.Key(86)
+    Wait-XuanState 'pos=2 .*compare=true pin=Some\(1\)' 'set candidate as the new reference'
+    $window.Drag(600,340,692,340,0)
+    Wait-XuanState 'link=true split=58 ' 'drag divider'
+    $window.Inspect(328,330,$true)
+    Wait-XuanState 'link=true .*zoom=(?!1\.00).*left=(?!1\.00)' 'right-click inspection synchronizes both images'
+    $window.Inspect(328,330,$false)
+    Wait-XuanState 'link=true .*zoom=1.00 left=1.00' 'release restores fit'
+    $window.Key(89)
+    Wait-XuanState 'link=false' 'independent zoom'
+    $window.Inspect(328,330,$true)
+    Wait-XuanState 'link=false .*zoom=1.00 left=(?!1\.00)' 'independent inspection leaves candidate alone'
+    $window.Inspect(328,330,$false)
+    $window.Key(89)
+    $window.Key(67)
+    Wait-XuanState 'pos=2 .*compare=false pin=None' 'exit keeps right-hand photo'
     $window.Key(71)
     Wait-XuanState 'grid=true selected=0 ' 'grid'
     # Switch scope before selection. The two test folders share a name but not a path.
@@ -123,6 +146,15 @@ try {
     Wait-XuanState 'grid=true selected=1 .*pos=0 ' 'single selection'
     $window.Click(706,190,8)
     Wait-XuanState 'selected=2 .*pos=2 ' 'Ctrl-click'
+    $window.Key(67)
+    Wait-XuanState 'grid=false selected=0 .*pos=2 .*compare=true pin=Some\(0\)' 'compare two selected grid photos'
+    $window.Key(46)
+    Wait-XuanState 'modal=Delete .*Current.*compare=true pin=Some\(0\)' 'delete targets the candidate alone'
+    $window.Key(27)
+    $window.Key(71)
+    Wait-XuanState 'grid=true selected=0 .*compare=false' 'exit compare into grid'
+    $window.Click(323,190)
+    $window.Click(706,190,8)
     $window.Click(1060,190,4)
     Wait-XuanState 'selected=3 .*pos=4 ' 'Shift-click range'
     $window.Drag(219,70,515,205,0)
@@ -142,7 +174,7 @@ try {
     Wait-XuanState 'selected=2 .*modal=None' 'cancel retains selection'
     $window.Key(27)
     Wait-XuanState 'grid=true selected=0 ' 'Esc clears selection first'
-    $window.Click(463,30)
+    $window.Click(429,30)
     Wait-XuanState 'selected=10 ' 'select all'
     $window.Click(256,105)
     Wait-XuanState 'selected=9 ' 'toggle checkbox'

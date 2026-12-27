@@ -26,10 +26,16 @@ impl Ui<'_> {
             start += 39.;
         }
         let modes = [
-            (Action::OpenPhoto, Icon::Viewer, "单张", !self.m.grid),
+            (
+                Action::OpenPhoto,
+                Icon::Viewer,
+                "单张",
+                !self.m.grid && !self.m.comparing(),
+            ),
+            (Action::Compare, Icon::Compare, "对照", self.m.comparing()),
             (Action::ShowGrid, Icon::Grid, "网格", self.m.grid),
         ];
-        let labels = w >= 970.;
+        let labels = !compact;
         let tw = if labels { 78. } else { 42. };
         let tabs = r.centered(tw * modes.len() as f32 + 6., 36.);
         self.c.rounded(tabs, 9., 0x101115);
@@ -37,12 +43,26 @@ impl Ui<'_> {
             let cell = rect(tabs.x + 3. + i as f32 * tw, cy - 15., tw, 30.);
             if on {
                 self.hit(cell, action);
-                self.c.rounded(cell, 6., 0x34353b);
+                self.c.rounded(
+                    cell,
+                    6.,
+                    if action == Action::Compare {
+                        TINT
+                    } else {
+                        0x34353b
+                    },
+                );
                 self.c.outline(cell, 6., alpha(INK, 12), 1.);
             } else {
                 self.button_bg(cell, action, 0, RAISED, 6.);
             }
-            let fg = if on || self.hot(action) { INK } else { MUTED };
+            let fg = if on && action == Action::Compare {
+                JADE
+            } else if on || self.hot(action) {
+                INK
+            } else {
+                MUTED
+            };
             let ico = if labels {
                 rect(cell.x + 12., cell.y, 19., cell.h)
             } else {

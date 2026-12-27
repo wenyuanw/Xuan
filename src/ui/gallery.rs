@@ -17,11 +17,12 @@ impl Ui<'_> {
 
     fn miniature(&mut self, pos: usize, r: Rect) {
         let id = self.m.review.visible[pos];
+        let pin = self.m.reference().is_some_and(|pin| pin.id == id);
         let key = self.m.key(id, Level::Strip);
         let current = pos == self.m.review.pos;
         let hot = self.hot(Action::Thumb(pos));
         let mark = self.m.review.marks[id];
-        let opacity = if current || hot {
+        let opacity = if current || pin || hot {
             1.
         } else if mark == Mark::Reject {
             0.46
@@ -45,13 +46,26 @@ impl Ui<'_> {
             self.c.rounded(r.centered(20., 2.), 1., 0x383940);
         }
         self.c.outline(r.inset(0.5, 0.5), 4., 0x14ffffff, 1.);
-        if current || hot {
+        if current || pin || hot {
             self.c.outline(
                 r.inset(-2.5, -2.5),
                 6.5,
-                if current { ORANGE } else { MUTED },
+                if current && self.m.comparing() {
+                    JADE
+                } else if current {
+                    ORANGE
+                } else if pin {
+                    TEXT
+                } else {
+                    MUTED
+                },
                 if current { 2. } else { 1. },
             );
+        }
+        if pin {
+            let badge = rect(r.r() - 22., r.y + 5., 17., 17.);
+            self.c.rounded(badge, 4., TINT);
+            self.c.icon(badge, Icon::Pin, 13., JADE);
         }
         self.badge(rect(r.x + 5., r.y + 5., 17., 17.), mark);
     }

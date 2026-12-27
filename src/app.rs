@@ -68,6 +68,7 @@ pub struct App {
     drag_shift: bool,
     drag_pan: Point,
     inspecting: bool,
+    inspect_left: bool,
     grab: f32,
     scroll_target: Option<f32>,
     wheel: f32,
@@ -122,6 +123,7 @@ impl App {
             drag_shift: false,
             drag_pan: Point::default(),
             inspecting: false,
+            inspect_left: false,
             grab: 0.,
             scroll_target: None,
             wheel: 0.,
@@ -323,11 +325,11 @@ impl App {
             self.m.request(true);
             self.notify("RAW 解码不可用，已返回相机预览");
         }
+        let reference = self.m.reference().map(|p| p.id);
         let ids = &self.m.review.visible[visible];
-        if keys
-            .iter()
-            .any(|k| Some(k.id) == current || k.is_thumb() && ids.contains(&k.id))
-        {
+        if keys.iter().any(|k| {
+            Some(k.id) == current || Some(k.id) == reference || k.is_thumb() && ids.contains(&k.id)
+        }) {
             self.invalidate();
         }
     }
@@ -422,7 +424,9 @@ impl App {
         let started = Instant::now();
         // A timeout or a failed GPU startup must leave a full-quality software
         // surface. Pixel inspection and explicit RAW requests also bypass it.
-        let inspecting = self.m.zoom.active() || self.m.raw.is_some();
+        let inspecting = self.m.zoom.active()
+            || self.m.raw.is_some()
+            || (self.m.comparing() && self.m.pane_zoom(true).active());
         if (!self.m.warming_display || inspecting)
             && let Some(c) = self.canvas.as_mut()
             && c.dpi < self.m.dpi
@@ -488,7 +492,12 @@ impl App {
                         && self.gpu_pending.is_none()
                         && self.gpu_failures == 0
                         && started.elapsed().as_millis() < 9
-                        && let Some(pos) = self.m.review.pos.checked_add_signed(self.m.direction)
+                        && let Some(pos) = self
+                            .m
+                            .review
+                            .pos
+                            .checked_add_signed(self.m.direction)
+                            .and_then(|i| self.m.destination(i))
                         && let Some(&id) = self.m.review.visible.get(pos)
                     {
                         let k = self.m.key(id, Level::Fast);
@@ -560,7 +569,7 @@ impl App {
             self.m.set_grid(false);
         }
         self.m.full_controls = true;
-        self.m.zoom = xuan::geometry::Zoom::fit();
+        self.m.fit_both();
         self.m.reveal();
         self.m.request(false);
         self.changed();
@@ -729,7 +738,33 @@ impl App {
                 if self.m.grid != grid {
                     self.m.set_grid(grid);
                     self.changed();
+                } else if !grid && self.m.comparing() {
+                    self.m.end_compare();
+                    self.changed();
                 }
+            }
+            Action::Compare if !self.m.comparing() => {
+                if self.m.begin_compare() {
+                    self.changed();
+                } else {
+                    self.notify("当前列表至少需要两张照片才能对照");
+                }
+            }
+            Action::Pin | Action::Swap if self.m.comparing() => {
+                if a == Action::Pin {
+                    self.m.pin_current()
+                } else {
+                    self.m.swap_pair()
+                }
+                self.changed();
+            }
+            Action::Link if self.m.comparing() => {
+                self.m.toggle_link();
+                self.notify(if self.m.pair.linked {
+                    "已同步两边的缩放与平移"
+                } else {
+                    "可分别缩放和平移"
+                });
             }
             Action::Deselect | Action::GridBackground => self.m.review.selection.clear(),
             Action::SelectAll => {
@@ -752,6 +787,8 @@ impl App {
             }
             Action::ToggleInfo => {
                 let old = self.m.fitted();
+                let reference =
+                    (self.m.comparing() && !self.m.pair.linked).then(|| self.m.reference_fit());
                 if self.m.grid {
                     self.m.set_grid(false);
                     self.m.info = true;
@@ -765,10 +802,21 @@ impl App {
                     self.m.fitted(),
                     self.m.dpi,
                 );
+                if let Some(previous) = reference {
+                    self.m.pair.zoom.reframe(
+                        previous,
+                        self.m.dpi,
+                        self.m.layout().reference,
+                        self.m.reference_fit(),
+                        self.m.dpi,
+                    );
+                }
                 self.m.request(true);
             }
             Action::ToggleStrip => {
                 let old = self.m.fitted();
+                let reference =
+                    (self.m.comparing() && !self.m.pair.linked).then(|| self.m.reference_fit());
                 self.m.prefs.filmstrip = !self.m.prefs.filmstrip;
                 self.m.zoom.reframe(
                     old,
@@ -777,6 +825,15 @@ impl App {
                     self.m.fitted(),
                     self.m.dpi,
                 );
+                if let Some(previous) = reference {
+                    self.m.pair.zoom.reframe(
+                        previous,
+                        self.m.dpi,
+                        self.m.layout().reference,
+                        self.m.reference_fit(),
+                        self.m.dpi,
+                    );
+                }
                 self.m.reveal();
                 self.m.request(true);
                 self.mark_dirty();
@@ -818,7 +875,10 @@ impl App {
             Action::ZoomIn => self.m.zoom_at(self.m.zoom.ratio * 1.25, center),
             Action::ZoomOut => self.m.zoom_at(self.m.zoom.ratio / 1.25, center),
             Action::ToggleZoom => self.m.zoom_toggle(center),
-            Action::Fit => self.m.zoom_at(1., center),
+            Action::Fit => {
+                self.m.fit_both();
+                self.m.request(true);
+            }
             Action::GridLarger | Action::GridSmaller => {
                 self.m
                     .resize_grid(if a == Action::GridLarger { 32. } else { -32. });
@@ -842,7 +902,7 @@ impl App {
                         (true, _) => Some(Level::SystemRaw),
                         (false, None) => Some(Level::Sensor),
                     };
-                    self.m.zoom = xuan::geometry::Zoom::fit();
+                    self.m.fit_both();
                     self.m.request(true);
                 } else {
                     self.notify("RAW 解码适用于 Sony ARW 文件");

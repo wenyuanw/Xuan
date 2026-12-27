@@ -74,7 +74,9 @@ fn main() -> Result<()> {
                 } else {
                     Level::Fast
                 };
-                m.loader.cached(key.at(need))
+                m.reference_key()
+                    .is_none_or(|k| m.loader.cached(k) || m.loader.failed(k).is_some())
+                    && m.loader.cached(key.at(need))
                     && (l.strip.h == 0.
                         || l.strip_range(m.strip_offset, m.review.len()).all(|i| {
                             let key = m.key(m.review.visible[i], Level::Strip);
@@ -121,6 +123,11 @@ fn main() -> Result<()> {
     }
     if env::var_os("XUAN_PREVIEW_4K").is_some() {
         shot(&mut m, "4k", 3840, 2160, 2.)?;
+    }
+    if m.begin_compare() {
+        shot(&mut m, "compare", 1440, 900, 1.)?;
+        shot(&mut m, "pair-small", 820, 530, 1.)?;
+        m.end_compare();
     }
     m.mark(Mark::Pick, false);
     m.info = true;

@@ -141,8 +141,16 @@ impl App {
                 }
                 VK_F1 | VK_OEM_2 => Action::Help,
                 VK_F | VK_F11 => Action::ToggleFull,
-                VK_ESCAPE if self.m.zoom.active() => Action::Fit,
+                VK_ESCAPE
+                    if self.m.zoom.active()
+                        || (self.m.comparing()
+                            && !self.m.pair.linked
+                            && self.m.pair.zoom.active()) =>
+                {
+                    Action::Fit
+                }
                 VK_ESCAPE if self.m.full => Action::ToggleFull,
+                VK_ESCAPE if self.m.comparing() => Action::OpenPhoto,
                 VK_ESCAPE if self.m.grid && !self.m.review.selection.is_empty() => Action::Deselect,
                 VK_ESCAPE if self.m.grid => Action::ToggleGrid,
                 VK_ESCAPE if self.m.info => Action::ToggleInfo,
@@ -160,6 +168,11 @@ impl App {
                     return Effect::None;
                 }
                 VK_G => Action::ToggleGrid,
+                VK_C if self.m.comparing() => Action::OpenPhoto,
+                VK_C => Action::Compare,
+                VK_V if self.m.comparing() => Action::Pin,
+                VK_W if self.m.comparing() => Action::Swap,
+                VK_Y if self.m.comparing() => Action::Link,
                 VK_T => Action::ToggleStrip,
                 VK_I => Action::ToggleInfo,
                 VK_A => Action::ToggleAdvance,
@@ -225,10 +238,13 @@ impl App {
     pub fn mouse_move(&mut self, p: Point) {
         self.update_hover(p);
         if self.inspecting {
-            let stage = self.m.layout().stage;
-            let factor = 1. - self.m.zoom.ratio;
-            self.m.zoom.pan = pt((p.x - stage.cx()) * factor, (p.y - stage.cy()) * factor);
-            self.m.zoom.clamp(stage, self.m.fitted());
+            let left = self.inspect_left;
+            let stage = self.m.pane(left).0;
+            let factor = 1. - self.m.pane_zoom(left).ratio;
+            self.m.pan_to(
+                left,
+                pt((p.x - stage.cx()) * factor, (p.y - stage.cy()) * factor),
+            );
             self.invalidate();
             return;
         }
@@ -249,13 +265,23 @@ impl App {
                     self.update_marquee(p);
                 }
             }
-            Action::Canvas if self.m.zoom.active() => {
-                self.m.zoom.pan = pt(
-                    self.drag_pan.x + p.x - self.drag_origin.x,
-                    self.drag_pan.y + p.y - self.drag_origin.y,
-                );
-                self.m.zoom.clamp(self.m.layout().stage, self.m.fitted());
+            Action::Divider if self.m.comparing() => {
+                self.m.split_at(p.x);
+                self.timer(REFINE, 110);
                 self.invalidate();
+            }
+            Action::Canvas | Action::Reference => {
+                let left = self.m.pressed == Action::Reference;
+                if (!left || self.m.comparing()) && self.m.pane_zoom(left).active() {
+                    self.m.pan_to(
+                        left,
+                        pt(
+                            self.drag_pan.x + p.x - self.drag_origin.x,
+                            self.drag_pan.y + p.y - self.drag_origin.y,
+                        ),
+                    );
+                    self.invalidate();
+                }
             }
             Action::Thumb(_) if !self.m.grid && self.m.modal == Modal::None => {
                 self.scrub_strip(p, (p.x - self.drag_origin.x).abs() > 4.)
@@ -410,20 +436,31 @@ impl App {
             }
             return false;
         }
+        let left = match self.hit(p) {
+            Action::Reference if self.m.comparing() => true,
+            Action::Canvas if !self.m.grid => false,
+            _ => return false,
+        };
         if self.m.loading
             || self.m.busy.is_some()
             || self.m.modal != Modal::None
             || self.m.pressed != Action::None
-            || self.m.zoom.active()
-            || self.hit(p) != Action::Canvas
-            || self.m.image().is_none()
-            || !self.m.fitted().contains(p)
+            || self.m.pane_zoom(left).active()
+            || (if left {
+                self.m.reference_image()
+            } else {
+                self.m.image()
+            })
+            .is_none()
+            || !self.m.pane(left).1.contains(p)
         {
             return false;
         }
-        let ratio = self.m.one_to_one();
+        let ratio = self.m.pane_native(left);
+        self.inspect_left = left;
         self.inspecting = true;
-        self.m.zoom_at(if ratio <= 1.01 { 2. } else { ratio }, p);
+        self.m
+            .zoom_pane(left, if ratio <= 1.01 { 2. } else { ratio }, p);
         self.invalidate();
         true
     }
@@ -432,7 +469,8 @@ impl App {
         if !std::mem::take(&mut self.inspecting) {
             return false;
         }
-        self.m.zoom = xuan::geometry::Zoom::fit();
+        self.m
+            .set_pane_zoom(self.inspect_left, xuan::geometry::Zoom::fit());
         self.m.request(true);
         self.invalidate();
         true
@@ -454,10 +492,10 @@ impl App {
         self.drag_shift = shift;
         self.scroll_target = None;
         self.drag_origin = p;
-        self.drag_pan = self.m.zoom.pan;
         self.m.tip_visible = false;
         self.m.pointer = p;
         self.m.pressed = self.hit(p);
+        self.drag_pan = self.m.pane_zoom(self.m.pressed == Action::Reference).pan;
         if self.m.scanning && self.m.pressed == Action::Scan {
             self.stop_motion();
             self.m.pressed = Action::None;
@@ -536,8 +574,22 @@ impl App {
                 self.m.set_grid(false);
                 self.changed();
             }
-            Action::Canvas => {
-                self.m.zoom_toggle(p);
+            Action::Canvas | Action::Reference => {
+                let left = a == Action::Reference;
+                if !left || self.m.comparing() {
+                    let to = if self.m.pane_zoom(left).active() {
+                        1.
+                    } else {
+                        self.m.pane_native(left)
+                    };
+                    self.m.zoom_pane(left, to, p);
+                    self.invalidate();
+                }
+            }
+            Action::Divider if self.m.comparing() => {
+                let l = self.m.layout();
+                self.m.split_at((l.reference.x + l.stage.r()) * 0.5);
+                self.m.request(true);
                 self.invalidate();
             }
             Action::Thumb(pos) => self.set_pos(pos),
@@ -624,8 +676,10 @@ impl App {
             if step != 0. {
                 self.go(-step as isize);
             }
-        } else if layout.stage.contains(p) {
-            self.m.zoom_at(self.m.zoom.ratio * 1.23f32.powf(delta), p);
+        } else if layout.stage.contains(p) || layout.reference.contains(p) {
+            let left = self.m.comparing() && layout.reference.contains(p);
+            self.m
+                .zoom_pane(left, self.m.pane_zoom(left).ratio * 1.23f32.powf(delta), p);
         }
         self.invalidate();
     }

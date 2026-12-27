@@ -12,6 +12,9 @@ use std::{
     time::{Duration, Instant},
 };
 
+mod compare;
+pub use compare::{Comparison, Pin};
+
 const FIT_LIMIT_PX: f32 = 3150.;
 
 #[derive(Default)]
@@ -119,6 +122,12 @@ pub enum Action {
     #[default]
     None,
     Canvas,
+    Reference,
+    Divider,
+    Compare,
+    Pin,
+    Swap,
+    Link,
     Header,
     Open,
     Add,
@@ -178,6 +187,12 @@ impl Action {
     pub fn tip(self, m: &Model) -> &'static str {
         use Action::*;
         match self {
+            Compare => "两张并排对照  ·  C",
+            Pin => "固定当前照片为参照  ·  V",
+            Swap => "交换左右照片  ·  W",
+            Link if m.pair.linked => "取消同步缩放和平移  ·  Y",
+            Link => "同步缩放和平移  ·  Y",
+            Divider => "拖动分隔线，双击恢复等宽",
             Open => "打开文件夹  ·  Ctrl + O",
             Add => "添加文件夹  ·  Ctrl + Shift + O",
             Folders => "管理文件夹  ·  打开或添加多个目录",
@@ -228,7 +243,7 @@ impl Action {
     pub fn pointer(self) -> bool {
         !matches!(
             self,
-            Self::None | Self::Header | Self::Canvas | Self::GridBackground
+            Self::None | Self::Header | Self::Canvas | Self::Reference | Self::GridBackground
         )
     }
 }
@@ -262,6 +277,7 @@ pub struct Model {
     pub jpg: bool,
     pub raw: Option<Level>,
     pub zoom: Zoom,
+    pub pair: Comparison,
     pub strip_offset: f32,
     pub grid_offset: f32,
     pub folder_offset: usize,
@@ -301,6 +317,7 @@ impl Model {
             jpg: false,
             raw: None,
             zoom: Zoom::fit(),
+            pair: Comparison::default(),
             strip_offset: 0.,
             grid_offset: 0.,
             folder_offset: 0,
@@ -323,6 +340,7 @@ impl Model {
     }
     pub fn install(&mut self, catalog: Arc<Catalog>, review: Review, prefer_jpg: bool) {
         self.loader.reset();
+        self.pair = Comparison::default();
         self.sheet = ContactSheet::default();
         self.folder_offset = 0;
         self.paging = Paging::default();
@@ -358,14 +376,19 @@ impl Model {
         self.toast = Some((msg.into(), Instant::now() + Duration::from_millis(2350)));
     }
     pub fn layout(&self) -> Layout {
-        Layout::new(
+        let layout = Layout::new(
             self.size.x,
             self.size.y,
             self.grid,
             self.info,
             self.prefs.filmstrip,
             self.full,
-        )
+        );
+        if self.comparing() {
+            layout.panes(self.pair.split)
+        } else {
+            layout
+        }
     }
     pub fn sidebar_width(&self) -> f32 {
         if !self.grid || !self.prefs.sidebar || self.size.x < 935. {
@@ -391,7 +414,7 @@ impl Model {
         let sys = if width < 1090. { 39. } else { 45. };
         let step = if width < 1090. { 34. } else { 39. };
         let x = width - 3. * sys - 19. - step * 3.;
-        let w = if width >= 1110. {
+        let w = if width >= 1160. {
             94.
         } else if width >= 935. {
             62.
@@ -551,7 +574,8 @@ impl Model {
     }
     pub fn changed(&mut self) {
         self.raw = None;
-        self.zoom = Zoom::fit();
+        self.reconcile_pair();
+        self.fit_both();
         self.reveal();
         self.request(false);
     }
@@ -574,6 +598,12 @@ impl Model {
     }
     fn navigate(&mut self, pos: usize, fixed_strip: bool) -> bool {
         let old = self.review.pos;
+        if fixed_strip && self.reference_pos() == Some(pos) {
+            return false;
+        }
+        let Some(pos) = self.destination(pos) else {
+            return false;
+        };
         let direction = if pos < old { -1 } else { 1 };
         if !self.review.goto(pos) {
             return false;
@@ -586,7 +616,9 @@ impl Model {
         self.direction = direction;
         // During scrubbing, the thumbnails must not recenter under the pointer.
         self.raw = None;
-        self.zoom = Zoom::fit();
+        if !self.comparing() {
+            self.zoom = Zoom::fit()
+        }
         if !fixed_strip {
             self.reveal();
         }
@@ -605,6 +637,7 @@ impl Model {
         if !self.review.toggle(mark, advance) {
             return false;
         }
+        self.reconcile_pair();
         if previous != self.review.id() {
             self.paging
                 .record(Instant::now(), advance, self.direction == 1 && !self.grid);
@@ -622,21 +655,32 @@ impl Model {
         self.review.selection.clear();
         self.marquee = None;
         self.grid = value;
+        self.pair.enabled = false;
         if value {
             self.sheet.settle();
         }
-        self.zoom = Zoom::fit();
+        self.fit_both();
         self.reveal();
         self.request(false);
     }
     pub fn resize(&mut self, w: f32, h: f32, dpi: f32) {
         let old = self.fitted();
+        let old_ref = self.comparing().then(|| self.reference_fit());
         let before = self.dpi;
         self.dpi = dpi;
         self.size = pt(w.max(1.), h.max(1.));
         self.reveal();
         self.zoom
             .reframe(old, before, self.layout().stage, self.fitted(), dpi);
+        if let Some(old_ref) = old_ref {
+            self.pair.zoom.reframe(
+                old_ref,
+                before,
+                self.layout().reference,
+                self.reference_fit(),
+                dpi,
+            );
+        }
         self.request(self.refined);
     }
     pub fn resize_grid(&mut self, change: f32) {
@@ -686,12 +730,18 @@ impl Model {
             self.paging.steps = 0;
             self.paging.lead = None;
         }
-        let moving = !refine && !self.grid && self.raw.is_none() && !self.zoom.active();
+        let moving = !refine
+            && !self.grid
+            && self.raw.is_none()
+            && (!self.zoom.active() || self.comparing());
         let rapid = moving && self.paging.lead.is_some();
         let catching_up = rapid
             && self.active_key().is_some_and(|key| {
                 !key.jpg && !self.loader.cached(key) && !self.loader.screen_ready(key)
             });
+        let reference = self.reference_key();
+        let ref_pos = self.reference_pos();
+        self.loader.pin_reference(reference);
         self.loader.set_view(self.active_key(), self.grid, self.raw);
         let mut plan = Vec::new();
         let layout = self.layout();
@@ -699,7 +749,13 @@ impl Model {
         let pos = self.review.pos;
         let mut add = |idx: usize, level: Level| {
             if let Some(&id) = self.review.visible.get(idx) {
-                let key = self.key(id, level);
+                let mut key = self.key(id, level);
+                if let Some(r) = reference
+                    && id == r.id
+                    && level >= Level::Fast
+                {
+                    key = r.at(level);
+                }
                 if (level == Level::Strip && self.loader.get(key.at(Level::Grid)).is_some())
                     || (level < Level::GridFine
                         && self.loader.get(key.at(Level::GridFine)).is_some())
@@ -742,11 +798,23 @@ impl Model {
                 }
             }
             add(pos, Level::Fast);
+            if let Some(i) = ref_pos {
+                add(i, Level::Fast);
+                if refine {
+                    let fit = self.reference_fit();
+                    let side = fit.w.max(fit.h) * self.dpi;
+                    if self.pane_zoom(true).active() || side > FIT_LIMIT_PX {
+                        add(i, Level::Full);
+                    } else if side > 1540. || reference.is_some_and(|k| k.jpg) {
+                        add(i, Level::Fit);
+                    }
+                }
+            }
             let fitted = self.fitted();
             let maxside = fitted.w.max(fitted.h) * self.dpi;
             if let Some(level) = self.raw {
                 add(pos, level);
-            } else if refine || self.zoom.active() {
+            } else if refine || (self.zoom.active() && !self.comparing()) {
                 let level = if self.zoom.active() || maxside > FIT_LIMIT_PX {
                     Level::Full
                 } else {
@@ -998,6 +1066,75 @@ mod tests {
         m.prefs.grid_width = 136.;
         assert_eq!(m.grid_level(), Level::Strip);
     }
+    fn comparison_model(n: usize) -> Model {
+        let mut m = Model::new(Preferences::default(), || {});
+        m.catalog = Arc::new(Catalog {
+            photos: (0..n)
+                .map(|i| {
+                    Arc::new(Photo {
+                        primary: asset(&format!("sample-{i}.ARW")),
+                        jpeg: Some(asset(&format!("sample-{i}.JPG"))),
+                    })
+                })
+                .collect(),
+            ..Catalog::default()
+        });
+        m.review = Review::new(vec![Mark::None; n], 0);
+        m
+    }
+
+    #[test]
+    fn compare_keeps_sources_separate_and_batches_target_only_the_candidate() {
+        let mut m = comparison_model(6);
+        m.grid = true;
+        m.review.select_at(4, false, false);
+        m.review.select_at(2, true, false);
+        assert!(m.begin_compare());
+        assert!(m.review.selection.is_empty());
+        assert_eq!(m.reference().unwrap().id, 4);
+        assert_eq!(m.target_ids(m.focus_target()), vec![2]);
+        m.jpg = true;
+        m.changed();
+        assert!(!m.reference_key().unwrap().jpg);
+        assert!(m.active_key().unwrap().jpg);
+        m.swap_pair();
+        assert_eq!(m.reference(), Some(Pin { id: 2, jpg: true }));
+        assert!(!m.jpg);
+        assert_eq!(m.review.id(), Some(4));
+        m.pin_current();
+        assert_eq!((m.reference().unwrap().id, m.review.id()), (4, Some(5)));
+        m.mark(Mark::Pick, false);
+        m.filter(Filter::Picks);
+        assert!(!m.comparing());
+        assert_eq!(m.review.id(), Some(5));
+    }
+
+    #[test]
+    fn compare_skips_pin_in_both_directions_and_with_auto_advance() {
+        assert!(!comparison_model(1).begin_compare());
+        let mut m = comparison_model(5);
+        assert!(m.begin_compare());
+        assert_eq!(m.reference().unwrap().id, 1);
+        assert!(!m.scrub_to(1));
+        assert!(m.step(1));
+        assert_eq!(m.review.id(), Some(2));
+        assert!(m.step(-1));
+        assert_eq!(m.review.id(), Some(0));
+        assert!(m.mark(Mark::Pick, true));
+        assert_eq!(m.review.id(), Some(2));
+        assert_eq!(m.review.marks[1], Mark::None);
+        m.split_at(0.);
+        let l = m.layout();
+        assert!(l.reference.w >= 210. && l.reference.r() < l.stage.x);
+        m.end_compare();
+        assert_eq!(m.layout().reference.w, 0.);
+        assert!(m.reference_key().is_none());
+        assert!(m.begin_compare());
+        assert_eq!(m.reference().unwrap().id, 1);
+        m.install(Arc::new(Catalog::default()), Review::default(), false);
+        assert!(!m.comparing());
+    }
+
     #[test]
     fn confirmed_files_match_scope_and_review_marks() {
         // The confirmation UI and the file worker share this same file list.

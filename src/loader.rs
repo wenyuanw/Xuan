@@ -225,6 +225,7 @@ struct Cache {
     clock: Cell<u64>,
     used: [usize; 4],
     single: bool,
+    reference: Option<Key>,
 }
 
 const MB: usize = 1024 * 1024;
@@ -267,10 +268,11 @@ impl Cache {
         self.single = !grid;
         self.items.retain(|key, e| {
             let same = Some(key.at(Level::Fast)) == current;
+            let pinned = Some(key.at(Level::Fast)) == self.reference;
             let keep = match key.level {
-                Level::Full => same && !grid && sensor.is_none(),
+                Level::Full => !grid && ((same && sensor.is_none()) || pinned),
                 Level::Sensor | Level::SystemRaw => same && !grid && sensor == Some(key.level),
-                Level::Fit => !grid && same,
+                Level::Fit => !grid && (same || pinned),
                 Level::Fast if grid => same,
                 _ => true,
             };
@@ -287,16 +289,17 @@ impl Cache {
         if let Some(old) = self.items.remove(&key) {
             self.used[class] -= old.bytes;
         }
-        let limit = if class == 0 && self.single {
-            12 * MB
-        } else {
-            CAP[class]
+        let limit = match class {
+            0 if self.single => 12 * MB,
+            // Only two live views can keep fitted or full-size surfaces.
+            2 | 3 if self.reference.is_some() => 2 * CAP[class],
+            _ => CAP[class],
         };
         while self.used[class] + bytes > limit {
             let cold = self
                 .items
                 .iter()
-                .filter(|(k, _)| bucket(k.level) == class)
+                .filter(|(k, _)| bucket(k.level) == class && Some(**k) != self.reference)
                 .min_by_key(|(_, e)| e.stamp.get())
                 .map(|(k, _)| *k);
             let Some(victim) = cold else {
@@ -350,6 +353,9 @@ impl Loader {
         self.screens.clear();
         self.wanted.clear();
         self.cache = Cache::default();
+    }
+    pub fn pin_reference(&mut self, key: Option<Key>) {
+        self.cache.reference = key;
     }
     pub fn set_view(&mut self, current: Option<Key>, grid: bool, sensor: Option<Level>) {
         self.cache.set_view(current, grid, sensor);
@@ -618,6 +624,33 @@ mod tests {
         cache.set_view(Some(Key { id: 7, ..k }), true, None);
         assert_eq!(cache.used[1..], [0, 0, 0]);
     }
+    #[test]
+    fn pinned_preview_and_full_bitmap_outlive_only_the_comparison() {
+        let key = |id| Key {
+            epoch: 3,
+            id,
+            jpg: false,
+            level: Level::Fast,
+        };
+        let mut c = Cache {
+            reference: Some(key(1)),
+            ..Default::default()
+        };
+        c.put(key(1), Err("pin".into()));
+        c.put(key(1).at(Level::Full), Err("pin".into()));
+        c.put(key(2).at(Level::Full), Err("candidate".into()));
+        c.set_view(Some(key(3)), false, None);
+        assert!(c.get(key(1).at(Level::Full)).is_some());
+        assert!(c.get(key(2).at(Level::Full)).is_none());
+        for id in 3..800 {
+            c.put(key(id), Err("test".into()));
+        }
+        assert!(c.get(key(1)).is_some());
+        c.reference = None;
+        c.set_view(Some(key(3)), false, None);
+        assert!(c.get(key(1).at(Level::Full)).is_none());
+    }
+
     #[test]
     fn lru_keeps_recent_and_budgets_do_not_compete() {
         let mut cache = Cache::default();

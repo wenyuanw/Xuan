@@ -415,15 +415,21 @@ impl Canvas {
         self.textures.clear();
         self.bytes = 0;
     }
-    pub fn prepare_view(&mut self, image: Option<(Key, &Frame)>, grid: bool) {
+    pub fn prepare_view(
+        &mut self,
+        image: Option<(Key, &Frame)>,
+        reference: Option<(Key, &Frame)>,
+        grid: bool,
+    ) {
         // Large surfaces are disposable. Never keep a previous 100% bitmap
         // alongside a different RAW conversion just because it was recent.
         let current = image.map(|(k, _)| k);
+        let pinned = reference.map(|(k, _)| k);
         self.textures.retain(|k, t| {
             let keep = if grid {
                 k.is_thumb()
             } else {
-                k.level < Level::Fit || Some(*k) == current
+                k.level < Level::Fit || Some(*k) == current || Some(*k) == pinned
             };
             if !keep {
                 self.bytes -= t.bytes;
@@ -435,6 +441,7 @@ impl Canvas {
             80 * 1024 * 1024
         } else {
             (large + 20 * 1024 * 1024).max(64 * 1024 * 1024)
+                + reference.map_or(0, |(_, f)| f.size())
         };
     }
 

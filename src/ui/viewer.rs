@@ -81,24 +81,20 @@ impl Ui<'_> {
         }
         if !self.m.zoom.active() && (!self.m.full || self.m.full_controls) {
             for (left, act, ico, enabled) in [
-                (true, Action::Prev, Icon::Prev, self.m.review.pos > 0),
-                (
-                    false,
-                    Action::Next,
-                    Icon::Next,
-                    self.m.review.pos + 1 < self.m.review.len(),
-                ),
+                (true, Action::Prev, Icon::Prev, self.m.can_step(-1)),
+                (false, Action::Next, Icon::Next, self.m.can_step(1)),
             ] {
                 if !enabled {
                     continue;
                 }
                 let x = if left { area.x + 21. } else { area.r() - 61. };
                 let r = rect(x, area.cy() - 20., 40., 40.);
-                let near = if left {
-                    self.m.pointer.x < area.x + 82.
-                } else {
-                    self.m.pointer.x > area.r() - 82.
-                };
+                let near = area.contains(self.m.pointer)
+                    && if left {
+                        self.m.pointer.x < area.x + 82.
+                    } else {
+                        self.m.pointer.x > area.r() - 82.
+                    };
                 if margin < 75. && !near {
                     continue;
                 }
@@ -121,7 +117,12 @@ impl Ui<'_> {
                 let exit = rect(area.r() - 61., 20., 40., 40.);
                 self.button_bg(exit, Action::ToggleFull, 0xcd24252c, HOVER, 10.);
                 self.c.icon(exit, Icon::ExitFullscreen, 21., INK);
-                let c = rect(20., area.b() - 61., 236., 40.);
+                let c = rect(
+                    area.x + 16.,
+                    area.b() - 61.,
+                    236_f32.min((area.w * 0.5 - 40.).max(50.)),
+                    40.,
+                );
                 self.c.rounded(c, 9., 0xcd16171a);
                 self.c.text(
                     c.inset(14., 0.),
@@ -224,33 +225,8 @@ impl Ui<'_> {
         );
         let mut x = name.r() + 7.;
         if pair {
-            let tag = rect(x, cy - 10., tag_w, 20.);
-            self.c.outline(tag, 4.5, LINE, 1.);
-            for jpg in [false, true] {
-                let active = self.m.jpg == jpg;
-                let part = rect(
-                    x + if jpg { 44. } else { 0. },
-                    tag.y,
-                    if jpg { 39. } else { 44. },
-                    tag.h,
-                );
-                self.button_bg(
-                    part,
-                    Action::Source(jpg),
-                    if active { RAISED } else { 0 },
-                    HOVER,
-                    4.,
-                );
-                self.c.text(
-                    part,
-                    if jpg { "JPG" } else { "RAW" },
-                    10.5,
-                    active,
-                    if active { INK } else { MUTED },
-                    Center,
-                );
-            }
-            x = tag.r() + 9.;
+            self.source_switch(x, cy);
+            x += tag_w + 9.;
         }
         if show_index {
             self.separator(x + 4., cy - 7., 14.);
@@ -266,6 +242,34 @@ impl Ui<'_> {
         self.details(r, buttons.r(), if show_index { None } else { Some(&index) });
     }
 
+    pub(super) fn source_switch(&mut self, x: f32, cy: f32) {
+        let tag = rect(x, cy - 10., 83., 20.);
+        self.c.outline(tag, 4.5, LINE, 1.);
+        for jpg in [false, true] {
+            let active = self.m.jpg == jpg;
+            let part = rect(
+                x + if jpg { 44. } else { 0. },
+                tag.y,
+                if jpg { 39. } else { 44. },
+                tag.h,
+            );
+            self.button_bg(
+                part,
+                Action::Source(jpg),
+                if active { RAISED } else { 0 },
+                HOVER,
+                4.,
+            );
+            self.c.text(
+                part,
+                if jpg { "JPG" } else { "RAW" },
+                10.5,
+                active,
+                if active { INK } else { MUTED },
+                Center,
+            );
+        }
+    }
     pub(super) fn review_buttons(&mut self, r: Rect) -> Rect {
         let compact = r.w < 1060.;
         let bw = if compact { 70. } else { 96. };

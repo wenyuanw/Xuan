@@ -141,6 +141,8 @@ pub struct Layout {
     pub window: Rect,
     pub header: Rect,
     pub stage: Rect,
+    pub reference: Rect,
+    pub divider: Rect,
     pub info: Rect,
     pub foot: Rect,
     pub strip: Rect,
@@ -162,6 +164,8 @@ impl Layout {
             window: rect(0., 0., w, h),
             header: rect(0., 0., w, top),
             stage: rect(0., top, w - side, content_h),
+            reference: Rect::default(),
+            divider: Rect::default(),
             info: rect(w - side, top, side, content_h),
             foot: rect(0., h - bottom - foot, w, foot),
             strip: rect(0., h - bottom, w, bottom),
@@ -169,8 +173,22 @@ impl Layout {
         }
     }
 
+    pub fn panes(mut self, split: f32) -> Self {
+        let pad = if self.fullscreen { 0. } else { 16. };
+        let top = if self.fullscreen { 0. } else { 43. };
+        let gap = if self.fullscreen { 9. } else { 15. };
+        let total = (self.stage.w - 2. * pad - gap).max(2.);
+        let min = 0.30_f32.max((210. / total).min(0.5));
+        let left = (total * split.clamp(min, 1. - min)).round();
+        let h = (self.stage.h - top).max(1.);
+        let y = self.stage.y + top;
+        self.reference = rect(pad, y, left, h);
+        self.divider = rect(pad + left, y, gap, h);
+        self.stage = rect(self.divider.r(), y, total - left, h);
+        self
+    }
     pub fn fitted(self, size: (u32, u32)) -> Rect {
-        let margin = if self.fullscreen {
+        let margin = if self.fullscreen || self.reference.w > 0. {
             0.
         } else {
             if self.window.h >= 760. { 16. } else { 10. }

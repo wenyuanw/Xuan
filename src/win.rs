@@ -602,9 +602,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
             }
             WM_SETCURSOR if (l.0 as u16 as u32) == HTCLIENT => {
                 let cursor = with(|a| {
-                    if a.m.hover.pointer() {
+                    if a.m.hover == Action::Divider {
+                        IDC_SIZEWE
+                    } else if a.m.hover.pointer() {
                         IDC_HAND
-                    } else if a.m.hover == Action::Canvas && a.m.zoom.active() {
+                    } else if matches!(a.m.hover, Action::Canvas | Action::Reference)
+                        && a.m.pane_zoom(a.m.hover == Action::Reference).active()
+                    {
                         IDC_SIZEALL
                     } else {
                         IDC_ARROW
@@ -671,7 +675,7 @@ impl Diagnostics {
     }
     pub fn state(&mut self, m: &xuan::model::Model) {
         let row = format!(
-            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={}",
+            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={} compare={} pin={:?} link={} split={:.0} zoom={:.2} left={:.2}",
             m.catalog.folders.len(),
             m.review.len(),
             m.grid,
@@ -685,7 +689,17 @@ impl Diagnostics {
             m.busy.is_some(),
             m.modal,
             m.scanning,
-            m.prefs.pace.rate()
+            m.prefs.pace.rate(),
+            m.comparing(),
+            m.reference().map(|p| p.id),
+            m.pair.linked,
+            m.pair.split * 100.,
+            m.zoom.ratio,
+            if m.comparing() {
+                m.pane_zoom(true).ratio
+            } else {
+                1.
+            }
         );
         if row != self.2 {
             if let Some(file) = self.1.as_mut() {
