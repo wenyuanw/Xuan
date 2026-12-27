@@ -25,6 +25,8 @@ function Start-XuanFixture([switch]$Resume) {
     if (!$Resume) { $parameters.ArgumentList = '"' + $pictures + '"' }
     $script:process = Start-Process @parameters
     $script:window = [XuanNativeTests.Window]::new($process.Id)
+    if (!$window.HasIcons()) {throw 'Missing large or small native window icon'}
+    Write-Output 'OK window icons'
     $window.ShowBehind()
     $window.Resize(1200,760)
     $script:log = Join-Path $root "xuan-actions-$($process.Id).log"

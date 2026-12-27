@@ -152,6 +152,33 @@ mod tests {
         }
     }
     #[test]
+    fn decoded_rows_restart_from_the_site_above_not_the_previous_row_end() {
+        let mut data = SOF.to_vec();
+        data.extend_from_slice(&[0xff, 0xc4, 0, 34, 0]);
+        let mut lengths = [0; 16];
+        lengths[3] = 15;
+        data.extend_from_slice(&lengths);
+        data.extend(0..15);
+        data.extend_from_slice(SCAN);
+        // All categories have 4-bit codes. Two groups with nonzero
+        // differences, then a flat remainder. No camera data required.
+        let mut prefix = 0u64;
+        for bit in [1, 0, 0, 1, 1, 1, 1, 1] {
+            prefix = prefix << 5 | 2 | bit;
+        }
+        data.extend_from_slice(&prefix.to_be_bytes()[3..]);
+        data.resize(data.len() + (TILE * TILE - 8) / 2, 0);
+        data.extend_from_slice(&[0xff, 0xd9]);
+        let mut scratch = vec![];
+        let mut rows = vec![0; STRIDE * TILE];
+        unpack(&data, &mut scratch, &mut rows, 0).unwrap();
+        assert_eq!(rows[..4], [8193, 8191, 8194, 8192]);
+        assert_eq!(rows[STRIDE..STRIDE + 4], [8191, 8193, 8192, 8194]);
+        assert_eq!(rows[STRIDE * 2..STRIDE * 2 + 4], [8193, 8191, 8193, 8191]);
+        data.remove(data.len() - 3);
+        assert!(unpack(&data, &mut scratch, &mut rows, 0).is_none());
+    }
+    #[test]
     fn rejects_invalid_prefix_and_truncated_streams() {
         assert!(table(&[3], &[1, 2, 3]).is_none());
         assert!(table(&[1], &[15]).is_none());

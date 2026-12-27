@@ -1,5 +1,5 @@
 # Isolated tests for native window input. No user directory is accepted.
-param([switch]$CheckRecycle)
+param([switch]$CheckRecycle,[switch]$LegacyProfile)
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'window-test.ps1')
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
@@ -51,6 +51,10 @@ try {
     $first=(New-Item -ItemType Directory -Path "$root\A\Roll & Test" -Force).FullName
     $second=(New-Item -ItemType Directory -Path "$root\B\Roll & Test" -Force).FullName
     $profileDir=(New-Item -ItemType Directory -Path "$root\State").FullName
+    $dataRoot=Join-Path $profileDir 'Xuan\PhotoBrowser'
+    if($LegacyProfile) {
+        $dataRoot=(New-Item -ItemType Directory -Path "$profileDir\Luma\PhotoBrowser" -Force).FullName
+    }
     $env:LOCALAPPDATA=$profileDir
     $env:TEMP=$root
     $env:TMP=$root
@@ -133,7 +137,7 @@ try {
     $window.Click(735,358)
     Wait-XuanState 'modal=Delete .*Selection.*Jpeg' 'only JPEGs from two folders'
     # Only the two synthetic JPEGs created above may be recycled.
-    $manifest=Get-Content -LiteralPath "$profileDir\Xuan\PhotoBrowser\preferences.json" -Raw -Encoding UTF8 | ConvertFrom-Json
+    $manifest=Get-Content -LiteralPath "$dataRoot\preferences.json" -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($manifest.folders.Count -ne 2 -or $manifest.folders[0] -ne $first -or $manifest.folders[1] -ne $second -or $process.Path -ne $binary) { throw 'Unexpected test folders' }
     foreach($dir in @($first,$second)) {
         if ((Get-FileHash -LiteralPath "$dir\$stem.JPG").Hash -ne (Get-FileHash -LiteralPath $icon.FullName).Hash) {throw 'Fixture mismatch'}
@@ -156,6 +160,7 @@ try {
         Wait-XuanState 'selected=2 .*modal=None' 'cancel preserved both pairs'
     }
     Stop-XuanInteraction
+    if ($LegacyProfile -and (Test-Path -LiteralPath "$profileDir\Xuan\PhotoBrowser")) {throw 'Created a second profile on upgrade'}
     Write-Output 'All native interaction checks passed'
 } finally {
     Stop-XuanInteraction

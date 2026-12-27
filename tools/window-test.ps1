@@ -10,6 +10,7 @@ public class Window {
     delegate bool EnumProc(IntPtr hwnd,IntPtr param);
     [StructLayout(LayoutKind.Sequential)]
     struct Rect { public int left,top,right,bottom; }
+    [DllImport("user32.dll",EntryPoint="GetClassLongPtrW")] static extern IntPtr GetClassLongPtr(IntPtr hwnd,int index);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc fn,IntPtr lp);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h,StringBuilder buf,int length);
@@ -47,6 +48,10 @@ public class Window {
     void Check() {
         uint pid;
         if(GetWindowThreadProcessId(hwnd,out pid)==0 || pid!=id) throw new Exception("Test process exited");
+    }
+    public bool HasIcons() {
+        Check();
+        return GetClassLongPtr(hwnd,-14)!=IntPtr.Zero && GetClassLongPtr(hwnd,-34)!=IntPtr.Zero;
     }
     public long Handle { get {return hwnd.ToInt64();} }
     public void ShowBehind() {

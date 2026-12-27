@@ -278,7 +278,7 @@ impl<'a> Tiff<'a> {
             let len = self.u32(pos + 4)? as usize;
             let offset = self.base + self.u32(pos + 8)? as u64;
             if (16..=MAX_PREVIEW).contains(&len)
-                && offset > self.base
+                && offset >= self.base + self.data.len() as u64
                 && offset + len as u64 <= self.file_len
             {
                 return Some(Preview {
@@ -514,6 +514,22 @@ mod tests {
         for i in 0..data.len() {
             Index::parse(&data[..i], u64::MAX);
         }
+    }
+    #[test]
+    fn mpf_only_accepts_full_hd_preview_inside_the_file() {
+        let mut jpeg = b"\xff\xd8\xff\xe2\0\x40MPF\0II*\0\x08\0\0\0".to_vec();
+        jpeg.extend_from_slice(&[1, 0, 2, 0xb0, 7, 0, 32, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0]);
+        jpeg.extend_from_slice(&[0; 16]); // first MP entry is the original
+        let pos = jpeg.len();
+        jpeg.extend_from_slice(&[2, 0, 1, 0x40, 32, 0, 0, 0, 120, 0, 0, 0, 0, 0, 0, 0]);
+        let photo = Index::parse(&jpeg, 162).pick(false).unwrap();
+        assert_eq!((photo.offset, photo.len, photo.thumbnail), (130, 32, false));
+        for n in 0..jpeg.len() {
+            assert!(Index::parse(&jpeg[..n], 162).pick(false).is_none());
+        }
+        assert!(Index::parse(&jpeg, 161).pick(false).is_none());
+        jpeg[pos] = 3;
+        assert!(Index::parse(&jpeg, 162).pick(false).is_none());
     }
     #[test]
     fn suspicious_offsets_and_truncation_are_safe() {

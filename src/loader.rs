@@ -351,6 +351,37 @@ impl Loader {
 mod tests {
     use super::*;
     #[test]
+    fn large_surfaces_leave_the_cache_when_the_focus_or_decoder_changes() {
+        let mut cache = Cache::default();
+        let k = Key {
+            epoch: 1,
+            id: 5,
+            jpg: false,
+            level: Level::Fast,
+        };
+        for i in 0..150 {
+            cache.put(
+                Key {
+                    id: i,
+                    ..k.at(Level::Strip)
+                },
+                Err("missing".into()),
+            );
+        }
+        cache.put(k, Err("missing".into()));
+        cache.put(k.at(Level::Full), Err("missing".into()));
+        cache.set_view(Some(k), false, Some(Level::Sensor));
+        assert!(cache.used[0] <= 12 * MB);
+        assert_eq!(cache.used[3], 0);
+        assert!(cache.get(k).is_some());
+        cache.put(k.at(Level::Sensor), Err("missing".into()));
+        cache.set_view(Some(k), false, Some(Level::SystemRaw));
+        assert_eq!(cache.used[3], 0);
+        cache.put(k.at(Level::Fit), Err("missing".into()));
+        cache.set_view(Some(Key { id: 7, ..k }), true, None);
+        assert_eq!(cache.used[1..], [0, 0, 0]);
+    }
+    #[test]
     fn lru_keeps_recent_and_budgets_do_not_compete() {
         let mut cache = Cache::default();
         let key = |id| Key {
