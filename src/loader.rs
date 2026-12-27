@@ -354,11 +354,20 @@ impl Loader {
     pub fn set_view(&mut self, current: Option<Key>, grid: bool, sensor: Option<Level>) {
         self.cache.set_view(current, grid, sensor);
     }
-    pub fn request(&mut self, mut plan: Vec<Work>, ahead: Vec<(Key, Arc<Photo>)>, rapid: bool) {
+    pub fn request(
+        &mut self,
+        mut plan: Vec<Work>,
+        keep: Vec<Key>,
+        ahead: Vec<(Key, Arc<Photo>)>,
+        rapid: bool,
+    ) {
         self.pool.shared.disk.sustained(rapid);
         self.wanted.clear();
         plan.retain(|w| self.wanted.insert(w.key) && self.cache.get(w.key).is_none());
-        let future: HashSet<_> = ahead.iter().map(|(k, _)| *k).collect();
+        let future: HashSet<_> = keep
+            .into_iter()
+            .chain(ahead.iter().map(|(key, _)| *key))
+            .collect();
         self.screens.retain(|key, _| {
             self.wanted.contains(key)
                 || self.wanted.contains(&key.at(Level::Strip))
@@ -545,6 +554,7 @@ mod tests {
                 work(jpg),
                 work(key(1).at(Level::Fit)),
             ],
+            vec![],
             (2..SCREEN_SLOTS + 10)
                 .map(|i| (key(i), photo.clone()))
                 .collect(),
@@ -562,7 +572,13 @@ mod tests {
             assert_eq!(q.ahead.len(), SCREEN_SLOTS - 1);
         }
         let next = loader.screens[&key(2)].clone();
-        loader.request(vec![work(key(2))], vec![], false);
+        let previous = loader.screens[&key(1)].clone();
+        assert!(!previous.ready());
+        loader.request(vec![work(key(2))], vec![key(1), key(999)], vec![], true);
+        assert_eq!(loader.screens.len(), 2);
+        assert!(Arc::ptr_eq(&previous, &loader.screens[&key(1)]));
+        assert!(shared.queue.lock().unwrap().ahead.is_empty());
+        loader.request(vec![work(key(2))], vec![], vec![], false);
         assert_eq!(loader.screens.len(), 1);
         assert!(Arc::ptr_eq(&next, &loader.screens[&key(2)]));
         assert!(shared.queue.lock().unwrap().ahead.is_empty());

@@ -18,24 +18,64 @@ const FIT_LIMIT_PX: f32 = 3150.;
 struct Paging {
     last: Option<Instant>,
     steps: u8,
+    lead: Option<Lead>,
+}
+
+// Distance from the furthest photo reached in a sustained run. Keep the
+// read window anchored while comparing nearby shots and returning to it.
+#[derive(Default)]
+struct Lead {
+    depth: u8,
+    backwards: bool,
 }
 
 impl Paging {
     fn record(&mut self, now: Instant, adjacent: bool, same_direction: bool) {
-        let quick = same_direction
-            && adjacent
+        let quick = adjacent
             && self
                 .last
                 .is_some_and(|at| now.saturating_duration_since(at) < Duration::from_millis(80));
-        self.steps = if quick {
+        self.steps = if quick && same_direction {
             self.steps.saturating_add(1)
         } else {
             u8::from(adjacent)
         };
         self.last = Some(now);
+        if !quick {
+            self.lead = None;
+        } else if let Some(lead) = &mut self.lead {
+            if !same_direction {
+                lead.backwards = !lead.backwards;
+            }
+            if lead.backwards {
+                lead.depth += 1;
+                if lead.depth >= 6 {
+                    // A longer reversal is a new run in the other direction.
+                    *lead = Lead::default();
+                }
+            } else {
+                lead.depth = lead.depth.saturating_sub(1);
+            }
+        } else if self.sustained() {
+            self.lead = Some(Lead::default());
+        }
     }
     fn sustained(&self) -> bool {
         self.steps >= 3
+    }
+    // (Retained history, new lookahead) relative to the latest key.
+    fn read_window(&self) -> (isize, isize) {
+        let Some(lead) = &self.lead else {
+            return (0, 28);
+        };
+        let shift = isize::from(lead.depth);
+        let ahead = 64 + shift;
+        let history = 14 - shift;
+        if lead.backwards {
+            (ahead, history)
+        } else {
+            (history, ahead)
+        }
     }
 }
 
@@ -511,9 +551,10 @@ impl Model {
         self.refined = refine;
         if refine {
             self.paging.steps = 0;
+            self.paging.lead = None;
         }
         let moving = !refine && !self.grid && self.raw.is_none() && !self.zoom.active();
-        let rapid = moving && self.paging.sustained();
+        let rapid = moving && self.paging.lead.is_some();
         let catching_up = rapid
             && self.active_key().is_some_and(|key| {
                 !key.jpg && !self.loader.cached(key) && !self.loader.screen_ready(key)
@@ -634,28 +675,24 @@ impl Model {
                 }
             }
         }
+        let mut keep = Vec::new();
         let mut ahead = Vec::new();
         let read_ahead = self.paging.last.is_some() && moving;
         #[cfg(feature = "disk-bench")]
         let read_ahead = read_ahead && std::env::var("XUAN_NO_AHEAD").as_deref() != Ok("1");
         if read_ahead {
-            // Keep a short history for an abrupt reversal. Retain only
-            // compressed bytes already present, never start a backward read.
-            if rapid {
-                for offset in 1..=10 {
-                    let Some(&id) = pos
-                        .checked_add_signed(-self.direction * offset)
-                        .and_then(|i| self.review.visible.get(i))
-                    else {
-                        break;
-                    };
-                    let key = self.key(id, Level::Fast);
-                    if self.loader.screen_ready(key) {
-                        ahead.push((key, self.catalog.photos[id].clone()));
-                    }
-                }
+            // Keep any existing slots, including reads still in flight.
+            // History never starts a read of its own.
+            let (history, distance) = self.paging.read_window();
+            for offset in 1..=history {
+                let Some(&id) = pos
+                    .checked_add_signed(-self.direction * offset)
+                    .and_then(|i| self.review.visible.get(i))
+                else {
+                    break;
+                };
+                keep.push(self.key(id, Level::Fast));
             }
-            let distance = if rapid { 64 } else { 28 };
             for offset in 1..=distance {
                 let Some(&id) = pos
                     .checked_add_signed(self.direction * offset)
@@ -670,7 +707,7 @@ impl Model {
                 }
             }
         }
-        self.loader.request(plan, ahead, rapid);
+        self.loader.request(plan, keep, ahead, rapid);
     }
 
     pub fn focus_target(&self) -> Target {
@@ -770,6 +807,46 @@ mod tests {
         moving.record(at(330), true, true);
         moving.record(at(360), false, true);
         assert!(!moving.sustained());
+    }
+
+    #[test]
+    fn brief_reversals_keep_the_original_lead_but_a_real_turn_switches_it() {
+        let mut paging = Paging::default();
+        let start = Instant::now();
+        let at = |step: u64| start + Duration::from_millis(step * 16);
+        for step in 0..12 {
+            paging.record(at(step), true, true);
+        }
+        let lead = paging.read_window();
+        assert_eq!(lead, (14, 64));
+        for step in 12..16 {
+            paging.record(at(step), true, step != 12);
+            let back = (step - 11) as isize;
+            assert_eq!(paging.read_window(), (lead.1 + back, lead.0 - back));
+        }
+        paging.record(at(16), true, false);
+        assert_eq!(paging.read_window(), (lead.0 - 3, lead.1 + 3));
+        paging.record(at(17), true, false);
+        assert_eq!(paging.read_window(), (lead.1 + 4, lead.0 - 4));
+        for step in 18..=21 {
+            paging.record(at(step), true, step != 18);
+        }
+        assert_eq!(paging.read_window(), lead);
+        for step in 22..=26 {
+            paging.record(at(step), true, step != 22);
+            let back = (step - 21) as isize;
+            assert_eq!(paging.read_window(), (lead.1 + back, lead.0 - back));
+        }
+        paging.record(at(27), true, true);
+        assert_eq!(paging.read_window(), lead);
+        paging.record(at(28), true, false);
+        paging.record(at(33), true, true);
+        assert_eq!(paging.read_window(), (0, 28));
+        paging.record(at(34), true, true);
+        paging.record(at(35), true, true);
+        paging.record(at(36), true, false);
+        paging.record(at(37), false, false);
+        assert_eq!(paging.read_window(), (0, 28));
     }
 
     #[test]
