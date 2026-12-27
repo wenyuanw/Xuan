@@ -14,6 +14,7 @@ pub struct Info {
     pub camera: String,
     pub lens: String,
     pub date: String,
+    pub millis: Option<u16>,
     pub focal: String,
     pub aperture: String,
     pub shutter: String,
@@ -426,6 +427,18 @@ impl<'a> Tiff<'a> {
                 }
                 34855 if v > 0 => info.iso = format!("ISO {v}"),
                 36867 => info.date = string(),
+                37521 => {
+                    let s = string();
+                    let s = s.trim();
+                    if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) {
+                        info.millis = Some(
+                            s.bytes()
+                                .chain(std::iter::repeat(b'0'))
+                                .take(3)
+                                .fold(0u16, |a, b| a * 10 + u16::from(b - b'0')),
+                        );
+                    }
+                }
                 37386 => {
                     if let Some(mm) = ratio() {
                         info.focal = format!("{} mm", decimal(mm));

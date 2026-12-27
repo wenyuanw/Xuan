@@ -1,7 +1,20 @@
 //! Selection and navigation are independent of rendering and IO. A position
 //! indexes the filtered list; photo IDs always index the immutable catalog.
+use crate::analysis::View;
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, ops::Range};
+use std::{collections::BTreeSet, ops::Range, sync::Arc};
+
+#[derive(Clone, Debug, Default)]
+struct Scope {
+    view: View,
+    mask: Option<Arc<[bool]>>,
+    count: usize,
+}
+impl Scope {
+    fn includes(&self, id: usize) -> bool {
+        self.mask.as_ref().is_none_or(|m| m[id])
+    }
+}
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mark {
@@ -35,6 +48,7 @@ impl Filter {
 #[derive(Debug)]
 struct Edit {
     values: Vec<(usize, Mark, u8)>,
+    scope: Scope,
     min_rating: u8,
     filter: Filter,
     focus: usize,
@@ -69,6 +83,7 @@ pub struct Review {
     pub min_rating: u8,
     rated_only: usize,
     pub filter: Filter,
+    scope: Scope,
     pub visible: Vec<usize>,
     order: Vec<usize>,
     rank: Vec<usize>,
@@ -163,13 +178,17 @@ impl Review {
     pub fn folder(&self) -> Option<usize> {
         self.folder.as_ref().map(|(id, _)| *id)
     }
-    fn bounds(&self) -> Range<usize> {
+    pub fn bounds(&self) -> Range<usize> {
         self.folder
             .as_ref()
             .map_or(0..self.marks.len(), |(_, bounds)| bounds.clone())
     }
     pub fn total(&self) -> usize {
-        self.bounds().len()
+        if self.scope.view == View::All {
+            self.bounds().len()
+        } else {
+            self.scope.count
+        }
     }
     pub fn processed(&self) -> usize {
         self.picks + self.rejects + self.rated_only
@@ -179,19 +198,57 @@ impl Review {
     }
     fn restrict(&mut self, folder: Option<(usize, Range<usize>)>) {
         self.folder = folder;
-        self.rated_only = self
-            .bounds()
-            .filter(|&i| self.marks[i] == Mark::None && self.ratings[i] > 0)
-            .count();
-        let marks = &self.marks[self.bounds()];
-        self.picks = marks.iter().filter(|&&m| m == Mark::Pick).count();
-        self.rejects = marks.iter().filter(|&&m| m == Mark::Reject).count();
+        self.rated_only = 0;
+        self.picks = 0;
+        self.rejects = 0;
+        for i in self.bounds() {
+            if !self.scope.includes(i) {
+                continue;
+            }
+            match self.marks[i] {
+                Mark::None => self.rated_only += usize::from(self.ratings[i] > 0),
+                Mark::Pick => self.picks += 1,
+                Mark::Reject => self.rejects += 1,
+            }
+        }
+    }
+    pub fn view(&self) -> View {
+        self.scope.view
+    }
+    /// Retain a cheap immutable mask inside each undo record. Only visible
+    /// group covers are ever selected, never the hidden frames underneath.
+    pub fn set_view(&mut self, view: View, mask: Vec<bool>, focus: Option<usize>) {
+        let anchor = focus.or_else(|| self.anchor()).unwrap_or(0);
+        self.scope = if view == View::All {
+            Scope::default()
+        } else {
+            assert_eq!(mask.len(), self.marks.len());
+            let count = self.bounds().filter(|&i| mask[i]).count();
+            Scope {
+                view,
+                mask: Some(mask.into()),
+                count,
+            }
+        };
+        self.filter = Filter::All;
+        self.min_rating = 0;
+        self.restrict(self.folder.clone());
+        self.rebuild(anchor);
+    }
+    pub fn clear_groups(&mut self) {
+        if self.view() != View::All {
+            self.set_view(View::All, vec![], None)
+        }
+        for e in &mut self.history {
+            e.scope = Scope::default();
+        }
     }
     pub fn set_folder(&mut self, folder: Option<(usize, Range<usize>)>) {
         let old = self.anchor().unwrap_or(0);
         let folder =
             folder.filter(|(_, range)| range.start <= range.end && range.end <= self.marks.len());
         self.min_rating = 0;
+        self.scope = Scope::default();
         self.restrict(folder);
         self.filter = Filter::All;
         let anchor = if self.bounds().contains(&old) {
@@ -231,6 +288,7 @@ impl Review {
         let bounds = self.bounds();
         self.visible.extend(self.order.iter().copied().filter(|id| {
             bounds.contains(id)
+                && self.scope.includes(*id)
                 && self.filter.accepts(self.marks[*id])
                 && self.ratings[*id] >= self.min_rating
                 && (self.filter != Filter::Unmarked || self.ratings[*id] == 0)
@@ -264,6 +322,7 @@ impl Review {
         let bounds = self.bounds();
         for (id, mark, stars) in changes {
             if !bounds.contains(&id)
+                || !self.scope.includes(id)
                 || stars > 5
                 || (self.marks[id], self.ratings[id]) == (mark, stars)
             {
@@ -278,6 +337,7 @@ impl Review {
                 values,
                 filter: self.filter,
                 min_rating: self.min_rating,
+                scope: self.scope.clone(),
                 folder: self.folder.clone(),
                 focus,
             });
@@ -351,9 +411,8 @@ impl Review {
         let Some(edit) = self.history.pop() else {
             return false;
         };
-        if self.folder != edit.folder {
-            self.restrict(edit.folder)
-        }
+        self.scope = edit.scope;
+        self.restrict(edit.folder);
         for (id, old, stars) in edit.values.into_iter().rev() {
             self.apply(id, old, stars);
         }
@@ -364,8 +423,10 @@ impl Review {
     }
 
     pub fn ids_marked(&self, mark: Mark) -> impl Iterator<Item = usize> + '_ {
-        self.bounds()
-            .filter(move |&id| self.marks[id] == mark && self.ratings[id] >= self.min_rating)
+        self.visible
+            .iter()
+            .copied()
+            .filter(move |&id| self.marks[id] == mark)
     }
 }
 
@@ -373,6 +434,26 @@ impl Review {
 mod tests {
     use super::*;
 
+    #[test]
+    fn group_scope_does_not_act_on_hidden_members_even_on_undo() {
+        let mut r = Review::new(vec![Mark::Reject; 5], 2);
+        r.set_view(View::Bursts, vec![false, true, false, true, false], Some(3));
+        assert_eq!(r.id(), Some(3));
+        assert_eq!(r.total(), 2);
+        assert_eq!(r.rejects, 2);
+        assert_eq!(r.ids_marked(Mark::Reject).collect::<Vec<_>>(), [1, 3]);
+        r.select_all();
+        r.rate(5, true);
+        assert_eq!(r.ratings, [0, 5, 0, 5, 0]);
+        assert_eq!(r.edit([(2, Mark::None, 4)]), 0);
+        r.set_folder(Some((1, 3..5)));
+        r.undo();
+        assert_eq!(r.view(), View::Bursts);
+        assert_eq!(r.visible, [1, 3]);
+        r.clear_groups();
+        assert_eq!(r.total(), 5);
+        assert_eq!(r.ratings, [0; 5]);
+    }
     #[test]
     fn batch_stars_and_decisions_are_independent_reversible_and_filterable() {
         let mut r = Review::new(vec![Mark::Pick, Mark::None, Mark::Reject, Mark::None], 0);

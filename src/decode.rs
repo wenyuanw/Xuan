@@ -152,11 +152,34 @@ impl Decoder {
         self.load_until(asset, level, &AtomicBool::new(false))
     }
 
+    pub(crate) fn measurement(
+        &mut self,
+        p: &Photo,
+        level: Level,
+        cancel: &AtomicBool,
+    ) -> Result<Frame> {
+        self.read(&p.primary, level, cancel, false).or_else(|e| {
+            if let Some(jpeg) = &p.jpeg {
+                self.read(jpeg, level, cancel, false)
+            } else {
+                Err(e)
+            }
+        })
+    }
     pub(crate) fn load_until(
         &mut self,
         asset: &Asset,
         level: Level,
         cancel: &AtomicBool,
+    ) -> Result<Frame> {
+        self.read(asset, level, cancel, true)
+    }
+    fn read(
+        &mut self,
+        asset: &Asset,
+        level: Level,
+        cancel: &AtomicBool,
+        rescue: bool,
     ) -> Result<Frame> {
         if cancel.load(Ordering::Relaxed) {
             return Err("已取消".into());
@@ -225,6 +248,9 @@ impl Decoder {
             {
                 return Ok(frame);
             }
+        }
+        if raw && !rescue {
+            return Err("无可供分析的内嵌预览".into());
         }
         if raw {
             // A third-party RAW decoder can already have converted to sRGB.

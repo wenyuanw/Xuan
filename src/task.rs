@@ -17,6 +17,7 @@ pub struct Control {
     start: Instant,
     resume_ms: AtomicU64,
     cancelled: AtomicBool,
+    paused: AtomicBool,
 }
 impl Control {
     fn new() -> Self {
@@ -24,18 +25,26 @@ impl Control {
             start: Instant::now(),
             resume_ms: AtomicU64::new(0),
             cancelled: AtomicBool::new(false),
+            paused: AtomicBool::new(false),
         }
     }
     pub fn ready(&self) -> bool {
         while !self.cancelled.load(Ordering::Acquire) {
             let ms = self.start.elapsed().as_millis() as u64;
             let wait = self.resume_ms.load(Ordering::Relaxed).saturating_sub(ms);
+            if self.paused.load(Ordering::Relaxed) {
+                thread::sleep(Duration::from_millis(60));
+                continue;
+            }
             if wait == 0 {
                 return true;
             }
             thread::sleep(Duration::from_millis(wait.min(40)));
         }
         false
+    }
+    pub fn cancellation(&self) -> &AtomicBool {
+        &self.cancelled
     }
     fn defer(&self) {
         self.resume_ms.store(
@@ -66,6 +75,9 @@ impl<T: Send + 'static> Task<T> {
                 let _ = tx.send(work(&gate));
             })?;
         Ok(Self { control, receiver })
+    }
+    pub fn pause(&self, value: bool) {
+        self.control.paused.store(value, Ordering::Relaxed);
     }
     pub fn defer(&self) {
         self.control.defer();

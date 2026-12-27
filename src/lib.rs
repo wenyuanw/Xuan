@@ -1,4 +1,5 @@
 #![cfg(windows)]
+pub mod analysis;
 pub mod catalog;
 pub mod decode;
 pub mod files;
