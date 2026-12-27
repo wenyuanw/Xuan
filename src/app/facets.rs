@@ -61,7 +61,7 @@ impl App {
                 .find(|&f| !query.choices(f).is_empty())
                 .unwrap_or(0);
         }
-        panel.refresh(&self.m.catalog, &self.m.shots, self.m.review.bounds());
+        panel.refresh_for(&self.m.catalog, &self.m.shots, &self.m.review);
         self.m.parameters = Some(panel);
         self.invalidate();
     }
@@ -104,7 +104,7 @@ impl App {
             }
             _ => return Effect::None,
         }
-        panel.refresh(&self.m.catalog, &self.m.shots, self.m.review.bounds());
+        panel.refresh_for(&self.m.catalog, &self.m.shots, &self.m.review);
         self.invalidate();
         Effect::None
     }

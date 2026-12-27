@@ -55,7 +55,7 @@ impl Ui<'_> {
         };
         self.c.text(
             rect(x, r.y + 56., r.w - 52., 29.),
-            &format!("{scope}    ·    同项可多选，不同项目需同时满足。应用后替换当前筛选。"),
+            &format!("{scope}    ·    同项可多选，不同项同时满足。保留已有的标记与星级筛选。"),
             12.5,
             false,
             MUTED,
@@ -184,7 +184,7 @@ impl Ui<'_> {
         self.button(
             rect(x, b, 92., 36.),
             Action::ResetQuery,
-            "清空条件",
+            "清空参数",
             0,
             MUTED,
         );

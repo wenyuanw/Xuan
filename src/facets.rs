@@ -53,6 +53,9 @@ impl Query {
     pub fn is_empty(&self) -> bool {
         self.0.iter().all(BTreeSet::is_empty)
     }
+    pub fn active_fields(&self) -> usize {
+        self.0.iter().filter(|items| !items.is_empty()).count()
+    }
     pub fn choices(&self, field: usize) -> &BTreeSet<String> {
         &self.0[field]
     }
@@ -100,6 +103,20 @@ impl Panel {
     // Keep even zero-count choices in place when switching categories.
     // The same click target must never jump to another lens after a check.
     pub fn refresh(&mut self, album: &Catalog, shots: &[Info], bounds: Range<usize>) {
+        self.refresh_if(album, shots, bounds, |_| true);
+    }
+    pub fn refresh_for(&mut self, album: &Catalog, shots: &[Info], review: &crate::review::Review) {
+        self.refresh_if(album, shots, review.bounds(), |id| {
+            review.parameter_candidate(id)
+        });
+    }
+    fn refresh_if(
+        &mut self,
+        album: &Catalog,
+        shots: &[Info],
+        bounds: Range<usize>,
+        eligible: impl Fn(usize) -> bool,
+    ) {
         debug_assert_eq!(album.photos.len(), shots.len());
         let mut counts = HashMap::<Cow<'_, str>, usize>::new();
         let choices = self.query.choices(self.field);
@@ -109,12 +126,13 @@ impl Panel {
             let p = &album.photos[id];
             let info = &shots[id];
             let v = value(self.field, p, info);
+            let candidate = eligible(id);
             let allowed = self.query.accepts_other(self.field, p, info);
             if allowed && (choices.is_empty() || choices.contains(v.as_ref())) {
                 self.mask[id] = true;
-                self.matches += 1;
+                self.matches += usize::from(candidate);
             }
-            *counts.entry(v).or_default() += usize::from(allowed);
+            *counts.entry(v).or_default() += usize::from(allowed && candidate);
         }
         self.options = counts
             .into_iter()
@@ -197,6 +215,49 @@ mod tests {
         p.field = 1;
         update(&mut p);
         assert_eq!(p.options, [("A".into(), 2), ("B".into(), 1)]);
-        assert_eq!(p.finish().1, [false, false, true, false, true, false]);
+        use crate::review::{Filter, Mark, Review};
+        let mut review = Review::new(vec![Mark::None; 6], 2);
+        review.set_folder(Some((0, 0..5)));
+        review.edit([(2, Mark::Pick, 5), (4, Mark::Reject, 2)]);
+        review.set_filter(Filter::Picks);
+        review.set_min_rating(4);
+        p.refresh_for(&album, &info, &review);
+        assert_eq!(p.matches, 1);
+        let (query, mask) = p.finish();
+        assert_eq!(mask, [false, false, true, false, true, false]);
+        assert_eq!(query.active_fields(), 2);
+        review.set_criteria(query.clone(), mask.clone());
+        assert_eq!(
+            (review.filter, review.min_rating, review.id()),
+            (Filter::Picks, 4, Some(2))
+        );
+        assert_eq!(review.visible, [2]);
+        review.set_min_rating(0);
+        review.set_filter(Filter::All);
+        assert_eq!(review.visible, [2, 4]);
+        review.set_filter(Filter::Rejects);
+        review.set_criteria(Query::default(), vec![]);
+        assert_eq!(review.visible, [4]);
+        assert_eq!(review.total(), 5);
+
+        use crate::analysis::View;
+        review.set_view(
+            View::Match(0),
+            vec![false, false, true, true, false, false],
+            None,
+        );
+        review.set_criteria(query, mask);
+        assert_eq!(review.visible, [2]);
+        assert_eq!(review.view(), View::Match(0));
+        assert!(review.keep_member(2).is_none());
+        review.edit([(2, Mark::Reject, 3)]);
+        review.clear_groups();
+        assert_eq!(review.view(), View::Exif);
+        assert_eq!(review.total(), 2);
+        assert_eq!(review.visible, [2, 4]);
+        assert!(review.undo());
+        assert_eq!(review.visible, [2, 4]);
+        assert_eq!(review.picks, 1);
+        assert_eq!(review.rejects, 1);
     }
 }

@@ -7,13 +7,25 @@ use std::{collections::BTreeSet, ops::Range, sync::Arc};
 #[derive(Clone, Debug, Default)]
 struct Scope {
     view: View,
+    // Keep the analysis result and EXIF mask independent. Neither includes
+    // live decisions, so changing a rating never leaves a stale intersection.
     mask: Option<Arc<[bool]>>,
+    parameters: Option<Arc<[bool]>>,
     query: Option<Arc<crate::facets::Query>>,
     count: usize,
 }
 impl Scope {
     fn includes(&self, id: usize) -> bool {
-        self.mask.as_ref().is_none_or(|m| m[id])
+        self.mask.as_ref().is_none_or(|m| m[id]) && self.parameters.as_ref().is_none_or(|m| m[id])
+    }
+
+    fn drop_analysis(&mut self) {
+        self.mask = None;
+        self.view = if self.query.is_some() {
+            View::Exif
+        } else {
+            View::All
+        };
     }
 }
 
@@ -35,6 +47,9 @@ pub enum Filter {
 }
 
 impl Filter {
+    fn accepts_rating(self, mark: Mark, stars: u8, min: u8) -> bool {
+        self.accepts(mark) && stars >= min && (self != Self::Unmarked || stars == 0)
+    }
     pub fn accepts(self, mark: Mark) -> bool {
         self == Self::All
             || matches!(
@@ -202,10 +217,12 @@ impl Review {
         self.rated_only = 0;
         self.picks = 0;
         self.rejects = 0;
+        self.scope.count = 0;
         for i in self.bounds() {
             if !self.scope.includes(i) {
                 continue;
             }
+            self.scope.count += 1;
             match self.marks[i] {
                 Mark::None => self.rated_only += usize::from(self.ratings[i] > 0),
                 Mark::Pick => self.picks += 1,
@@ -224,12 +241,10 @@ impl Review {
             Scope::default()
         } else {
             assert_eq!(mask.len(), self.marks.len());
-            let count = self.bounds().filter(|&i| mask[i]).count();
             Scope {
                 view,
                 mask: Some(mask.into()),
-                query: None,
-                count,
+                ..Scope::default()
             }
         };
         self.filter = Filter::All;
@@ -237,26 +252,48 @@ impl Review {
         self.restrict(self.folder.clone());
         self.rebuild(anchor);
     }
+    pub fn clear_result(&mut self) {
+        let anchor = self.anchor().unwrap_or(0);
+        self.scope.drop_analysis();
+        self.restrict(self.folder.clone());
+        self.rebuild(anchor);
+    }
     pub fn clear_groups(&mut self) {
-        if !matches!(self.view(), View::All | View::Exif) {
-            self.set_view(View::All, vec![], None)
+        if self.scope.mask.is_some() {
+            self.clear_result();
         }
         for e in &mut self.history {
-            if e.scope.view != View::Exif {
-                e.scope = Scope::default();
-            }
+            e.scope.drop_analysis();
         }
     }
     pub fn criteria(&self) -> Option<&crate::facets::Query> {
         self.scope.query.as_deref()
     }
     pub fn set_criteria(&mut self, query: crate::facets::Query, mask: Vec<bool>) {
+        let anchor = self.anchor().unwrap_or(0);
         if query.is_empty() {
-            self.set_view(View::All, vec![], None)
+            self.scope.parameters = None;
+            self.scope.query = None;
         } else {
-            self.set_view(View::Exif, mask, None);
+            assert_eq!(mask.len(), self.marks.len());
+            self.scope.parameters = Some(mask.into());
             self.scope.query = Some(Arc::new(query));
         }
+        if self.scope.mask.is_none() {
+            self.scope.view = if self.scope.query.is_some() {
+                View::Exif
+            } else {
+                View::All
+            };
+        }
+        self.restrict(self.folder.clone());
+        self.rebuild(anchor);
+    }
+    pub(crate) fn parameter_candidate(&self, id: usize) -> bool {
+        self.scope.mask.as_ref().is_none_or(|m| m[id])
+            && self
+                .filter
+                .accepts_rating(self.marks[id], self.ratings[id], self.min_rating)
     }
     pub fn set_folder(&mut self, folder: Option<(usize, Range<usize>)>) {
         let old = self.anchor().unwrap_or(0);
@@ -304,9 +341,9 @@ impl Review {
         self.visible.extend(self.order.iter().copied().filter(|id| {
             bounds.contains(id)
                 && self.scope.includes(*id)
-                && self.filter.accepts(self.marks[*id])
-                && self.ratings[*id] >= self.min_rating
-                && (self.filter != Filter::Unmarked || self.ratings[*id] == 0)
+                && self
+                    .filter
+                    .accepts_rating(self.marks[*id], self.ratings[*id], self.min_rating)
         }));
         let at = self.rank.get(anchor).copied().unwrap_or_default();
         self.goto(self.visible.partition_point(|&id| self.rank[id] < at));
@@ -370,6 +407,7 @@ impl Review {
         if !self.view().inside_group()
             || self.filter != Filter::All
             || self.min_rating != 0
+            || self.scope.query.is_some()
             || self.visible.len() < 2
             || !self.visible.contains(&chosen)
             || self.selection.len() > 1
