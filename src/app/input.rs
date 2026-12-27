@@ -33,7 +33,7 @@ impl App {
             }
             if matches!(
                 self.m.modal,
-                Modal::Folders(_) | Modal::Context | Modal::Appearance
+                Modal::Folders(_) | Modal::Context | Modal::Appearance | Modal::More
             ) {
                 self.m.modal = Modal::None;
                 self.m.hover = Action::None;

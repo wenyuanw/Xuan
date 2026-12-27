@@ -31,8 +31,13 @@ pub const MUTED: u32 = 0x999ba4;
 pub const DIM: u32 = 0x73767f;
 pub const ACCENT: u32 = 0xffbe70;
 pub const DANGER: u32 = 0xff8179;
-pub const STAGE: u32 = 0x101113;
-pub const PANEL: u32 = 0x191a1e;
+pub const STAGE: u32 = 0x0d0e10;
+pub const PANEL: u32 = 0x151619;
+pub const SURFACE: u32 = 0x1b1d20;
+pub const ORANGE: u32 = 0xff914e;
+pub const JADE: u32 = 0x87e0c4;
+pub const TINT: u32 = 0x20362f;
+pub const PAPER: u32 = 0x121417;
 pub const RAISED: u32 = 0x27282e;
 pub const HOVER: u32 = 0x32343a;
 pub const LINE: u32 = 0x303136;
@@ -55,8 +60,13 @@ fn palette(c: u32, light: bool) -> u32 {
         return 0x100f1925;
     }
     let rgb = match c & 0xffffff {
-        STAGE => 0xeff0f2,
-        PANEL => 0xfdfdfd,
+        STAGE => 0xf4f3ee,
+        SURFACE => 0xfffefa,
+        PAPER => 0xf4f3ee,
+        ORANGE => 0xb8490b,
+        JADE => 0x1e6148,
+        TINT => 0xe1ede5,
+        PANEL => 0xfdfcf8,
         INK => 0x1a1e24,
         TEXT => 0x3f4550,
         MUTED => 0x606773,
@@ -64,11 +74,11 @@ fn palette(c: u32, light: bool) -> u32 {
         DARK => 0xffffff,
         ACCENT => 0xaf520a,
         DANGER => 0xb72c39,
-        RAISED => 0xe9ebef,
-        HOVER => 0xdfe2e8,
-        LINE | 0x2b2c30 | 0x292a2e => 0xd7dbe0,
+        RAISED => 0xecebe6,
+        HOVER => 0xe4e4df,
+        LINE | 0x2b2c30 | 0x292a2e => 0xdedfd9,
         0x17181c | 0x202126 | 0x26272b | 0x292a30 | 0x1a1b20 | 0x1b1b20 => 0xffffff,
-        0x101115 | 0x24252a | 0x33343a | 0x393a42 | 0x35363c => 0xe6e9ed,
+        0x101115 | 0x24252a | 0x33343a | 0x393a42 | 0x35363c => 0xeae9e3,
         0x3b3c43 | 0x34353b | 0x393b42 => 0xffffff,
         0x44454a | 0x383940 | 0x41434b => 0xcdd2da,
         0x393026 | 0x403126 | 0x433427 | 0x292620 => 0xffebd6,
@@ -536,6 +546,8 @@ impl Canvas {
         unsafe {
             let family = if font.chinese {
                 w!("Microsoft YaHei UI")
+            } else if font.size >= 260 {
+                w!("Segoe UI Variable Display")
             } else {
                 w!("Segoe UI")
             };

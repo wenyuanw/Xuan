@@ -35,6 +35,7 @@ pub enum Icon {
     Check,
     Export,
     Fit,
+    More,
     Fast,
     Pause,
     Bolt,
@@ -65,6 +66,11 @@ impl Canvas {
         let ring = |a, b, rad| self.ring(p(a, b), rad * s, c, w);
         let tile = |a, b, tw, th, rd| self.outline(r(a, b, tw, th), s * rd, c, w);
         match icon {
+            More => {
+                for x in [5., 12., 19.] {
+                    self.circle(p(x, 12.), 1.65 * s, c);
+                }
+            }
             Fast => {
                 for x in [3., 12.] {
                     path(&[(x, 5.5), (x + 8., 12.), (x, 18.5), (x, 5.5)]);

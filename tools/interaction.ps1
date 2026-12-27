@@ -74,7 +74,7 @@ try {
     $window.Key(36)
     $window.Key(83)
     Wait-XuanState 'pos=[1-9] .*scan=true speed=6' 'native auto paging'
-    $window.Click(645,555)
+    $window.Click(645,583)
     Wait-XuanState 'speed=12' 'change speed in place'
     $window.Key(27)
     Wait-XuanState 'scan=false speed=12' 'pause without leaving the viewer'

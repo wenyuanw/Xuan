@@ -65,8 +65,12 @@ impl Ui<'_> {
         }
         self.c.outline(r.inset(0.5, 0.5), radius, 0x14ffffff, 1.);
         if selected {
-            self.c
-                .outline(r.inset(-2.5, -2.5), radius + 2.5, ACCENT, 2.);
+            self.c.outline(
+                r.inset(-2.5, -2.5),
+                radius + 2.5,
+                if grid { JADE } else { ORANGE },
+                2.,
+            );
         } else if hot || (grid && focused && self.m.review.selection.is_empty()) {
             self.c
                 .outline(r.inset(-2., -2.), radius + 2., 0xace4e5e8, 1.5);
@@ -120,6 +124,7 @@ impl Ui<'_> {
     pub(super) fn filmstrip(&mut self) {
         let r = self.l.strip;
         self.c.fill(r, PANEL);
+        self.c.fill(rect(r.x, r.y, r.w, 1. / self.m.dpi), LINE);
         self.c.clip(r);
         let n = self.m.review.len();
         for pos in self.l.strip_range(self.m.strip_offset, n) {

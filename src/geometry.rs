@@ -131,8 +131,8 @@ impl Zoom {
 }
 
 pub const BAR: f32 = 58.;
-pub const FOOT: f32 = 68.;
-pub const STRIP: f32 = 98.;
+pub const FOOT: f32 = 50.;
+pub const STRIP: f32 = 92.;
 pub const STRIDE: f32 = 105.;
 pub const RAIL: f32 = 24.;
 

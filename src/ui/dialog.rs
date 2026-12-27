@@ -66,6 +66,7 @@ impl Ui<'_> {
                 self.confirm(target, scope)
             }
             Modal::Appearance => self.appearance(),
+            Modal::More => self.more(),
             Modal::Context => self.context(),
             Modal::Folders(start) => self.folders(start),
         }
@@ -97,7 +98,7 @@ impl Ui<'_> {
         let rows = [
             [
                 ("上一张 / 下一张", "←   →"),
-                ("首张 / 末张", "Home   End"),
+                ("连翻 / 换速", "S   /   Shift + S"),
                 ("切换网格 / 单张", "G"),
                 ("照片信息", "I"),
                 ("切换 RAW / JPG", "J"),

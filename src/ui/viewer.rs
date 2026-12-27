@@ -112,6 +112,10 @@ impl Ui<'_> {
         if self.m.rapid() && (!self.m.full || !self.m.full_controls || self.m.scanning) {
             self.rapid_indicator(area);
         }
+        if !self.m.full && !self.m.rapid() && self.m.review.current_mark() != Mark::None {
+            let r = rect(area.r() - 48., area.y + 15., 26., 26.);
+            self.badge(r, self.m.review.current_mark());
+        }
         if self.m.full {
             if self.m.full_controls {
                 let exit = rect(area.r() - 61., 20., 40., 40.);
@@ -133,10 +137,12 @@ impl Ui<'_> {
                     Left,
                 );
             }
-            self.badge(
-                rect(area.cx() - 13., area.b() - 53., 26., 26.),
-                self.m.review.current_mark(),
-            );
+            if !self.m.rapid() {
+                self.badge(
+                    rect(area.cx() - 13., area.b() - 53., 26., 26.),
+                    self.m.review.current_mark(),
+                );
+            }
         }
         self.c.unclip();
     }
@@ -181,267 +187,190 @@ impl Ui<'_> {
     pub(super) fn footer(&mut self) {
         let r = self.l.foot;
         let (w, cy) = (r.w, r.cy());
-        let compact = w < 1120.;
-        self.c.fill(r, PANEL);
-        self.c.fill(rect(r.x, r.y, r.w, 1. / self.m.dpi), 0x2b2c30);
+        self.c.fill(r, STAGE);
+        let buttons = self.review_buttons(r);
         let photo = self.m.current().unwrap();
-        let stem = photo.stem();
-        let width = if compact {
-            w * 0.5 - 179.
-        } else {
-            w * 0.5 - 224.
-        };
-        let sw = estimated(stem, 15.).clamp(62., (width - 125.).max(62.));
-        let name = rect(RAIL, cy - 24., sw, 25.);
-        self.hit(name, Action::Reveal);
-        self.c.text(
-            name,
-            stem,
-            15.,
-            true,
-            if self.hot(Action::Reveal) {
-                ACCENT
-            } else {
-                INK
-            },
-            Left,
-        );
         let pair = photo.jpeg.is_some();
-        let tag_w = if pair { 87. } else { 46. };
-        let tag = rect(name.r() + 7., cy - 21., tag_w, 20.);
-        if self.m.catalog.folders.len() > 1
-            && let Some(i) = self
-                .m
-                .review
-                .id()
-                .and_then(|id| self.m.catalog.folder_index(id))
-        {
-            let label = rect(tag.r() + 9., tag.y, width + RAIL - tag.r() - 12., 20.);
-            if label.w > 24. {
-                self.hit(label, Action::Folders);
-                self.c.text(
-                    label,
-                    &format!("{} · {}", i + 1, self.m.catalog.folders[i].label()),
-                    11.5,
-                    false,
-                    if self.hot(Action::Folders) {
-                        ACCENT
-                    } else {
-                        MUTED
-                    },
-                    Left,
-                );
-            }
-        }
-        self.c.rounded(tag, 5., 0x101115);
-        for jpg in [false, true] {
-            if jpg && !pair {
-                continue;
-            }
-            let active = !pair || self.m.jpg == jpg;
-            let part = if !pair {
-                tag
-            } else if jpg {
-                rect(tag.x + 45., tag.y, 42., 20.)
-            } else {
-                rect(tag.x, tag.y, 45., 20.)
-            };
-            if pair {
-                self.hit(part, Action::Source(jpg));
-            }
-            if active || pair && self.hot(Action::Source(jpg)) {
-                self.c
-                    .rounded(part, 4.5, if active { 0x393b42 } else { RAISED });
-            }
-            let label = if jpg {
-                "JPG".into()
-            } else {
-                photo.primary.ext()
-            };
-            self.c.text(
-                part,
-                &label,
-                10.5,
-                true,
-                if active { INK } else { MUTED },
-                Center,
-            );
-        }
-        let exposure = if let Some((_, f)) = self.m.image() {
-            f.info.exposure()
-        } else {
-            String::new()
-        };
-        let subtitle = if exposure.is_empty() {
-            bytes(photo.source(self.m.jpg).len)
-        } else {
-            exposure
-        };
-        self.c.text(
-            rect(RAIL, cy + 2., width, 23.),
-            &subtitle,
-            12.5,
-            false,
-            MUTED,
-            Left,
-        );
-
-        let b = if compact { 72. } else { 104. };
-        let group = 2. * b + 3. * 36. + 4. * 8.;
-        let left = (r.cx() - group * 0.5).round();
-        for (x, act, icon, enabled) in [
-            (left, Action::Prev, Icon::Prev, self.m.review.pos > 0),
-            (
-                left + group - 36.,
-                Action::Next,
-                Icon::Next,
-                self.m.review.pos + 1 < self.m.review.len(),
-            ),
-        ] {
-            let box_ = rect(x, cy - 18., 36., 36.);
-            if enabled {
-                self.tool(box_, act, icon, 18., false);
-            } else {
-                self.c.icon(box_, icon, 18., 0x51525a);
-            }
-        }
-        let current = self.m.review.current_mark();
-        for (i, (mark, label, shortcut, ico, tint, bg)) in [
-            (
-                Mark::Pick,
-                "星标",
-                "P",
-                if current == Mark::Pick {
-                    Icon::Starred
-                } else {
-                    Icon::Star
-                },
-                ACCENT,
-                0x433427,
-            ),
-            (Mark::Reject, "待删", "X", Icon::Reject, DANGER, 0x432c30),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let active = current == mark;
-            let a = Action::Mark(mark);
-            let cell = rect(left + 44. + (b + 8.) * i as f32, cy - 18., b, 36.);
-            self.button_bg(
-                cell,
-                a,
-                if active { bg } else { RAISED },
-                if active { bg } else { HOVER },
-                8.,
-            );
-            if active {
-                self.c.outline(cell, 8., alpha(tint, 110), 1.);
-            }
-            let color = if active { tint } else { INK };
-            let icon_box = rect(cell.x + if compact { 9. } else { 13. }, cell.y, 19., 36.);
-            self.c.icon(
-                icon_box,
-                ico,
-                18.,
-                if active || self.hot(a) { tint } else { TEXT },
-            );
-            self.c.text(
-                rect(icon_box.r() + 7., cell.y, 33., 36.),
-                label,
-                13.,
-                true,
-                color,
-                Left,
-            );
-            if !compact {
-                let k = rect(cell.r() - 29., cy - 9., 18., 18.);
-                self.c.rounded(k, 4., 0x20ffffff);
-                self.c.text(
-                    k,
-                    shortcut,
-                    10.5,
-                    true,
-                    if active { tint } else { MUTED },
-                    Center,
-                );
-            }
-        }
-        let del = rect(left + group - 80., cy - 18., 36., 36.);
-        self.button_bg(del, Action::Delete(Target::Current), 0, 0x472d32, 7.);
-        self.c.icon(
-            del,
-            Icon::Trash,
-            18.,
-            if self.hot(Action::Delete(Target::Current)) {
-                DANGER
-            } else {
-                MUTED
-            },
-        );
-
-        let mut right = r.r() - 19.;
-        self.tool(
-            rect(right - 34., cy - 17., 34., 34.),
-            Action::ToggleStrip,
-            Icon::Strip,
-            19.,
-            self.m.prefs.filmstrip,
-        );
-        right -= 38.;
-        if w >= 1030. {
-            self.tool(
-                rect(right - 34., cy - 17., 34., 34.),
-                Action::ToggleAdvance,
-                Icon::Bolt,
-                18.,
-                self.m.prefs.auto_advance,
-            );
-            right -= 38.;
-        }
-        right -= 10.;
-        self.separator(right, cy - 9., 18.);
-        right -= 9.;
-        if w > 940. {
-            self.tool(
-                rect(right - 30., cy - 15., 30., 30.),
-                Action::ZoomIn,
-                Icon::Plus,
-                17.,
-                false,
-            );
-            right -= 31.;
-        }
-        let zoom_button = rect(right - 57., cy - 15., 57., 30.);
-        self.button_bg(zoom_button, Action::ToggleZoom, 0, HOVER, 6.);
-        self.c.text(
-            zoom_button,
-            &self.m.zoom_label(),
-            12.5,
-            true,
-            if self.m.zoom.active() { ACCENT } else { TEXT },
-            Center,
-        );
-        right -= 58.;
-        if w > 940. {
-            self.tool(
-                rect(right - 30., cy - 15., 30., 30.),
-                Action::ZoomOut,
-                Icon::Minus,
-                17.,
-                false,
-            );
-            right -= 33.;
-        }
+        let show_index = w >= 955.;
+        let name_right = buttons.x - 20.;
+        let left = if w >= 1020. { 22. } else { 14. };
+        let tag_w = if pair { 83. } else { 0. };
         let index = format!(
             "{}   /   {}",
             count(self.m.review.pos + 1),
             count(self.m.review.len())
         );
+        let counter = if show_index {
+            estimated(&index, 13.) + 23.
+        } else {
+            0.
+        };
+        let label = photo.source(self.m.jpg).name();
+        let name_w = (estimated(label, 13.) + 6.)
+            .clamp(70., (name_right - left - tag_w - counter - 12.).max(70.));
+        let name = rect(left, cy - 16., name_w, 32.);
+        self.hit(name, Action::Reveal);
         self.c.text(
-            rect(left + group + 5., cy - 15., right - left - group - 17., 30.),
-            &index,
+            name,
+            label,
             13.,
             true,
+            if self.hot(Action::Reveal) {
+                ORANGE
+            } else {
+                INK
+            },
+            Left,
+        );
+        let mut x = name.r() + 7.;
+        if pair {
+            let tag = rect(x, cy - 10., tag_w, 20.);
+            self.c.outline(tag, 4.5, LINE, 1.);
+            for jpg in [false, true] {
+                let active = self.m.jpg == jpg;
+                let part = rect(
+                    x + if jpg { 44. } else { 0. },
+                    tag.y,
+                    if jpg { 39. } else { 44. },
+                    tag.h,
+                );
+                self.button_bg(
+                    part,
+                    Action::Source(jpg),
+                    if active { RAISED } else { 0 },
+                    HOVER,
+                    4.,
+                );
+                self.c.text(
+                    part,
+                    if jpg { "JPG" } else { "RAW" },
+                    10.5,
+                    active,
+                    if active { INK } else { MUTED },
+                    Center,
+                );
+            }
+            x = tag.r() + 9.;
+        }
+        if show_index {
+            self.separator(x + 4., cy - 7., 14.);
+            self.c.text(
+                rect(x + 20., name.y, name_right - x - 20., 32.),
+                &index,
+                12.,
+                true,
+                MUTED,
+                Left,
+            );
+        }
+        self.details(r, buttons.r(), if show_index { None } else { Some(&index) });
+    }
+
+    pub(super) fn review_buttons(&mut self, r: Rect) -> Rect {
+        let compact = r.w < 1060.;
+        let bw = if compact { 70. } else { 96. };
+        let group = r.centered(bw * 2. + 55., 34.);
+        for (i, (mark, label, key, icon, fg, bg)) in [
+            (Mark::Pick, "星标", "P", Icon::Star, ACCENT, 0x393026),
+            (Mark::Reject, "待删", "X", Icon::Reject, DANGER, 0x432c30),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let active = self.m.review.current_mark() == mark;
+            let a = Action::Mark(mark);
+            let cell = rect(group.x + (bw + 4.) * i as f32, group.y, bw, group.h);
+            self.button_bg(
+                cell,
+                a,
+                if active { bg } else { 0 },
+                if active { bg } else { HOVER },
+                6.,
+            );
+            let color = if active || self.hot(a) { fg } else { TEXT };
+            self.c.icon(
+                rect(cell.x + 10., cell.y, 17., cell.h),
+                if active && mark == Mark::Pick {
+                    Icon::Starred
+                } else {
+                    icon
+                },
+                17.,
+                color,
+            );
+            self.c.text(
+                rect(cell.x + 33., cell.y, 31., cell.h),
+                label,
+                13.,
+                active,
+                color,
+                Left,
+            );
+            if !compact {
+                let k = rect(cell.r() - 28., r.cy() - 9., 18., 18.);
+                self.c.rounded(k, 4., alpha(INK, 19));
+                self.c.text(
+                    k,
+                    key,
+                    10.5,
+                    true,
+                    if active { color } else { MUTED },
+                    Center,
+                );
+            }
+        }
+        let del = rect(group.r() - 34., group.y, 34., group.h);
+        self.separator(del.x - 8., r.cy() - 8., 16.);
+        let action = Action::Delete(Target::Current);
+        self.button_bg(del, action, 0, 0x472d32, 6.);
+        self.c.icon(
+            del,
+            Icon::Trash,
+            17.,
+            if self.hot(action) { DANGER } else { TEXT },
+        );
+        group
+    }
+
+    pub(super) fn details(&mut self, r: Rect, after: f32, index: Option<&str>) {
+        let strip = rect(r.r() - 50., r.cy() - 17., 34., 34.);
+        self.button_bg(strip, Action::ToggleStrip, 0, HOVER, 6.);
+        self.c.icon(
+            strip,
+            Icon::Strip,
+            18.,
+            if self.m.prefs.filmstrip { TEXT } else { DIM },
+        );
+        let mut right = strip.x - 9.;
+        if self.m.prefs.auto_advance {
+            self.tool(
+                rect(right - 34., strip.y, 34., 34.),
+                Action::ToggleAdvance,
+                Icon::Bolt,
+                17.,
+                true,
+            );
+            right -= 44.;
+        }
+        let desc = if let Some(count) = index {
+            count.to_owned()
+        } else {
+            let exp = self
+                .m
+                .image()
+                .map(|(_, f)| f.info.exposure())
+                .unwrap_or_default();
+            if exp.is_empty() {
+                bytes(self.m.current().unwrap().source(self.m.jpg).len)
+            } else {
+                exp
+            }
+        };
+        self.c.text(
+            rect(after + 14., strip.y, right - after - 14., strip.h),
+            &desc,
+            12.,
+            false,
             MUTED,
             Right,
         );

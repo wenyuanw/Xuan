@@ -8,6 +8,7 @@ use crate::{
     store::Theme,
 };
 
+mod chrome;
 mod dialog;
 mod gallery;
 mod menus;
@@ -50,12 +51,7 @@ impl Ui<'_> {
             self.empty(Icon::Folder, "正在打开文件夹", "", None);
         } else if self.m.catalog.photos.is_empty() {
             if self.m.catalog.folders.is_empty() {
-                self.empty(
-                    Icon::Image,
-                    "打开相机照片",
-                    "可一次拖入多个文件夹，也可以直接打开照片",
-                    Some(("打开文件夹", Action::Open)),
-                );
+                self.welcome();
             } else {
                 self.empty(
                     Icon::Folder,
@@ -172,214 +168,6 @@ impl Ui<'_> {
         self.c.fill(rect(x.round(), y, h.min(1.), h), LINE);
     }
 
-    fn header(&mut self) {
-        let r = self.l.header;
-        let w = r.w;
-        let cy = r.cy();
-        let compact = w < 1090.;
-        self.c.fill(r, PANEL);
-        self.c.fill(
-            rect(0., r.b() - 1. / self.m.dpi, r.w, 1. / self.m.dpi),
-            LINE,
-        );
-        self.hit(r, Action::Header);
-        let edge = if compact { 18. } else { 24. };
-        self.c.brand(pt(edge + 12., cy), 27.);
-        self.c.text(
-            rect(edge + 33., cy - 17., 63., 32.),
-            "Xuan",
-            20.,
-            true,
-            INK,
-            Left,
-        );
-        let folder_x = if w < 910. { edge + 36. } else { edge + 110. };
-        if w < 910. {
-            self.c.fill(rect(folder_x - 6., 0., 75., r.h - 1.), PANEL);
-        } else {
-            self.separator(edge + 97., cy - 9., 18.);
-        }
-
-        let tabs = if compact { 260. } else { 320. };
-        let tx = ((w - tabs) * 0.5).round();
-        let name = self.m.catalog.folder_name();
-        let active_folder = !self.m.catalog.folders.is_empty();
-        let fw = (name
-            .chars()
-            .map(|ch| if ch.is_ascii() { 8.5 } else { 14. })
-            .sum::<f32>()
-            + 66.)
-            .min(tx - if active_folder { 50. } else { 14. } - folder_x);
-        let folder = rect(folder_x, cy - 17., fw, 34.);
-        self.button_bg(
-            folder,
-            if active_folder {
-                Action::Folders
-            } else {
-                Action::Open
-            },
-            0,
-            RAISED,
-            7.,
-        );
-        if active_folder {
-            self.tool(
-                rect(folder.r() + 4., cy - 16., 32., 32.),
-                Action::Add,
-                Icon::AddFolder,
-                18.,
-                false,
-            );
-        }
-        self.c.icon(
-            rect(folder.x + 6., folder.y, 21., 34.),
-            Icon::Folder,
-            18.,
-            MUTED,
-        );
-        self.c.text(
-            rect(folder.x + 33., folder.y, folder.w - 54., 34.),
-            &name,
-            13.5,
-            true,
-            INK,
-            Left,
-        );
-        self.c.icon(
-            rect(folder.r() - 21., folder.y, 18., 34.),
-            Icon::Down,
-            14.,
-            MUTED,
-        );
-
-        let tab = rect(tx, cy - 18., tabs, 36.);
-        self.c.rounded(tab, 9., 0x101115);
-        let gap = 3.;
-        let tw = (tabs - 2. * gap) / 3.;
-        let counts = [
-            self.m.catalog.photos.len(),
-            self.m.review.picks,
-            self.m.review.rejects,
-        ];
-        for (i, (which, label, icon, tint)) in [
-            (Filter::All, "全部", None, INK),
-            (Filter::Picks, "星标", Some(Icon::Star), ACCENT),
-            (Filter::Rejects, "待删", Some(Icon::Reject), DANGER),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let active = self.m.review.filter == which;
-            let a = Action::Filter(which);
-            let cell = rect(
-                tab.x + gap + tw * i as f32,
-                tab.y + gap,
-                tw,
-                tab.h - gap * 2.,
-            );
-            self.button_bg(cell, a, if active { 0x34353b } else { 0 }, RAISED, 6.5);
-            let num = count(counts[i]);
-            let nw = 7. * num.len() as f32 + 3.;
-            let show_icon = icon.is_some() && (!compact || num.len() <= 2);
-            let iw = if show_icon { 20. } else { 0. };
-            let start = (cell.cx() - (iw + 34. + nw) * 0.5).round();
-            let fg = if active || self.hot(a) { INK } else { MUTED };
-            if show_icon {
-                self.c.icon(
-                    rect(start, cell.y, 16., cell.h),
-                    if active && i == 1 {
-                        Icon::Starred
-                    } else {
-                        icon.unwrap()
-                    },
-                    15.,
-                    if active || counts[i] > 0 { tint } else { MUTED },
-                );
-            }
-            self.c.text(
-                rect(start + iw, cell.y, 30., cell.h),
-                label,
-                12.5,
-                active,
-                fg,
-                Left,
-            );
-            self.c.text(
-                rect(start + iw + 34., cell.y, nw + 4., cell.h),
-                &num,
-                12.5,
-                active,
-                if active {
-                    if i == 0 { TEXT } else { tint }
-                } else {
-                    MUTED
-                },
-                Left,
-            );
-        }
-
-        let sys = if compact { 39. } else { 45. };
-        let sx = w - sys * 3.;
-        for (i, (action, icon)) in [
-            (Action::Minimize, Icon::Minimize),
-            (
-                Action::Maximize,
-                if self.m.prefs.maximized {
-                    Icon::Restore
-                } else {
-                    Icon::Maximize
-                },
-            ),
-            (Action::Quit, Icon::Close),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let b = rect(sx + i as f32 * sys, 0., sys, r.h - 1.);
-            self.button_bg(b, action, 0, if i == 2 { 0xc42b36 } else { HOVER }, 0.);
-            self.c.icon(
-                b,
-                icon,
-                16.,
-                if i == 2 && self.hot(action) {
-                    0xfefefe
-                } else if self.hot(action) {
-                    INK
-                } else {
-                    TEXT
-                },
-            );
-        }
-        self.separator(sx - 9., cy - 10., 20.);
-        let step = if compact { 34. } else { 39. };
-        let mut x = sx - 19. - step;
-        for (a, ico, active) in [
-            (Action::ToggleFull, Icon::Fullscreen, false),
-            (Action::Help, Icon::Question, false),
-            (
-                Action::Appearance,
-                if self.m.light { Icon::Sun } else { Icon::Moon },
-                self.m.modal == Modal::Appearance,
-            ),
-            (Action::ToggleInfo, Icon::Info, self.m.info && !self.m.grid),
-            (
-                Action::ToggleGrid,
-                if self.m.grid {
-                    Icon::Viewer
-                } else {
-                    Icon::Grid
-                },
-                self.m.grid,
-            ),
-        ] {
-            if (w < 920. && a == Action::Help) || (w < 819. && a == Action::ToggleInfo) {
-                continue;
-            }
-            self.tool(rect(x, cy - 16., 32., 32.), a, ico, 19., active);
-            x -= step;
-        }
-    }
-
     fn batch_button(&mut self) {
         let select = self.m.review.filter == Filter::Picks;
         let action = if select {
@@ -408,6 +196,53 @@ impl Ui<'_> {
             true,
             c,
             Left,
+        );
+    }
+
+    fn welcome(&mut self) {
+        let s = self.l.stage;
+        let center = s.cy() - 14.;
+        let x = s.cx();
+        self.c.brand(pt(x, center - 105.), 64.);
+        self.c.text(
+            rect(x - 150., center - 62., 300., 52.),
+            "Xuan",
+            35.,
+            true,
+            INK,
+            Center,
+        );
+        self.c.text(
+            rect(x - 275., center + 2., 550., 28.),
+            "拖入照片或多个文件夹，开始选片",
+            14.,
+            false,
+            MUTED,
+            Center,
+        );
+        let open = rect(x - 83., center + 56., 166., 42.);
+        self.button_bg(open, Action::Open, INK, TEXT, 9.);
+        self.c.icon(
+            rect(open.x + 20., open.y, 22., open.h),
+            Icon::Folder,
+            18.,
+            DARK,
+        );
+        self.c.text(
+            rect(open.x + 52., open.y, 102., open.h),
+            "打开文件夹",
+            14.,
+            true,
+            DARK,
+            Left,
+        );
+        self.c.text(
+            rect(x - 100., center + 108., 200., 23.),
+            "Ctrl + O",
+            12.,
+            false,
+            MUTED,
+            Center,
         );
     }
 

@@ -610,7 +610,7 @@ impl App {
         }
         if matches!(
             self.m.modal,
-            Modal::Appearance | Modal::Folders(_) | Modal::Context
+            Modal::Appearance | Modal::More | Modal::Folders(_) | Modal::Context
         ) {
             self.m.modal = Modal::None;
             self.m.hover = Action::None;
@@ -684,18 +684,25 @@ impl App {
                     }
                 }
             }
-            Action::Appearance => {
+            Action::Appearance | Action::More => {
                 self.m.menu_pos = self
                     .hits
                     .iter()
                     .find(|h| h.action == a)
                     .map_or(self.m.pointer, |h| h.rect.center());
-                self.m.modal = Modal::Appearance;
+                self.m.modal = if a == Action::More {
+                    Modal::More
+                } else {
+                    Modal::Appearance
+                };
             }
             Action::SetTheme(theme) => self.set_theme(theme),
-            Action::OpenPhoto => {
-                self.m.set_grid(false);
-                self.changed();
+            Action::OpenPhoto | Action::ShowGrid => {
+                let grid = a == Action::ShowGrid;
+                if self.m.grid != grid {
+                    self.m.set_grid(grid);
+                    self.changed();
+                }
             }
             Action::Deselect | Action::GridBackground => self.m.review.selection.clear(),
             Action::SelectAll => {

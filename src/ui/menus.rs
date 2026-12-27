@@ -46,6 +46,67 @@ impl Ui<'_> {
         }
     }
 
+    pub(super) fn more(&mut self) {
+        let r = self.popover(self.m.menu_pos.x - 206., BAR - 4., 254., 404.);
+        let mut row = rect(r.x + 7., r.y + 7., r.w - 14., 34.);
+        for (filter, ico, text, n) in [
+            (
+                Filter::All,
+                Icon::Image,
+                "全部照片",
+                self.m.catalog.photos.len(),
+            ),
+            (Filter::Picks, Icon::Star, "星标", self.m.review.picks),
+            (Filter::Rejects, Icon::Reject, "待删", self.m.review.rejects),
+        ] {
+            let selected = self.m.review.filter == filter;
+            if selected {
+                self.c.rounded(row, 6., RAISED)
+            }
+            self.menu_row(
+                row,
+                Action::Filter(filter),
+                ico,
+                text,
+                &count(n),
+                if selected { INK } else { TEXT },
+            );
+            row.y += 35.;
+        }
+        self.c
+            .fill(rect(row.x + 7., row.y + 5., row.w - 14., 1.), LINE);
+        row.y += 11.;
+        let pace = format!("{} 张/秒", self.m.prefs.pace.rate());
+        let auto = if self.m.prefs.auto_advance {
+            "已开启"
+        } else {
+            "已关闭"
+        };
+        for (a, icon, label, key) in [
+            (Action::Speed, Icon::Fast, "连翻速度", pace.as_str()),
+            (Action::ToggleAdvance, Icon::Bolt, "标记后前进", auto),
+            (Action::ToggleInfo, Icon::Info, "照片信息", "I"),
+            (Action::Raw, Icon::Camera, "原生 RAW", "R"),
+            (
+                Action::Export(self.m.export_target()),
+                Icon::Export,
+                "导出照片",
+                "Ctrl + E",
+            ),
+            (
+                Action::Delete(Target::Rejects),
+                Icon::Trash,
+                "清理待删",
+                "Ctrl + Del",
+            ),
+            (Action::Reveal, Icon::Folder, "定位到文件", "Ctrl + R"),
+            (Action::Help, Icon::Keys, "快捷键", "F1"),
+        ] {
+            self.menu_row(row, a, icon, label, key, TEXT);
+            row.y += 35.;
+        }
+    }
+
     pub(super) fn appearance(&mut self) {
         let r = self.popover(self.m.menu_pos.x - 110., BAR - 4., 220., 166.);
         self.c.text(
