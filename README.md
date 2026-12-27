@@ -1,16 +1,50 @@
-<img src="assets/xuan-a5.png" width="88" alt="Xuan">
+<p align="center">
+  <img src="docs/images/xuan.png" width="72" height="72" alt="Xuan">
+</p>
+<h1 align="center">Xuan</h1>
 
-# Xuan 1.3
+<p align="center">Xuan 是一款基于 Rust 和 Windows 原生技术栈打造的轻量级照片浏览与选片工具，支持高速 RAW 预览、批量选片和多文件夹管理。</p>
+<p align="center"><sub>A lightweight, native Windows photo viewer and culling tool built with Rust. Fast RAW previews, minimalist design, zero WebView dependencies.</sub></p>
 
-Xuan 是一款基于 Rust 和 Windows 原生技术栈打造的轻量级照片浏览与选片工具，支持高速 RAW 预览、批量选片和多文件夹管理。
+<p align="center">
+  <a href="#开始浏览">快速上手</a> ·
+  <a href="#常用快捷键">快捷键</a> ·
+  <a href="#性能实测">性能实测</a> ·
+  <a href="#从源码构建">构建与打包</a>
+</p>
 
-A lightweight, native Windows photo viewer and culling tool built with Rust. Fast RAW previews, minimalist design, zero WebView dependencies.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/viewer-dark.png">
+    <img src="docs/images/viewer-light.png" width="100%" alt="Xuan 单张视图，山峰在云间被晚霞照亮，底部胶片条显示前后照片">
+  </picture>
+  <br>
+  <kbd>S</kbd> 开始或暂停连翻　·　<kbd>Shift</kbd> + <kbd>S</kbd> 切换每秒 3、6、12 张
+</p>
 
-适用于 Windows 11 x64。单个 EXE 即可运行，Rust 直接调用 Win32、Direct2D 和 DirectWrite，无需 WebView。
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/images/grid.png"><img src="docs/images/grid.png" width="100%" alt="浅色网格中已选 4 张风景样片，底部显示批量操作栏"></a><br>
+      <strong>网格选片</strong> · <kbd>G</kbd><br>
+      框选多张，一次加星、复制或标为待删。
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/images/compare.png"><img src="docs/images/compare.png" width="100%" alt="深色对照视图中并排显示两张海岸灯塔照片，左图固定为参照"></a><br>
+      <strong>双图对照</strong> · <kbd>C</kbd><br>
+      固定左图，翻看右图，同步放大看细节。
+    </td>
+  </tr>
+</table>
+
+<p align="center"><sub>Xuan 1.3 · Windows 11 x64 · Win32 / Direct2D / DirectWrite · <a href="docs/PHOTOS.md">样片与摄影师</a></sub></p>
 
 ## 开始浏览
 
-双击 `dist\Xuan.exe`。用 `Ctrl + O` 打开照片目录，或把文件夹和照片拖进窗口。直接打开照片会定位到它，并列出同一文件夹里的其他照片。应用记住最近的文件夹列表、当前照片、网格大小、浏览模式和主题。
+- **安装版**　双击 `Xuan-Setup-1.3.0-x64.exe`，按提示安装到当前用户的目录。可从开始菜单启动，也可勾选创建桌面快捷方式。卸载会保留照片、标记和设置。
+- **便携版**　解压 `Xuan-Windows-x64.zip`，双击 `Xuan.exe` 即可运行。两个版本共用选片记录，建议同一相册只打开一个窗口。
+
+用 `Ctrl + O` 打开照片目录，或把文件夹和照片拖进窗口。直接打开照片会定位到它，并列出同一文件夹里的其他照片。应用记住最近的文件夹列表、当前照片、网格大小、浏览模式和主题。
 
 - **同时浏览多个文件夹**　在系统选择器中按 Ctrl 或 Shift 多选，或一次拖入多个文件夹。左上角带加号的文件夹按钮和 `Ctrl + Shift + O` 可追加其他位置。按住 Ctrl 拖入也可追加。重复目录会合并。点击左上角目录名，能定位或移出文件夹，移出只改变浏览列表。每个文件夹只读取当前层，按打开顺序排列，目录内部按文件名自然排序。
 - **单张看图**　左上角保留图标和当前文件夹，顶部可切换单张、对照和网格。用方向键或按住画面两侧箭头连续翻片，也可沿胶片条拖动查找。按 `S` 开始或暂停连翻，用 `Shift + S` 或点击画面上的速度提示切换每秒 3、6、12 张。切换窗口时暂停。
@@ -95,11 +129,21 @@ A lightweight, native Windows photo viewer and culling tool built with Rust. Fas
 .\dist\Xuan.exe
 ```
 
-仓库指定 Rust stable 的 x86_64-pc-windows-gnu 工具链，使用随 Rust 分发的 LLVM 工具和 rust-lld，无需单独安装 Visual Studio。`-Package` 在 dist 目录额外生成仅含程序和中文快速指南的 ZIP 压缩包。
+仓库指定 Rust stable 的 x86_64-pc-windows-gnu 工具链，使用随 Rust 分发的 LLVM 工具和 rust-lld，无需单独安装 Visual Studio。`-Package` 在 `dist` 目录生成仅含程序和中文快速指南的 ZIP 压缩包。
+
+要制作安装版，先安装 [Inno Setup](https://jrsoftware.org/isdl.php) 6.7.3 或更新的 6.x 版本。如果编译器位于自定义目录，请将环境变量 `XUAN_ISCC` 设为 `ISCC.exe` 的完整路径。
+
+```powershell
+.\build.ps1 -Installer
+.\tools\test-installer.ps1
+```
+
+`-Installer` 在 `dist` 目录生成带版本号的安装程序，可与 `-Package` 同用。第二条命令使用独立的应用 ID 和临时目录，验证安装、覆盖更新、快捷方式和卸载。
 
 首次直接使用 Cargo 命令前，可运行 `.\build.ps1 -SetupOnly`。构建脚本把本地 LLVM 工具放在 `.cargo\xuan-llvm`，配置写入 `.cargo\config.toml`，两者都由 Git 忽略。由 Cargo 创建的 target 目录可以独立清理。移动项目或切换工具链后，重新运行构建脚本即可更新本地路径。
 
-### 验证
+<details>
+<summary>测试与性能复测</summary>
 
 ```powershell
 cargo fmt --all -- --check
@@ -125,6 +169,8 @@ Remove-Item Env:XUAN_CHECK_LAYOUTS
 `probe` 可验证快速预览和全尺寸内嵌图，或抽测原生与 Windows 的 RAW 解码。设置 `XUAN_CHECK_LAYOUTS` 后，`preview` 只在内存中检查 102 种布局的按钮位置，至少需要两组照片。未设置时会在 `target\preview` 下生成含真实照片的本地界面截图，请勿随发布包分发。上面的方向键对照测速需要至少 603 组照片。`pace.ps1` 按 `S` 启动应用内的三档自动连翻，记录各张预览之间的实际提交间隔。每档 10 秒的测试至少需要 123 组照片，开头 121 组应可正常显示。可加 `-Rates 12 -Seconds 60` 单独测最快一档。`smoke.ps1` 使用生成的测试素材和独立的设置目录。`interaction.ps1` 额外检查多文件夹拖放、框选、连翻、网格选择、双图同步与独立缩放、外观和重启。只有显式使用 `-CheckRecycle` 时，两种窗口测试才会将自行生成的测试图放进 Windows 回收站。
 
 对真实相册执行的窗口测速脚本（`stream`、`pace`、`benchmark`、`sensor`）使用独立的临时 Windows 桌面和设置目录，不切换用户桌面。若当前环境禁止创建桌面对象，脚本会在显示相册前停止。
+
+</details>
 
 ### 实现
 
