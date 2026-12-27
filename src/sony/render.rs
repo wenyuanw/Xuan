@@ -3,7 +3,10 @@
 //! present, supplies one scalar exposure estimate (no pixel blending).
 use super::{BLACK, HEIGHT, Mosaic, STRIDE, WIDTH};
 use crate::decode::Frame;
-use std::thread;
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+};
 
 // D65 XYZ -> camera for this model, composed with linear sRGB -> XYZ,
 // normalized to neutral after white balance, then inverted.
@@ -182,7 +185,7 @@ impl Mosaic {
         dst.diff[WIDTH + 1] = dst.diff[WIDTH - 1];
     }
 
-    fn rows(&self, display: &Display, start: usize, out: &mut [u8]) {
+    fn rows(&self, display: &Display, start: usize, out: &mut [u8], cancel: &AtomicBool) {
         let (mut prev, mut curr, mut next) = (Line::new(), Line::new(), Line::new());
         self.green_line(start as isize - 1, &mut prev);
         self.green_line(start as isize, &mut curr);
@@ -192,6 +195,9 @@ impl Mosaic {
             .iter_mut()
             .enumerate()
         {
+            if dy % 16 == 0 && cancel.load(Ordering::Relaxed) {
+                return;
+            }
             let y = start + dy;
             self.green_line(y as isize + 1, &mut next);
             let even = y & 1 == 0;
@@ -215,7 +221,10 @@ impl Mosaic {
         }
     }
 
-    pub(super) fn render(&self, reference: Option<&Frame>) -> Vec<u8> {
+    pub(super) fn render(&self, reference: Option<&Frame>, cancel: &AtomicBool) -> Option<Vec<u8>> {
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
         let display = Display::new(self, reference);
         let mut pixels = vec![0; WIDTH * HEIGHT * 4];
         let lanes =
@@ -225,19 +234,27 @@ impl Mosaic {
             let d = &display;
             for (i, block) in pixels.chunks_mut(chunk * WIDTH * 4).enumerate() {
                 if (i + 1) * chunk >= HEIGHT {
-                    self.rows(d, chunk * i, block);
+                    self.rows(d, chunk * i, block, cancel);
                 } else {
-                    scope.spawn(move || self.rows(d, chunk * i, block));
+                    scope.spawn(move || self.rows(d, chunk * i, block, cancel));
                 }
             }
         });
-        pixels
+        (!cancel.load(Ordering::Relaxed)).then_some(pixels)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cancelled_sensor_never_samples_or_returns_a_partial_frame() {
+        let mosaic = Mosaic {
+            samples: vec![],
+            gains: [1.; 3],
+        };
+        assert!(mosaic.render(None, &AtomicBool::new(true)).is_none());
+    }
     #[test]
     fn saturated_neutral_remains_white_after_white_balance() {
         let mosaic = Mosaic {

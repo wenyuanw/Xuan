@@ -9,6 +9,7 @@ use std::{
     collections::{HashMap, HashSet, VecDeque},
     sync::{
         Arc, Condvar, Mutex,
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver},
     },
     thread,
@@ -54,6 +55,7 @@ struct Queue {
     ahead: VecDeque<(Arc<Screen>, Arc<Photo>)>,
     reading: Vec<Arc<Screen>>,
     active: HashSet<Key>,
+    sensor: Option<(Key, Arc<AtomicBool>)>,
 }
 
 #[derive(Default)]
@@ -82,7 +84,7 @@ impl Pool {
                 .spawn(move || {
                     let mut decoder = Decoder::new().map_err(|e| e.to_string());
                     loop {
-                        let work = {
+                        let (work, cancel) = {
                             let mut q = shared.queue.lock().unwrap();
                             loop {
                                 if q.stop {
@@ -98,7 +100,12 @@ impl Pool {
                                     && let Some(work) = q.todo.remove(j)
                                 {
                                     q.active.insert(work.key);
-                                    break work;
+                                    let cancel = (work.key.level == Level::Sensor).then(|| {
+                                        let cancel = Arc::new(AtomicBool::new(false));
+                                        q.sensor = Some((work.key, cancel.clone()));
+                                        cancel
+                                    });
+                                    break (work, cancel);
                                 }
                                 // Overlap two small reads on slow storage. Leave
                                 // one worker free to serve a newly visible image.
@@ -121,8 +128,11 @@ impl Pool {
                             }
                         };
                         let key = work.key;
-                        let result = match &mut decoder {
-                            Ok(d) => match work
+                        let result = match (&mut decoder, cancel.as_deref()) {
+                            (Ok(d), Some(token)) => {
+                                d.load_until(&work.photo.primary, key.level, token)
+                            }
+                            (Ok(d), None) => match work
                                 .screen
                                 .as_ref()
                                 .and_then(|s| s.decode(d, &work.photo.primary, key.level))
@@ -130,8 +140,20 @@ impl Pool {
                                 Some(frame) => Ok(frame),
                                 None => d.decode(&work.photo, key.jpg, key.level),
                             },
-                            Err(e) => Err(e.clone()),
+                            (Err(e), _) => Err(e.clone()),
                         };
+                        if let Some(cancel) = cancel {
+                            let mut q = shared.queue.lock().unwrap();
+                            q.sensor = None;
+                            if cancel.load(Ordering::Relaxed) {
+                                // A cancelled attempt never becomes an error
+                                // cache entry, even if R was pressed again.
+                                q.active.remove(&key);
+                                drop(q);
+                                shared.wake.notify_all();
+                                continue;
+                            }
+                        }
                         if tx.send((key, result)).is_err() {
                             break;
                         }
@@ -147,9 +169,15 @@ impl Pool {
         let mut q = self.shared.queue.lock().unwrap();
         q.todo.clear();
         q.ahead = ahead;
+        let cancelled = q.sensor.as_ref().and_then(|(k, cancel)| {
+            if !work.iter().any(|w| w.key == *k) {
+                cancel.store(true, Ordering::Relaxed);
+            }
+            cancel.load(Ordering::Relaxed).then_some(*k)
+        });
         let mut seen = HashSet::with_capacity(work.len());
         for w in work {
-            if !q.active.contains(&w.key) && seen.insert(w.key) {
+            if (!q.active.contains(&w.key) || cancelled == Some(w.key)) && seen.insert(w.key) {
                 q.todo.push_back(w);
             }
         }
@@ -177,7 +205,12 @@ impl Pool {
 
 impl Drop for Pool {
     fn drop(&mut self) {
-        self.shared.queue.lock().unwrap().stop = true;
+        let mut q = self.shared.queue.lock().unwrap();
+        q.stop = true;
+        if let Some((_, cancel)) = &q.sensor {
+            cancel.store(true, Ordering::Relaxed);
+        }
+        drop(q);
         self.shared.wake.notify_all();
     }
 }
@@ -417,6 +450,50 @@ impl Loader {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cancelling_and_immediately_returning_to_the_same_sensor_queues_a_retry() {
+        let key = Key {
+            epoch: 2,
+            id: 12,
+            jpg: false,
+            level: Level::Sensor,
+        };
+        let shared = Arc::new(Shared::default());
+        let cancel = Arc::new(AtomicBool::new(false));
+        {
+            let mut q = shared.queue.lock().unwrap();
+            q.sensor = Some((key, cancel.clone()));
+            q.active.insert(key);
+        }
+        let pool = Pool {
+            shared: shared.clone(),
+            rx: mpsc::channel().1,
+        };
+        let item = Work {
+            key,
+            photo: Arc::new(Photo {
+                primary: crate::catalog::Asset {
+                    path: "camera.ARW".into(),
+                    kind: Kind::Arw,
+                    len: 200,
+                    modified: 0,
+                },
+                jpeg: None,
+            }),
+            screen: None,
+        };
+        pool.schedule(vec![item.clone()], VecDeque::new());
+        assert!(!cancel.load(Ordering::Relaxed));
+        assert!(shared.queue.lock().unwrap().todo.is_empty());
+        pool.schedule(vec![], VecDeque::new());
+        assert!(cancel.load(Ordering::Relaxed));
+        pool.schedule(vec![item.clone(), item], VecDeque::new());
+        let q = shared.queue.lock().unwrap();
+        assert_eq!(q.todo.len(), 1);
+        assert_eq!(q.todo[0].key, key);
+        assert!(cancel.load(Ordering::Relaxed));
+    }
+
     #[test]
     fn screen_bytes_follow_the_window_and_are_shared_only_with_the_same_raw() {
         // No live decoders. Inspect both queues before workers can drain them.

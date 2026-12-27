@@ -8,7 +8,14 @@ use crate::{
 pub(crate) use screen::Screen;
 #[cfg(feature = "disk-bench")]
 pub use screen::disk_counts;
-use std::{fs::File, path::Path, sync::OnceLock};
+use std::{
+    fs::File,
+    path::Path,
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 use windows::{
     Win32::{Foundation::GENERIC_READ, Graphics::Imaging::*, System::Com::*},
     core::{HSTRING, Interface},
@@ -139,6 +146,18 @@ impl Decoder {
     }
 
     pub fn load(&mut self, asset: &Asset, level: Level) -> Result<Frame> {
+        self.load_until(asset, level, &AtomicBool::new(false))
+    }
+
+    pub(crate) fn load_until(
+        &mut self,
+        asset: &Asset,
+        level: Level,
+        cancel: &AtomicBool,
+    ) -> Result<Frame> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("已取消".into());
+        }
         if asset.len == 0 {
             return Err("文件为空（0 字节）".to_owned());
         }
@@ -165,9 +184,14 @@ impl Decoder {
                     asset.len,
                     index.info.clone(),
                     reference.as_ref(),
+                    cancel,
                 ) {
                     return Ok(frame);
                 }
+            }
+            // An interrupted native decode must not trigger a slow WIC retry.
+            if cancel.load(Ordering::Relaxed) {
+                return Err("已取消".into());
             }
             // The WIC RAW codec has already applied its own output transform.
             // Do not apply the camera's embedded JPEG profile to it again.

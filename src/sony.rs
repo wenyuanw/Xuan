@@ -10,6 +10,7 @@ use crate::{
 use std::{
     fs::File,
     io::{Read, Seek, SeekFrom},
+    sync::atomic::{AtomicBool, Ordering},
     thread,
 };
 
@@ -89,10 +90,20 @@ impl Layout {
         })
     }
 
-    fn unpack(&self, file: &mut File) -> Option<Mosaic> {
+    fn unpack(&self, file: &mut File, cancel: &AtomicBool) -> Option<Mosaic> {
+        if cancel.load(Ordering::Relaxed) {
+            return None;
+        }
         let mut payload = vec![0; self.len];
         file.seek(SeekFrom::Start(self.start)).ok()?;
-        file.read_exact(&mut payload).ok()?;
+        // Keep the disk queue available for a new preview. No interruption
+        // of foreign I/O handles or asynchronous buffers is necessary.
+        for part in payload.chunks_mut(1024 * 1024) {
+            file.read_exact(part).ok()?;
+            if cancel.load(Ordering::Relaxed) {
+                return None;
+            }
+        }
         let mut samples = vec![0u16; STRIDE * TILE * ROWS];
         let lanes =
             thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(1).clamp(1, 5));
@@ -110,6 +121,9 @@ impl Layout {
                         .enumerate()
                     {
                         for c in 0..COLS {
+                            if cancel.load(Ordering::Relaxed) {
+                                return None;
+                            }
                             let (lo, hi) = self.tiles[(i * per + row) * COLS + c];
                             lossless::unpack(&bytes[lo..hi], &mut scratch, rows, c * TILE)?;
                         }
@@ -145,12 +159,13 @@ pub(crate) fn decode(
     len: u64,
     mut info: Info,
     reference: Option<&Frame>,
+    cancel: &AtomicBool,
 ) -> Option<Frame> {
     if info.camera != "ILCE-6700" {
         return None;
     }
-    let raw = Layout::parse(header, len)?.unpack(file)?;
-    let pixels = raw.render(reference);
+    let raw = Layout::parse(header, len)?.unpack(file, cancel)?;
+    let pixels = raw.render(reference, cancel)?;
     info.width = WIDTH as u32;
     info.height = HEIGHT as u32;
     info.adobe_rgb = false;
@@ -176,7 +191,9 @@ mod tests {
         let layout =
             Layout::parse(&header, file.metadata().unwrap().len()).expect("unsupported layout");
         let t = std::time::Instant::now();
-        let raw = layout.unpack(&mut file).expect("invalid sensor stream");
+        let raw = layout
+            .unpack(&mut file, &AtomicBool::new(false))
+            .expect("invalid sensor stream");
         println!(
             "sensor {:.2} ms {:?}",
             t.elapsed().as_secs_f64() * 1000.,

@@ -8,7 +8,8 @@ param(
     [ValidateRange(0,10000)][int]$SettleMs=1100,
     [switch]$Reverse,
     [switch]$DiskTest,
-    [switch]$NoAhead
+    [switch]$NoAhead,
+    [ValidateRange(-1,5000)][int]$InterruptRawMs=-1
 )
 if ($NoAhead -and !$DiskTest) {throw 'NoAhead requires DiskTest'}
 . (Join-Path $PSScriptRoot 'bench-common.ps1')
@@ -42,6 +43,10 @@ Invoke-XuanBenchmark $Album $Binary {
     foreach($pass in $passes){
         $back=$pass -eq 'Reverse'
         $first=if($back){$Frames-1}else{1}
+        if($InterruptRawMs -ge 0){
+            $handle.Key(82)
+            if($InterruptRawMs -gt 0){Start-Sleep -Milliseconds $InterruptRawMs}
+        }
         $child.Refresh()
         $cpu=$child.TotalProcessorTime.TotalMilliseconds
         $data=$handle.Stream($csv,$first,$Frames,$Hz,$back)
@@ -64,7 +69,15 @@ Invoke-XuanBenchmark $Album $Binary {
                 throw 'Unbuffered preview read failed or not exercised. Check the file layout and device alignment.'
             }
         }
-        $final=[regex]::Matches($state,'pos=(\d+)')[-1].Groups[1].Value
+        # Keep late frames outside the timed sample. Confirm the eventual
+        # selection separately when a busy GPU delays the last EndDraw.
+        $check=[Diagnostics.Stopwatch]::StartNew()
+        do {
+            $final=[regex]::Matches($state,'pos=(\d+)')[-1].Groups[1].Value
+            if([int]$final -eq $rows[-1].id){break}
+            Start-Sleep -Milliseconds 25
+            $state=Read-XuanLog $log
+        } while (!$child.HasExited -and $check.ElapsedMilliseconds -lt 2000)
         if([int]$final -ne $rows[-1].id) {throw "Stopped at $final instead of $($rows[-1].id)"}
         Write-Output "$pass $rate requests/s, $($valid.Count)/$Frames previews, $onTime within one nominal input interval, CPU $util%, first photo $launch ms, reached $final"
         Measure-XuanDistribution 'Input to observed paint (ms)' $valid.latency_ms | Format-Table -AutoSize
