@@ -17,6 +17,8 @@ mod dialog;
 mod facets;
 mod filters;
 mod gallery;
+mod hits;
+pub use hits::{HitMap, hit_at};
 mod menus;
 mod settings;
 mod sheet;
@@ -26,16 +28,16 @@ mod viewer;
 use components::*;
 
 pub fn draw(c: &mut Canvas, m: &Model) -> windows::core::Result<Vec<Hit>> {
-    let mut hits = Vec::new();
+    let mut hits = HitMap::default();
     draw_into(c, m, &mut hits)?;
-    Ok(hits)
+    Ok(hits.regions)
 }
 
 /// Keep the native window's hit storage across paints. An unsuccessful
 /// EndDraw must never leave actions for a frame that was not presented.
-pub fn draw_into(c: &mut Canvas, m: &Model, hits: &mut Vec<Hit>) -> windows::core::Result<()> {
+pub fn draw_into(c: &mut Canvas, m: &Model, hits: &mut HitMap) -> windows::core::Result<()> {
     hits.clear();
-    hits.reserve(96);
+    hits.regions.reserve(96);
     c.prepare_view(
         if m.grid { None } else { m.image() },
         m.reference_image(),
@@ -59,29 +61,11 @@ pub fn draw_into(c: &mut Canvas, m: &Model, hits: &mut Vec<Hit>) -> windows::cor
     Ok(())
 }
 
-pub fn hit_at(hits: &[Hit], p: Point) -> Action {
-    hits.iter()
-        .rev()
-        .find(|hit| hit.rect.contains(p))
-        .map_or(Action::None, |hit| hit.action)
-}
-
-// A popover installs a full-window dismiss target first, then its own
-// panel background. Only hits following that panel belong to this menu.
-pub fn menu_items(hits: &[Hit]) -> &[Hit] {
-    if hits.first().is_none_or(|h| h.action != Action::Cancel) {
-        return &[];
-    }
-    hits.iter()
-        .position(|h| h.action == Action::None)
-        .map_or(&[], |i| &hits[i + 1..])
-}
-
 struct Ui<'a> {
     c: &'a mut Canvas,
     m: &'a Model,
     l: Layout,
-    hits: &'a mut Vec<Hit>,
+    hits: &'a mut HitMap,
 }
 
 impl Ui<'_> {
@@ -171,34 +155,12 @@ impl Ui<'_> {
         }
         if self.m.busy.is_some() || self.m.modal != Modal::None {
             if self.m.modal.popover() && self.m.busy.is_none() {
-                // Allow direct switching between header popovers in one click.
-                self.hits.retain(|h| {
-                    matches!(
-                        h.action,
-                        Action::Sources | Action::PaceMenu | Action::PhotoMenu
-                    ) || self.l.header.contains(h.rect.center())
-                        && matches!(
-                            h.action,
-                            Action::Appearance
-                                | Action::Settings
-                                | Action::Organize
-                                | Action::Arrange
-                                | Action::Assist
-                                | Action::Folders
-                                | Action::Minimize
-                                | Action::Maximize
-                                | Action::Quit
-                        )
-                });
-                self.hit(self.l.window, Action::Cancel);
-                self.hits.rotate_right(1);
+                self.begin_menu();
             } else {
                 self.hits.clear();
             }
             self.dialog();
-            if let Some(focus) = self.m.menu_focus
-                && menu_items(self.hits).contains(&focus)
-            {
+            if let Some(focus) = self.hits.menu(self.m.menu_focus).focused() {
                 self.c.outline(focus.rect.inset(1., 1.), 6., ACCENT, 1.5);
             }
         } else {
@@ -214,9 +176,7 @@ impl Ui<'_> {
     }
 
     fn hit(&mut self, r: Rect, a: Action) {
-        if r.w > 0. && r.h > 0. {
-            self.hits.push(Hit { rect: r, action: a });
-        }
+        self.hits.push(r, a);
     }
     fn state(&self, action: Action) -> State {
         if action == Action::None {
@@ -336,6 +296,7 @@ impl Ui<'_> {
         // Header / canvas arrows and both scan buttons may share an action.
         let Some(hit) = self
             .hits
+            .regions()
             .iter()
             .rev()
             .find(|h| h.action == a && h.rect.contains(self.m.pointer))

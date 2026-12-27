@@ -1,63 +1,33 @@
 use super::*;
 
 impl Ui<'_> {
-    pub(super) fn popover(&mut self, x: f32, y: f32, w: f32, h: f32) -> Rect {
-        let area = self.l.window;
-        let r = rect(
-            x.clamp(10., (area.w - w - 10.).max(10.)),
-            y.clamp(9., (area.h - h - 9.).max(9.)),
-            w,
-            h,
-        );
-        // A context menu near the top edge can cover a header button.
-        self.hits.retain(|h| {
-            let overlap = h.rect.intersection(r);
-            h.action == Action::Cancel || overlap.w <= 0. || overlap.h <= 0.
+    pub(super) fn begin_menu(&mut self) {
+        // Leave the other triggers available for direct switching.
+        self.hits.dismiss_outside(self.l.window, |h| {
+            matches!(
+                h.action,
+                Action::Sources | Action::PaceMenu | Action::PhotoMenu
+            ) || self.l.header.contains(h.rect.center())
+                && matches!(
+                    h.action,
+                    Action::Appearance
+                        | Action::Settings
+                        | Action::Organize
+                        | Action::Arrange
+                        | Action::Assist
+                        | Action::Folders
+                        | Action::Minimize
+                        | Action::Maximize
+                        | Action::Quit
+                )
         });
-        self.hit(r, Action::None);
-        for (offset, opacity) in [(8., 9), (5., 14), (2., 20)] {
-            self.c.rounded(
-                r.shift(0., offset).inset(-offset * 0.6, -offset * 0.6),
-                12. + offset * 0.6,
-                alpha(SHADOW_RGB, opacity),
-            );
-        }
-        self.c.rounded(r, 12., FLOATING);
-        self.c.outline(r, 12., BORDER, 1.);
-        r
     }
 
-    pub(super) fn menu_row(
-        &mut self,
-        r: Rect,
-        action: Action,
-        icon: Icon,
-        label: &str,
-        key: &str,
-        tint: u32,
-    ) {
-        if action != Action::None {
-            self.show(r, action, ButtonFace::plain(6.));
-        }
-        self.c.icon(rect(r.x + 8., r.y, 24., r.h), icon, 17., tint);
-        self.c.text(
-            rect(r.x + 41., r.y, r.w - 48., r.h),
-            label,
-            13.,
-            false,
-            tint,
-            Left,
-        );
-        if !key.is_empty() {
-            self.c.text(
-                rect(r.r() - 98., r.y, 86., r.h),
-                key,
-                12.,
-                false,
-                MUTED,
-                Right,
-            );
-        }
+    pub(super) fn popover(&mut self, x: f32, y: f32, w: f32, h: f32) -> Rect {
+        let r = Popover::place(self.l.window, rect(x, y, w, h));
+        self.hits.popover(r);
+        Popover::draw(self.c, r);
+        r
     }
 
     pub(super) fn folders(&mut self, start: usize) {
@@ -84,13 +54,15 @@ impl Ui<'_> {
         if global {
             self.c.rounded(all, 6., TINT);
         }
-        self.menu_row(
+        self.show(
             all,
             Action::Folder(None),
-            Icon::Grid,
-            "全部文件夹",
-            &format!("{} 张", count(self.m.catalog.photos.len())),
-            if global { JADE } else { TEXT },
+            MenuItem::new(
+                Icon::Grid,
+                "全部文件夹",
+                &format!("{} 张", count(self.m.catalog.photos.len())),
+                if global { JADE } else { TEXT },
+            ),
         );
         let mut rows = Column::new(rect(all.x, r.y + 85., all.w, r.h - 201.), 2.);
         for (i, dir) in dirs.iter().enumerate().skip(start).take(page) {
@@ -167,21 +139,15 @@ impl Ui<'_> {
         self.c
             .fill(rect(r.x + 16., r.b() - 116., r.w - 32., 1.), LINE);
         let row = rect(all.x, r.b() - 110., all.w, 36.);
-        self.menu_row(
+        self.show(
             row,
             Action::Open,
-            Icon::Folder,
-            "打开文件夹…",
-            "Ctrl + O",
-            TEXT,
+            MenuItem::new(Icon::Folder, "打开文件夹…", "Ctrl + O", TEXT),
         );
-        self.menu_row(
+        self.show(
             row.shift(0., 37.),
             Action::Add,
-            Icon::AddFolder,
-            "添加文件夹…",
-            "Ctrl + Shift + O",
-            TEXT,
+            MenuItem::new(Icon::AddFolder, "添加文件夹…", "Ctrl + Shift + O", TEXT),
         );
         self.c.text(
             rect(r.x + 17., r.b() - 35., r.w - 34., 24.),
@@ -214,23 +180,22 @@ impl Ui<'_> {
         );
         let mut row = rect(r.x + 8., r.y + 43., r.w - 16., 36.);
         if n == 1 {
-            self.menu_row(
+            self.show(
                 row,
                 Action::Reveal,
-                Icon::Folder,
-                "定位到文件",
-                "Ctrl + R",
-                TEXT,
+                MenuItem::new(Icon::Folder, "定位到文件", "Ctrl + R", TEXT),
             );
             row.y += 37.;
         }
-        self.menu_row(
+        self.show(
             row,
             Action::Sidecars(XmpScope::Selection),
-            Icon::Refresh,
-            "同步 XMP…",
-            &format!("{} 张", count(n)),
-            TEXT,
+            MenuItem::new(
+                Icon::Refresh,
+                "同步 XMP…",
+                &format!("{} 张", count(n)),
+                TEXT,
+            ),
         );
         self.c
             .fill(rect(r.x + 16., row.b() + 7., r.w - 32., 1.), LINE);
@@ -251,13 +216,10 @@ impl Ui<'_> {
                 "Shift + 0",
             ),
         ] {
-            self.menu_row(
+            self.show(
                 row,
                 if enabled { a } else { Action::None },
-                icon,
-                label,
-                key,
-                if enabled { TEXT } else { DIM },
+                MenuItem::new(icon, label, key, TEXT),
             );
             row.y += 37.;
         }
@@ -303,17 +265,18 @@ impl Ui<'_> {
         );
         let mut row = rect(r.x + 7., r.y + 76., r.w - 14., 33.);
         if single {
-            self.menu_row(
+            self.show(
                 row,
                 Action::OpenPhoto,
-                Icon::Viewer,
-                "打开照片",
-                "Enter",
-                TEXT,
+                MenuItem::new(Icon::Viewer, "打开照片", "Enter", TEXT),
             );
             row.y += 34.;
         } else if paired {
-            self.menu_row(row, Action::Compare, Icon::Compare, "对照所选", "C", TEXT);
+            self.show(
+                row,
+                Action::Compare,
+                MenuItem::new(Icon::Compare, "对照所选", "C", TEXT),
+            );
             row.y += 34.;
         }
         let pick = ids.iter().all(|&id| rev.marks[id] == Mark::Pick);
@@ -333,47 +296,39 @@ impl Ui<'_> {
             ),
             (Action::Mark(Mark::None), Icon::Undo, "清除标记", "U"),
         ] {
-            self.menu_row(row, a, icon, label, key, TEXT);
+            self.show(row, a, MenuItem::new(icon, label, key, TEXT));
             row.y += 34.;
         }
         if single {
-            self.menu_row(row, Action::ToggleInfo, Icon::Info, "照片信息", "I", TEXT);
+            self.show(
+                row,
+                Action::ToggleInfo,
+                MenuItem::new(Icon::Info, "照片信息", "I", TEXT),
+            );
             row.y += 34.;
-            self.menu_row(
+            self.show(
                 row,
                 Action::Reveal,
-                Icon::Folder,
-                "定位到文件",
-                "Ctrl + R",
-                TEXT,
+                MenuItem::new(Icon::Folder, "定位到文件", "Ctrl + R", TEXT),
             );
             row.y += 34.;
         }
-        self.menu_row(
+        self.show(
             row,
             Action::Export(target),
-            Icon::Copy,
-            "复制所选…",
-            "Ctrl + E",
-            TEXT,
+            MenuItem::new(Icon::Copy, "复制所选…", "Ctrl + E", TEXT),
         );
-        self.menu_row(
+        self.show(
             row.shift(0., 34.),
             Action::Sidecars(self.m.default_xmp_scope()),
-            Icon::Refresh,
-            "同步 XMP…",
-            "M",
-            TEXT,
+            MenuItem::new(Icon::Refresh, "同步 XMP…", "M", TEXT),
         );
         self.c
             .fill(rect(r.x + 15., row.y + 72., r.w - 30., 1.), LINE);
-        self.menu_row(
+        self.show(
             row.shift(0., 77.),
             Action::Delete(target),
-            Icon::Trash,
-            "移入回收站…",
-            "Delete",
-            DANGER,
+            MenuItem::new(Icon::Trash, "移入回收站…", "Delete", DANGER),
         );
     }
 }

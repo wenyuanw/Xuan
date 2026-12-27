@@ -13,7 +13,7 @@ use xuan::{
     files::Progress,
     geometry::{Point, pt},
     loader::Key,
-    model::{Action, Hit, Modal, Model, Operation, Scope, Target, XmpScope},
+    model::{Action, Modal, Model, Operation, Scope, Target, XmpScope},
     paint::{Canvas, HardwareTarget},
     review::{Filter, Mark},
     store::{Store, Theme},
@@ -58,7 +58,7 @@ pub enum Effect {
 pub struct App {
     pub hwnd: HWND,
     pub m: Model,
-    pub hits: Vec<Hit>,
+    hits: ui::HitMap,
     canvas: Option<Canvas>,
     gpu_pending: Option<std::sync::mpsc::Receiver<Option<HardwareTarget>>>,
     gpu_failures: u8,
@@ -121,7 +121,7 @@ impl App {
         let mut app = Self {
             hwnd,
             m,
-            hits: Vec::new(),
+            hits: ui::HitMap::default(),
             canvas: None,
             gpu_pending: None,
             gpu_failures: 0,
@@ -1056,6 +1056,7 @@ impl App {
                 if self.m.modal != Modal::Arrange {
                     self.m.menu_pos = self
                         .hits
+                        .regions()
                         .iter()
                         .find(|h| h.action == a)
                         .map_or(self.m.pointer, |h| h.rect.center());
@@ -1082,6 +1083,7 @@ impl App {
             | Action::PhotoMenu => {
                 self.m.menu_pos = self
                     .hits
+                    .regions()
                     .iter()
                     .find(|h| h.action == a)
                     .map_or(self.m.pointer, |h| h.rect.center());

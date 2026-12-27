@@ -104,7 +104,7 @@ impl Ui<'_> {
         label: &str,
         on: bool,
     ) {
-        self.menu_row(r, a, icon, label, "", TEXT);
+        self.show(r, a, MenuItem::new(icon, label, "", TEXT));
         let track = rect(r.r() - 44., r.cy() - 9., 34., 18.);
         self.c
             .rounded(track, 9., if on { ACCENT } else { SWITCH_OFF });
@@ -197,7 +197,11 @@ impl Ui<'_> {
         );
         self.c
             .fill(rect(r.x + 18., r.y + 287., r.w - 36., 1.), LINE);
-        self.menu_row(row(294.), Action::Help, Icon::Keys, "快捷键", "F1", TEXT);
+        self.show(
+            row(294.),
+            Action::Help,
+            MenuItem::new(Icon::Keys, "快捷键", "F1", TEXT),
+        );
     }
 
     pub(super) fn confirm_clear_cache(&mut self) {

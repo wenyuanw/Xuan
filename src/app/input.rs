@@ -24,32 +24,21 @@ impl App {
         }
         if self.m.modal != Modal::None {
             if self.m.modal.popover() && !ctrl {
-                let items = ui::menu_items(&self.hits);
-                let focus = self
-                    .m
-                    .menu_focus
-                    .and_then(|current| items.iter().position(|&h| h == current));
+                let menu = self.hits.menu(self.m.menu_focus);
                 if matches!(key, VK_UP | VK_DOWN | VK_TAB)
-                    || (focus.is_some() && matches!(key, VK_LEFT | VK_RIGHT))
+                    || (menu.focused().is_some() && matches!(key, VK_LEFT | VK_RIGHT))
                 {
-                    if !items.is_empty() {
-                        let previous = matches!(key, VK_UP | VK_LEFT) || key == VK_TAB && shift;
-                        let next = if previous {
-                            (focus.unwrap_or(0) + items.len() - 1) % items.len()
-                        } else {
-                            focus.map_or(0, |n| (n + 1) % items.len())
-                        };
-                        self.m.menu_focus = Some(items[next]);
+                    let backwards = matches!(key, VK_UP | VK_LEFT) || (key == VK_TAB && shift);
+                    if let Some(next) = menu.step(backwards) {
+                        self.m.menu_focus = Some(next);
                         self.m.hover = Action::None;
                         self.invalidate();
                     }
                     return Effect::None;
                 }
                 if matches!(key, VK_RETURN | VK_SPACE) && self.m.menu_focus.is_some() {
-                    // A progress update may have replaced a button. Do not
-                    // apply the keystroke to its replacement or to a photo.
-                    if !repeat && let Some(i) = focus {
-                        return self.activate(items[i].action, false);
+                    if !repeat && let Some(item) = menu.focused() {
+                        return self.activate(item.action, false);
                     }
                     return Effect::None;
                 }
@@ -281,7 +270,7 @@ impl App {
     }
 
     pub fn hit(&self, p: Point) -> Action {
-        ui::hit_at(&self.hits, p)
+        ui::hit_at(self.hits.regions(), p)
     }
 
     fn update_hover(&mut self, pos: Point) {

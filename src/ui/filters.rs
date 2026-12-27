@@ -142,7 +142,7 @@ impl Ui<'_> {
         .enumerate()
         {
             let b = rect(r.x + 8., y + 120. + i as f32 * 39., r.w - 16., 38.);
-            self.menu_row(b, action, icon, title, "", TEXT);
+            self.show(b, action, MenuItem::new(icon, title, "", TEXT));
             self.c.text(
                 rect(b.x + 120., b.y, b.w - 156., b.h),
                 &desc,
@@ -308,13 +308,10 @@ impl Ui<'_> {
             ),
         ] {
             let b = rect(r.x + 8., r.y + dy, r.w - 16., 38.);
-            self.menu_row(
+            self.show(
                 b,
                 if n == 0 { Action::None } else { action },
-                ico,
-                label,
-                &format!("{} 张", count(n)),
-                if n == 0 { DIM } else { fg },
+                MenuItem::new(ico, label, &format!("{} 张", count(n)), fg),
             );
         }
         let note = rect(r.x + 18., r.y + 185., r.w - 36., 26.);

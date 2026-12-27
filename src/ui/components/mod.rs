@@ -2,6 +2,8 @@
 //! in logical pixels and painted in order on the existing native canvas.
 mod button;
 mod layout;
+mod menu;
+pub(super) use menu::{MenuItem, Popover};
 
 use crate::{geometry::Rect, paint::Canvas};
 pub(super) use button::{Button, ButtonFace, IconButton};

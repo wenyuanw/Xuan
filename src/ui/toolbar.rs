@@ -313,17 +313,19 @@ impl Ui<'_> {
         self.c
             .fill(rect(r.x + 16., r.y + 158., r.w - 32., 1.), LINE);
         let running = self.m.scanning;
-        self.menu_row(
+        self.show(
             rect(r.x + 8., r.y + 165., r.w - 16., 34.),
             Action::Scan,
-            if running { Icon::Pause } else { Icon::Play },
-            if running {
-                "暂停连翻"
-            } else {
-                "开始连翻"
-            },
-            "S",
-            TEXT,
+            MenuItem::new(
+                if running { Icon::Pause } else { Icon::Play },
+                if running {
+                    "暂停连翻"
+                } else {
+                    "开始连翻"
+                },
+                "S",
+                TEXT,
+            ),
         );
         self.c.text(
             rect(r.x + 17., r.b() - 37., r.w - 34., 27.),
@@ -396,13 +398,15 @@ impl Ui<'_> {
                 self.c
                     .text(b.inset(12., 0.), "未找到", 12., false, DIM, Right);
             } else {
-                self.menu_row(
+                self.show(
                     b,
                     if on { Action::Cancel } else { action },
-                    icon,
-                    title,
-                    if on { "" } else { key },
-                    if on { ACCENT } else { TEXT },
+                    MenuItem::new(
+                        icon,
+                        title,
+                        if on { "" } else { key },
+                        if on { ACCENT } else { TEXT },
+                    ),
                 );
                 if on {
                     self.c
@@ -446,39 +450,27 @@ impl Ui<'_> {
             },
         );
         let row = rect(r.x + 8., r.y + 44., r.w - 16., 36.);
-        self.menu_row(
+        self.show(
             row,
             Action::Reveal,
-            Icon::Folder,
-            "定位到文件",
-            "Ctrl + R",
-            TEXT,
+            MenuItem::new(Icon::Folder, "定位到文件", "Ctrl + R", TEXT),
         );
-        self.menu_row(
+        self.show(
             row.shift(0., 37.),
             Action::Export(Target::Current),
-            Icon::Copy,
-            "复制这张照片…",
-            "",
-            TEXT,
+            MenuItem::new(Icon::Copy, "复制这张照片…", "", TEXT),
         );
-        self.menu_row(
+        self.show(
             row.shift(0., 74.),
             Action::Sidecars(XmpScope::Current),
-            Icon::Refresh,
-            "同步 XMP…",
-            "1 张",
-            TEXT,
+            MenuItem::new(Icon::Refresh, "同步 XMP…", "1 张", TEXT),
         );
         self.c
             .fill(rect(r.x + 16., r.y + 161., r.w - 32., 1.), LINE);
-        self.menu_row(
+        self.show(
             row.shift(0., 125.),
             Action::Delete(Target::Current),
-            Icon::Trash,
-            "移入回收站…",
-            "Delete",
-            DANGER,
+            MenuItem::new(Icon::Trash, "移入回收站…", "Delete", DANGER),
         );
     }
 }

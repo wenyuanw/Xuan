@@ -14,6 +14,7 @@ impl Ui<'_> {
         };
         let anchor = self
             .hits
+            .regions()
             .iter()
             .find(|h| h.action == Action::Assist)
             .map_or(self.l.window.w - 337., |h| h.rect.cx());
@@ -165,13 +166,10 @@ impl Ui<'_> {
             self.c.text(line(360.), &note, 12., false, MUTED, Left);
             self.c
                 .fill(rect(r.x + 16., r.b() - 57., r.w - 32., 1.), LINE);
-            self.menu_row(
+            self.show(
                 rect(r.x + 8., r.b() - 48., r.w - 16., 38.),
                 Action::View(View::All),
-                Icon::Grid,
-                "查看全部照片",
-                "0",
-                TEXT,
+                MenuItem::new(Icon::Grid, "查看全部照片", "0", TEXT),
             );
         } else {
             let rev = &self.m.review;

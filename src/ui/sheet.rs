@@ -306,16 +306,8 @@ impl Ui<'_> {
         let pair = n == 2;
         let width = if pair { 640. } else { 604. };
         let r = rect(view.cx() - width * 0.5, view.b() - 71., width, 54.);
-        for (offset, opacity) in [(9., 9), (5., 14), (2., 18)] {
-            self.c.rounded(
-                r.shift(0., offset).inset(-offset * 0.5, -offset * 0.5),
-                13. + offset * 0.5,
-                alpha(SHADOW_RGB, opacity),
-            );
-        }
         self.hit(r, Action::None);
-        self.c.rounded(r, 13., FLOATING);
-        self.c.outline(r, 13., BORDER, 1.);
+        Popover::selection_bar(self.c, r);
         let y = r.cy() - 17.;
         self.c.text(
             rect(r.x + 12., r.y, 94., r.h),

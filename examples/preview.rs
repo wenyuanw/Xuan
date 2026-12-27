@@ -174,6 +174,7 @@ fn layout_sweep(wic: &IWICImagingFactory, m: &mut Model) -> Result<()> {
     let mut panel = xuan::facets::Panel::default();
     panel.refresh(&m.catalog, &m.shots, m.review.bounds());
     m.parameters = Some(panel);
+    let mut map = ui::HitMap::default();
     for light in [false, true] {
         m.light = light;
         m.assist.report = None;
@@ -195,9 +196,21 @@ fn layout_sweep(wic: &IWICImagingFactory, m: &mut Model) -> Result<()> {
             Modal::Assist,
         ] {
             m.modal = modal;
-            let hits = ui::draw(&mut canvas, m)?;
+            ui::draw_into(&mut canvas, m, &mut map)?;
+            let hits = map.regions();
+            let menu = map.menu(None);
+            if modal.popover() {
+                let first = menu.step(false).expect("first focusable menu control");
+                let last = menu.step(true).expect("last focusable menu control");
+                assert!(map.menu(Some(last)).step(false) == Some(first));
+                assert!(map.menu(Some(first)).step(true) == Some(last));
+                assert_eq!(ui::hit_at(hits, first.rect.center()), first.action);
+                assert_eq!(ui::hit_at(hits, last.rect.center()), last.action);
+            } else {
+                assert!(menu.step(false).is_none());
+            }
             let mut buttons: Vec<&Hit> = Vec::new();
-            for h in &hits {
+            for h in hits {
                 let b = h.rect;
                 if h.action == Action::None || b.w >= m.size.x {
                     continue;
@@ -208,7 +221,7 @@ fn layout_sweep(wic: &IWICImagingFactory, m: &mut Model) -> Result<()> {
                     h.action
                 );
                 assert_eq!(
-                    ui::hit_at(&hits, b.center()),
+                    ui::hit_at(hits, b.center()),
                     h.action,
                     "covered in {modal:?}"
                 );
