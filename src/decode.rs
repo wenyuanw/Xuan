@@ -166,10 +166,11 @@ impl Decoder {
         let mut index = Index::read(&mut file, asset, &mut self.head).map_err(|e| e.to_string())?;
         let raw = asset.kind.raw();
         if level.is_raw() {
-            if asset.kind != Kind::Arw {
-                return Err("仅支持 Sony ARW 文件".into());
+            if !raw || self.head.starts_with(b"\xff\xd8") {
+                return Err("此文件不是 RAW 照片".into());
             }
-            if level == Level::Sensor && index.info.camera == "ILCE-6700" {
+            if level == Level::Sensor && asset.kind == Kind::Arw && index.info.camera == "ILCE-6700"
+            {
                 // Optional low-resolution luminance reference only. A missing
                 // preview cannot prevent decoding the actual Bayer samples.
                 let reference = index
@@ -197,9 +198,9 @@ impl Decoder {
             // The WIC RAW codec has already applied its own output transform.
             // Do not apply the camera's embedded JPEG profile to it again.
             index.info.adobe_rgb = false;
-            let expected = index.info.width;
+            let expected = index.info.width.max(index.info.height);
             let frame = self.decode_path(&asset.path, level, index.info)?;
-            if frame.width < expected / 2 {
+            if frame.width.max(frame.height) < (expected / 2).max(480) {
                 return Err("系统解码器只返回了缩略图".into());
             }
             return Ok(frame);

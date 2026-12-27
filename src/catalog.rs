@@ -14,6 +14,7 @@ use std::{
 pub enum Kind {
     Arw,
     Dng,
+    Camera,
     Jpeg,
     Other,
 }
@@ -23,6 +24,7 @@ impl Kind {
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
             "arw" => Some(Self::Arw),
             "dng" => Some(Self::Dng),
+            "cr2" | "cr3" | "nef" | "nrw" | "raf" | "orf" | "rw2" | "pef" => Some(Self::Camera),
             "jpg" | "jpeg" => Some(Self::Jpeg),
             "png" | "tif" | "tiff" | "bmp" | "webp" | "heif" | "heic" => Some(Self::Other),
             _ => None,
@@ -30,7 +32,7 @@ impl Kind {
     }
 
     pub fn raw(self) -> bool {
-        matches!(self, Self::Arw | Self::Dng)
+        matches!(self, Self::Arw | Self::Dng | Self::Camera)
     }
 }
 
@@ -308,6 +310,21 @@ pub mod tests {
         }
     }
 
+    #[test]
+    fn each_camera_type_pairs_by_stem_and_never_hides_ambiguous_files() {
+        assert!(Kind::of(Path::new("sample.O_rf")).is_none());
+        for ext in ["cR2", "CR3", "NEF", "NRW", "rAF", "ORF", "rw2", "PEF"] {
+            let raw = format!("A.{ext}");
+            let grouped = group(vec![fake(&raw), fake("a.JPG")]);
+            assert_eq!(grouped.len(), 1);
+            assert!(grouped[0].primary.kind.raw());
+            assert!(grouped[0].jpeg.is_some());
+            assert_eq!(
+                group(vec![fake(&raw), fake("A.DNG"), fake("A.JPG")]).len(),
+                3
+            );
+        }
+    }
     #[test]
     fn pairs_without_losing_files() {
         let groups = group(

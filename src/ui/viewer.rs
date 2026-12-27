@@ -512,7 +512,7 @@ impl Ui<'_> {
             );
             y += row + 4.;
         }
-        if photo.primary.kind == crate::catalog::Kind::Arw && y + 46. <= pane.b() {
+        if photo.primary.kind.raw() && y + 46. <= pane.b() {
             let row = rect(x, y + 6., width, 34.);
             self.button_bg(
                 row,

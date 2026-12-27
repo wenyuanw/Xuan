@@ -65,7 +65,7 @@ impl Ui<'_> {
                 self.empty(
                     Icon::Folder,
                     "文件夹里没有照片",
-                    "支持 Sony ARW、DNG、JPEG 等格式",
+                    "支持 Sony、佳能、尼康等相机 RAW 和 JPEG",
                     Some(("打开其他文件夹", Action::Open)),
                 );
             }

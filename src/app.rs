@@ -1028,11 +1028,7 @@ impl App {
                 self.mark_dirty();
             }
             Action::Raw => {
-                if self
-                    .m
-                    .current()
-                    .is_some_and(|p| p.primary.kind == xuan::catalog::Kind::Arw)
-                {
+                if self.m.current().is_some_and(|p| p.primary.kind.raw()) {
                     if self.m.grid {
                         self.m.set_grid(false);
                     }
@@ -1047,7 +1043,7 @@ impl App {
                     self.m.fit_both();
                     self.m.request(true);
                 } else {
-                    self.notify("RAW 解码适用于 Sony ARW 文件");
+                    self.notify("请先选择一张 RAW 照片");
                 }
             }
             Action::Source(jpg) => {

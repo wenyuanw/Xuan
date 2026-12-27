@@ -1,6 +1,7 @@
 //! Bounded TIFF/EXIF reader. Reads only the index, never sensor strips.
 //! An α6700 places a thumbnail in IFD1, a screen preview in IFD0 and a
 //! full-resolution JPEG in IFD2. DNG previews can instead be a single strip.
+mod camera;
 use crate::catalog::{Asset, Kind};
 use std::{
     collections::HashSet,
@@ -64,15 +65,35 @@ impl Index {
         let size = match asset.kind {
             Kind::Arw => 208 * 1024,
             Kind::Dng => 1024 * 1024,
+            // Z-series Nikon sub-IFDs can follow a 270 KiB RGB thumbnail.
+            Kind::Camera
+                if asset
+                    .path
+                    .extension()
+                    .is_some_and(|e| e.eq_ignore_ascii_case("nef")) =>
+            {
+                512 * 1024
+            }
+            Kind::Camera => 256 * 1024,
             Kind::Jpeg => 208 * 1024,
             Kind::Other => 64 * 1024,
         };
         buf.resize(size.min(asset.len as usize), 0);
         file.read_exact(buf)?;
-        Ok(Self::parse(buf, asset.len))
+        let mut index = Self::parse(buf, asset.len);
+        if matches!(asset.kind, Kind::Camera | Kind::Dng) {
+            camera::refine(&mut index, buf, file, asset.len);
+            if file.stream_position()? != buf.len() as u64 {
+                file.seek(SeekFrom::Start(buf.len() as u64))?;
+            }
+        }
+        Ok(index)
     }
 
     pub fn parse(data: &[u8], file_len: u64) -> Self {
+        if let Some(index) = camera::container(data, file_len) {
+            return index;
+        }
         let jpeg = data.starts_with(b"\xff\xd8");
         let mut idx = Self::default();
         let (base, dimensions) = if jpeg {
@@ -201,8 +222,8 @@ struct Tiff<'a> {
 impl<'a> Tiff<'a> {
     fn new(data: &'a [u8], base: u64, file_len: u64) -> Option<Self> {
         let le = match data.get(..4)? {
-            b"II*\0" => true,
-            b"MM\0*" => false,
+            b"II*\0" | b"IIRO" | b"IIRS" | b"IIU\0" => true,
+            b"MM\0*" | b"MMOR" => false,
             _ => return None,
         };
         Some(Self {
@@ -331,6 +352,11 @@ impl<'a> Tiff<'a> {
                 5 | 10 | 12 => 8,
                 _ => continue,
             };
+            if key == 46 && t == 7 && node == Node::Main && self.data.starts_with(b"IIU\0") {
+                offset_jpeg = self.u32(pos + 8).unwrap();
+                len_jpeg = count as u32;
+                continue;
+            }
             if count == 0 || count > 4096 {
                 continue;
             }
@@ -413,7 +439,9 @@ impl<'a> Tiff<'a> {
                 _ => {}
             }
         }
-        if node == Node::Main && info.width == 0 {
+        if (node == Node::Main && info.width == 0)
+            || (photo == 32803 && width.max(height) > info.width.max(info.height))
+        {
             info.width = width;
             info.height = height;
         }
