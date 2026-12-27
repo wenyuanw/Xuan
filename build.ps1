@@ -1,4 +1,4 @@
-param([switch]$Tests, [switch]$SetupOnly, [switch]$Package)
+param([switch]$Tests, [switch]$SetupOnly, [switch]$Package, [switch]$Installer)
 $ErrorActionPreference = 'Stop'
 Push-Location -LiteralPath $PSScriptRoot
 try {
@@ -43,7 +43,13 @@ try {
     cargo build --release --locked --bin xuan
     if ($LASTEXITCODE -ne 0) { throw 'Build failed' }
     New-Item -ItemType Directory -Force -Path 'dist' | Out-Null
-    Copy-Item -LiteralPath 'target\release\xuan.exe' -Destination 'dist\Xuan.exe' -Force
+    # A running, byte-identical portable build can stay open while packaging.
+    $binary='target\release\xuan.exe'
+    $portable='dist\Xuan.exe'
+    if (!(Test-Path -LiteralPath $portable) -or
+        (Get-FileHash -LiteralPath $binary).Hash -ne (Get-FileHash -LiteralPath $portable).Hash) {
+        Copy-Item -LiteralPath $binary -Destination $portable -Force
+    }
     Write-Output (Resolve-Path -LiteralPath 'dist\Xuan.exe').Path
     $guide = Get-Content -LiteralPath 'QuickStart.txt' -Encoding UTF8 -Raw
     $out = Join-Path $PSScriptRoot 'dist\QuickStart.txt'
@@ -54,6 +60,7 @@ try {
         Compress-Archive -LiteralPath @('dist\Xuan.exe', $out) -DestinationPath $archive -Force
         Write-Output $archive
     }
+    if ($Installer) { & .\tools\build-installer.ps1 }
 } finally {
     Pop-Location
 }
