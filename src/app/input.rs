@@ -408,7 +408,7 @@ impl App {
         self.select_tile(pos, false, extend);
         self.m.reveal();
         self.m.request(false);
-        self.scroll_target = None;
+        self.stop_scroll();
     }
 
     // The anchor is kept in content coordinates, including during edge scrolling.
@@ -506,7 +506,7 @@ impl App {
                 self.m.modal = Modal::Context;
                 self.m.hover = Action::None;
                 self.m.tip_visible = false;
-                self.scroll_target = None;
+                self.stop_scroll();
                 self.invalidate();
             }
             return false;
@@ -565,7 +565,7 @@ impl App {
         self.drag_scroll = self.m.grid_offset;
         self.drag_additive = ctrl;
         self.drag_shift = shift;
-        self.scroll_target = None;
+        self.stop_scroll();
         self.drag_origin = p;
         self.m.tip_visible = false;
         self.m.pointer = p;
@@ -750,25 +750,20 @@ impl App {
             }
             if down(VK_CONTROL) {
                 self.m.resize_grid(26. * delta);
-                self.scroll_target = None;
+                self.stop_scroll();
                 self.mark_dirty();
             } else {
                 let grid = self.m.grid_layout();
-                let end = self.scroll_target.unwrap_or(grid.scroll);
-                self.scroll_target = Some((end - delta * grid.stride * 0.86).clamp(0., grid.max));
-                self.scroll_tick();
-                if self.scroll_target.is_some() {
-                    self.timer(SCROLL, 13);
-                }
+                self.scroll_by(grid.scroll, -delta * grid.stride * 0.86, grid.max);
+                return;
             }
         } else if layout.strip.contains(p) {
-            let end = self.scroll_target.unwrap_or(self.m.strip_offset);
-            self.scroll_target =
-                Some((end - 210. * delta).clamp(0., layout.strip_max(self.m.review.len())));
-            self.scroll_tick();
-            if self.scroll_target.is_some() {
-                self.timer(SCROLL, 13);
-            }
+            self.scroll_by(
+                self.m.strip_offset,
+                -210. * delta,
+                layout.strip_max(self.m.review.len()),
+            );
+            return;
         } else if horizontal || down(VK_SHIFT) {
             self.wheel += delta;
             let step = self.wheel.trunc();
@@ -781,37 +776,6 @@ impl App {
             self.m
                 .zoom_pane(left, self.m.pane_zoom(left).ratio * 1.23f32.powf(delta), p);
         }
-        self.invalidate();
-    }
-
-    pub(super) fn scroll_tick(&mut self) {
-        let Some(to) = self.scroll_target else {
-            self.cancel_timer(SCROLL);
-            return;
-        };
-        let (current, limit) = if self.m.grid {
-            let grid = self.m.grid_layout();
-            (grid.scroll, grid.max)
-        } else {
-            (
-                self.m.strip_offset,
-                self.m.layout().strip_max(self.m.review.len()),
-            )
-        };
-        let to = to.clamp(0., limit);
-        let next = if (to - current).abs() < 1. {
-            self.scroll_target = None;
-            self.cancel_timer(SCROLL);
-            to
-        } else {
-            current + (to - current) * 0.38
-        };
-        if self.m.grid {
-            self.m.grid_offset = next;
-        } else {
-            self.m.strip_offset = next;
-        }
-        self.m.request(self.m.refined);
         self.invalidate();
     }
 }

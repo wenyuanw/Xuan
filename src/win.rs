@@ -77,6 +77,20 @@ pub fn message(hwnd: Option<HWND>, text: &str) {
     }
 }
 
+pub fn animations_enabled() -> bool {
+    let mut enabled = 1_i32;
+    // This SPI query returns a Win32 BOOL in the caller-owned buffer.
+    let result = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            Some(std::ptr::from_mut(&mut enabled).cast()),
+            Default::default(),
+        )
+    };
+    result.is_err() || enabled != 0
+}
+
 pub fn system_light() -> bool {
     let mut value = 1u32;
     let mut len = 4u32;
@@ -533,7 +547,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
                 update_size(hwnd);
             }
             WM_SETTINGCHANGE | WM_THEMECHANGED => {
-                with(App::colors_changed);
+                with(App::settings_changed);
                 return DefWindowProcW(hwnd, msg, w, l);
             }
             WM_KILLFOCUS => {
@@ -748,7 +762,7 @@ impl Diagnostics {
             String::new(),
         ))
     }
-    pub fn state(&mut self, m: &xuan::model::Model) {
+    pub fn state(&mut self, m: &xuan::model::Model, scrolling: bool) {
         let targets = if m.grid && !m.grid_pending() && m.review.len() >= 2 {
             let grid = m.grid_layout();
             let a = grid.item(0).center();
@@ -758,7 +772,7 @@ impl Diagnostics {
             String::new()
         };
         let row = format!(
-            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={} compare={} pin={:?} link={} split={:.0} zoom={:.2} left={:.2} filter={:?} todo={} order={:?} desc={} indexed={} rewind={} recent={} item={:?} grid_hits={} grid_ready={} rating={} min_rating={} xmp={:?} inspecting={} paused={} measured={:?} view={:?} swept={} advance={} cache={} usage={:?} jpg={} raw={:?} full={} scope={:?} examined={} width={:.0} tiles={targets}",
+            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={} compare={} pin={:?} link={} split={:.0} zoom={:.2} left={:.2} filter={:?} todo={} order={:?} desc={} indexed={} rewind={} recent={} item={:?} grid_hits={} grid_ready={} rating={} min_rating={} xmp={:?} inspecting={} paused={} measured={:?} view={:?} swept={} advance={} cache={} usage={:?} jpg={} raw={:?} full={} scope={:?} examined={} width={:.0} grid_y={:.0} strip_x={:.0} scrolling={scrolling} tiles={targets}",
             m.catalog.folders.len(),
             m.review.len(),
             m.grid,
@@ -809,7 +823,9 @@ impl Diagnostics {
             m.full,
             m.xmp_scope,
             m.sidecars.as_ref().map_or(0, |s| s.examined),
-            m.prefs.grid_width
+            m.prefs.grid_width,
+            m.grid_offset,
+            m.strip_offset
         );
         if row != self.2 {
             if let Some(file) = self.1.as_mut() {

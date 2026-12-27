@@ -73,6 +73,13 @@ try {
     $window.DropDirectories([string[]]@($first,$second,$first))
     Wait-XuanState 'folders=2 count=10 ' 'two dropped folders, deduplicated'
     $window.Key(36)
+    $window.Resize(880,760)
+    $window.Wheel(500,710,-120)
+    Wait-XuanState 'pos=0 .*strip_x=[1-9]\d* scrolling=false' 'filmstrip wheel settles without paging'
+    $window.Wheel(500,710,120)
+    Wait-XuanState 'pos=0 .*strip_x=0 scrolling=false' 'filmstrip reverses back to the start'
+    $window.Resize(1200,760)
+    Start-Sleep -Milliseconds 150
     $window.Click(72,643)
     Wait-XuanState 'pos=0 .*modal=Sources' 'filename opens source chooser'
     $window.Click(125,516)
@@ -235,6 +242,11 @@ try {
     Wait-XuanState 'grid=true selected=0 .*width=136 ' 'grid slider lower bound'
     $window.Drag(1052,80,1176,80,0)
     Wait-XuanState 'grid=true selected=0 .*width=380 ' 'grid slider upper bound'
+    $window.Wheel(548,335,-120)
+    Wait-XuanState 'grid=true selected=0 .*grid_y=[1-9]\d* .*scrolling=false' 'grid scroll settles without selection'
+    $window.Wheel(548,335,-120)
+    $window.Wheel(548,335,600)
+    Wait-XuanState 'grid=true selected=0 .*grid_y=0 .*scrolling=false' 'reverse wheel retargets the grid'
     $window.Click(1101,80)
     Wait-XuanState 'grid=true selected=0 .*width=258 ' 'grid slider midpoint'
     $window.Click(1032,80)

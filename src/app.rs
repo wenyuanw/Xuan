@@ -24,6 +24,7 @@ mod assist;
 mod facets;
 mod input;
 mod playback;
+mod scroll;
 
 const REFINE: usize = 1;
 const SAVE: usize = 2;
@@ -80,7 +81,8 @@ pub struct App {
     inspecting: bool,
     inspect_left: bool,
     grab: f32,
-    scroll_target: Option<f32>,
+    scroll: Option<ui::Animation>,
+    animations: bool,
     wheel: f32,
     motion: Option<playback::Motion>,
     clock: Option<playback::Clock>,
@@ -139,7 +141,8 @@ impl App {
             inspecting: false,
             inspect_left: false,
             grab: 0.,
-            scroll_target: None,
+            scroll: None,
+            animations: win::animations_enabled(),
             wheel: 0.,
             motion: None,
             clock: None,
@@ -189,7 +192,7 @@ impl App {
         self.navigation_at = Instant::now();
         self.presented = None;
         self.next_upload = None;
-        self.scroll_target = None;
+        self.stop_scroll();
         self.m.tip_visible = false;
         self.timer(REFINE, 100);
         self.mark_dirty();
@@ -242,6 +245,7 @@ impl App {
         }
     }
     fn read(&mut self, request: Open) {
+        self.stop_scroll();
         self.stop_motion();
         self.flush();
         self.m.loading = true;
@@ -279,7 +283,11 @@ impl App {
         self.mark_dirty();
         self.invalidate();
     }
-    pub fn colors_changed(&mut self) {
+    pub fn settings_changed(&mut self) {
+        self.animations = win::animations_enabled();
+        if !self.animations {
+            self.stop_scroll();
+        }
         if self.m.prefs.theme == Theme::System && self.m.light != win::system_light() {
             self.m.light = win::update_theme(self.hwnd, Theme::System);
             self.invalidate();
@@ -377,7 +385,7 @@ impl App {
                 t.elapsed().as_millis() < u128::from(unsafe { GetDoubleClickTime() })
             })
             || self.m.marquee.is_some()
-            || self.scroll_target.is_some()
+            || self.scroll.is_some()
             || self.m.modal != Modal::None
     }
     pub fn ready(&mut self) {
@@ -437,6 +445,7 @@ impl App {
         if (w, h) == self.pixel_size && (self.m.dpi - dpi).abs() < 0.001 {
             return;
         }
+        self.stop_scroll();
         self.pixel_size = (w, h);
         self.m.resize(w as f32 / dpi, h as f32 / dpi, dpi);
         if let Some(c) = &mut self.canvas
@@ -558,7 +567,7 @@ impl App {
                         let drawn = started.elapsed();
                         let elapsed = self.navigation_at.elapsed();
                         let image = self.m.image();
-                        diag.state(&self.m);
+                        diag.state(&self.m, self.scroll.is_some());
                         if let Some(t) = canvas.times.as_ref() {
                             diag.phases(
                                 image.map(|(k, _)| k),
@@ -653,7 +662,7 @@ impl App {
             || self.m.busy.is_some()
             || self.motion.is_some()
             || self.m.loading
-            || self.scroll_target.is_some()
+            || self.scroll.is_some()
             || self.navigation_at.elapsed().as_millis() < 200
         {
             self.timer(INDEX, 130);
@@ -831,6 +840,7 @@ impl App {
     }
 
     fn activate(&mut self, a: Action, shift: bool) -> Effect {
+        self.stop_scroll();
         self.m.menu_focus = None;
         if self.m.recent.open {
             self.m.recent.open = false;
@@ -997,7 +1007,6 @@ impl App {
             }
             Action::Catalog => {
                 self.m.toggle_sidebar();
-                self.scroll_target = None;
                 self.mark_dirty();
             }
             Action::Jump(i) => {
@@ -1321,7 +1330,6 @@ impl App {
             Action::GridLarger | Action::GridSmaller => {
                 self.m
                     .resize_grid(if a == Action::GridLarger { 32. } else { -32. });
-                self.scroll_target = None;
                 self.mark_dirty();
             }
             Action::Raw => {

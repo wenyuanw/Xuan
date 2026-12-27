@@ -18,14 +18,15 @@ mod facets;
 mod filters;
 mod gallery;
 mod hits;
-pub use hits::{HitMap, hit_at};
 mod menus;
 mod settings;
 mod sheet;
 mod toolbar;
 mod viewer;
 
+pub use components::Animation;
 use components::*;
+pub use hits::{HitMap, hit_at};
 
 pub fn draw(c: &mut Canvas, m: &Model) -> windows::core::Result<Vec<Hit>> {
     let mut hits = HitMap::default();

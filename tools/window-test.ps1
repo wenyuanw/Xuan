@@ -16,6 +16,9 @@ public class Window {
     delegate bool EnumProc(IntPtr hwnd,IntPtr param);
     [StructLayout(LayoutKind.Sequential)]
     struct Rect { public int left,top,right,bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Point { public int x,y; }
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h,ref Point p);
     [DllImport("user32.dll",EntryPoint="GetClassLongPtrW")] static extern IntPtr GetClassLongPtr(IntPtr hwnd,int index);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc fn,IntPtr lp);
     [DllImport("user32.dll")] static extern bool EnumDesktopWindows(IntPtr desktop,EnumProc fn,IntPtr lp);
@@ -210,6 +213,14 @@ public class Window {
             Send(0x201,1,lp);
             try { Thread.Sleep(ms); }
             finally { Send(0x202,0,lp); }
+        } finally { SetThreadDpiAwarenessContext(old); }
+    }
+    public void Wheel(double x,double y,int delta) {
+        var old=SetThreadDpiAwarenessContext((IntPtr)(-4));
+        try {
+            Point p=new Point {x=(int)(x*Scale),y=(int)(y*Scale)};
+            if(!ClientToScreen(hwnd,ref p)) throw new Exception("Cannot locate wheel target");
+            Send(0x20a,delta<<16,(p.y<<16)|(p.x&0xffff));
         } finally { SetThreadDpiAwarenessContext(old); }
     }
     public void Drag(double x1,double y1,double x2,double y2,int modifiers) {

@@ -79,6 +79,7 @@ impl App {
         }
     }
     pub fn deactivate(&mut self) {
+        self.stop_scroll();
         self.stop_motion();
         self.end_inspect();
     }

@@ -1,5 +1,6 @@
 //! Internal, immediate-mode UI components. Controls are composed each frame
 //! in logical pixels and painted in order on the existing native canvas.
+mod animation;
 mod button;
 mod controls;
 mod layout;
@@ -7,6 +8,7 @@ mod menu;
 mod overlay;
 
 use crate::{geometry::Rect, paint::Canvas};
+pub use animation::Animation;
 pub(super) use button::{Button, ButtonFace, IconButton};
 pub(super) use controls::{ProgressBar, Slider, Switch};
 pub(super) use layout::{Column, Row, Stack};
