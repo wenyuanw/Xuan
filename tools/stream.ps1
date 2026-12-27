@@ -17,8 +17,8 @@ Invoke-XuanBenchmark $Album $Binary {
     $disk=$env:XUAN_DISK_BENCH
     $disable=$env:XUAN_NO_AHEAD
     try {
-        $env:XUAN_DISK_BENCH=if($DiskTest){'1'}
-        $env:XUAN_NO_AHEAD=if($NoAhead){'1'}
+        $env:XUAN_DISK_BENCH=if($DiskTest){'1'}else{$null}
+        $env:XUAN_NO_AHEAD=if($NoAhead){'1'}else{$null}
         $timer=[Diagnostics.Stopwatch]::StartNew()
         $child=Start-Process -FilePath $exe -ArgumentList ('"'+$source+'"') -WindowStyle Hidden -PassThru
     } finally {

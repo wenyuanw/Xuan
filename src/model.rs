@@ -567,7 +567,7 @@ impl Model {
         let read_ahead =
             self.paging && !self.grid && !refine && self.raw.is_none() && !self.zoom.active();
         #[cfg(feature = "disk-bench")]
-        let read_ahead = read_ahead && std::env::var_os("XUAN_NO_AHEAD").is_none();
+        let read_ahead = read_ahead && std::env::var("XUAN_NO_AHEAD").as_deref() != Ok("1");
         if read_ahead {
             for offset in 1..=28 {
                 let Some(&id) = pos

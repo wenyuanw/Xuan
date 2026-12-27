@@ -87,7 +87,8 @@ pub fn disk_counts() -> Option<(usize, usize)> {
 fn disk_bench() -> bool {
     static ACTIVE: OnceLock<bool> = OnceLock::new();
     *ACTIVE.get_or_init(|| {
-        std::env::var_os("XUAN_PROFILE").is_some() && std::env::var_os("XUAN_DISK_BENCH").is_some()
+        std::env::var_os("XUAN_PROFILE").is_some()
+            && std::env::var("XUAN_DISK_BENCH").as_deref() == Ok("1")
     })
 }
 
