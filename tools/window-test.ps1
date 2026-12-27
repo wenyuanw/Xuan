@@ -82,9 +82,15 @@ public class Window {
     [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint period);
     // Fixed-rate posts do not slow down in response to the UI thread. Time
     // through observation of the flushed CSV, including queueing + polling.
-    public double[] Stream(string log,int first,int count,int hz,bool reverse) {
+    public double[] Stream(string log,int[] route,int hz,bool backtrack) {
         Check();
-        int code=reverse ? 37 : 39;
+        int count=route.Length-1;
+        bool reverse=route[0]>route[1];
+        for(int i=0;i<count;i++) {
+            int step=route[i+1]-route[i];
+            if(Math.Abs(step)!=1 || (!backtrack && (step<0)!=reverse))
+                throw new ArgumentException("Invalid paging route");
+        }
         var ticks=System.Diagnostics.Stopwatch.Frequency/1000.0;
         double period=1000.0/hz;
         double[] result=new double[count*2];
@@ -103,6 +109,7 @@ public class Window {
                     double now=timer.ElapsedTicks/ticks;
                     if(sent<count && now>=next) {
                         Check();
+                        int code=route[sent+1]<route[sent] ? 37 : 39;
                         result[2*sent]=timer.ElapsedTicks/ticks;
                         if(!PostMessage(hwnd,0x100,(IntPtr)code,(IntPtr)1) ||
                            !PostMessage(hwnd,0x101,(IntPtr)code,(IntPtr)unchecked((int)0xc0000001)))
@@ -119,7 +126,10 @@ public class Window {
                             var fields=rows[i].Split(',');
                             int id;
                             if(fields.Length<4 || !Int32.TryParse(fields[0],out id)) continue;
-                            int j=reverse ? first-id : id-first;
+                            // A target can occur several times on the 12/4 route.
+                            // Never credit a later revisit to an earlier missed key.
+                            int j=backtrack ? sent-1 : (reverse ? route[1]-id : id-route[1]);
+                            if(backtrack && (j<0 || route[j+1]!=id)) continue;
                             if(j>=0 && j<sent && result[2*j+1]<0) result[2*j+1]=seen;
                         }
                     }

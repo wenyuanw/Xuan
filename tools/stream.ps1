@@ -7,11 +7,23 @@ param(
     [ValidateRange(2,50000)][int]$Frames=600,
     [ValidateRange(0,10000)][int]$SettleMs=1100,
     [switch]$Reverse,
+    # Repeat 12 forward / 4 back continuously, with no pause at turns.
+    [switch]$Backtrack,
     [switch]$DiskTest,
     [switch]$NoAhead,
     [ValidateRange(-1,5000)][int]$InterruptRawMs=-1
 )
 if ($NoAhead -and !$DiskTest) {throw 'NoAhead requires DiskTest'}
+$route=[int[]](0..$Frames)
+$highest=$Frames
+if($Backtrack) {
+    $highest=0
+    for($i=1;$i -le $Frames;$i++) {
+        $step=if((($i-1)%16) -lt 12){1}else{-1}
+        $route[$i]=$route[$i-1]+$step
+        $highest=[math]::Max($highest,$route[$i])
+    }
+}
 . (Join-Path $PSScriptRoot 'bench-common.ps1')
 Invoke-XuanBenchmark $Album $Binary {
     $env:LOCALAPPDATA=$root
@@ -33,30 +45,30 @@ Invoke-XuanBenchmark $Album $Binary {
     Wait-XuanFrame '(?m)^0,(Fast|Fit|Full),'
     $launch=$timer.ElapsedMilliseconds
     Start-Sleep -Milliseconds $SettleMs
-    if ((Read-XuanLog $log) -notmatch 'folders=1 count=(\d+) grid=false' -or [int]$Matches[1] -le $Frames) {
+    if ((Read-XuanLog $log) -notmatch 'folders=1 count=(\d+) grid=false' -or [int]$Matches[1] -le $highest) {
         throw 'Use a larger album or reduce Frames'
     }
     if($DiskTest -and (Read-XuanLog $log) -notmatch 'unbuffered=\d+ fallback=\d+ forced=true') {throw 'DiskTest requires --features disk-bench with forced reads enabled'}
     Write-Output $handle.Size()
+    if($Backtrack){Write-Output 'Backtrack 12/4. Only previews observed before the next key count.'}
     $passes=@('Forward')
     if($Reverse) {$passes+='Reverse'}
     foreach($pass in $passes){
-        $back=$pass -eq 'Reverse'
-        $first=if($back){$Frames-1}else{1}
+        if($pass -eq 'Reverse'){[array]::Reverse($route)}
         if($InterruptRawMs -ge 0){
             $handle.Key(82)
             if($InterruptRawMs -gt 0){Start-Sleep -Milliseconds $InterruptRawMs}
         }
         $child.Refresh()
         $cpu=$child.TotalProcessorTime.TotalMilliseconds
-        $data=$handle.Stream($csv,$first,$Frames,$Hz,$back)
+        $data=$handle.Stream($csv,$route,$Hz,[bool]$Backtrack)
         $child.Refresh()
         $duration=$data[2*$Frames-2]-$data[0]
         $rate=[math]::Round(($Frames-1)*1000/$duration,2)
         $util=[math]::Round(100*($child.TotalProcessorTime.TotalMilliseconds-$cpu)/($duration+250+1000/$Hz)/[Environment]::ProcessorCount,1)
         $rows=for($i=0;$i -lt $Frames;$i++){
             $delay=if($data[2*$i+1] -ge 0){ [math]::Round($data[2*$i+1]-$data[2*$i],3) }
-            $id=if($back){$first-$i}else{$first+$i}
+            $id=$route[$i+1]
             [PSCustomObject]@{id=$id; request_ms=[math]::Round($data[2*$i],3); observed_ms=[math]::Round($data[2*$i+1],3); latency_ms=$delay}
         }
         $valid=@($rows | Where-Object {$_.observed_ms -ge 0})
