@@ -106,12 +106,10 @@ impl Ui<'_> {
             MUTED,
             Right,
         );
-        self.tool(
+        self.show(
             rect(r.r() - 37., r.y + 3., 30., 30.),
             Action::DismissRecent,
-            Icon::Close,
-            14.,
-            false,
+            IconButton::new(Icon::Close, 14.),
         );
         let step = ((w - 26.) / shown.len() as f32).min(104.);
         for (i, &id) in shown.iter().enumerate() {

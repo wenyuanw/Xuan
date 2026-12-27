@@ -21,7 +21,7 @@ impl Ui<'_> {
             let cell = rect(group.x + 112. + i as f32 * (bw + 4.), group.y, bw, group.h);
             let on = self.m.review.current_mark() == mark;
             let a = Action::Mark(mark);
-            self.button_bg(cell, a, if on { bg } else { 0 }, bg, 7.);
+            self.show(cell, a, ButtonFace::new(if on { bg } else { 0 }, bg, 7.));
             let fg = if on || self.hot(a) { ink } else { TEXT };
             self.c.icon(
                 rect(cell.x + 9., cell.y, 17., cell.h),
@@ -66,12 +66,10 @@ impl Ui<'_> {
             (estimated(file.name(), 13.) + 48.).clamp(73., (end - left - aw - iw - 10.).max(73.));
         let name = rect(left, r.cy() - 16., name_w, 32.);
         let on = self.m.modal == Modal::Sources;
-        self.button_bg(
+        self.show(
             name,
             Action::Sources,
-            if on { RAISED } else { 0 },
-            HOVER,
-            6.,
+            ButtonFace::new(if on { RAISED } else { 0 }, HOVER, 6.),
         );
         self.c.text(
             rect(name.x + 8., name.y, name.w - 33., 32.),
@@ -88,16 +86,18 @@ impl Ui<'_> {
             MUTED,
         );
         let actions = rect(name.r() + 3., name.y, aw, 32.);
-        self.button_bg(
+        self.show(
             actions,
             Action::PhotoMenu,
-            if self.m.modal == Modal::PhotoMenu {
-                RAISED
-            } else {
-                0
-            },
-            HOVER,
-            6.,
+            ButtonFace::new(
+                if self.m.modal == Modal::PhotoMenu {
+                    RAISED
+                } else {
+                    0
+                },
+                HOVER,
+                6.,
+            ),
         );
         self.c
             .icon(rect(actions.x, actions.y, 33., 32.), Icon::More, 18., TEXT);
@@ -131,7 +131,7 @@ impl Ui<'_> {
         let y = r.cy() - 16.;
         let fw = if caption { 96. } else { 32. };
         let full = rect(r.r() - fw - if narrow { 10. } else { 16. }, y, fw, 32.);
-        self.button_bg(full, Action::ToggleFull, 0, HOVER, 7.);
+        self.show(full, Action::ToggleFull, ButtonFace::plain(7.));
         self.c
             .icon(rect(full.x, y, 32., 32.), Icon::PhotoFull, 19., TEXT);
         if caption {
@@ -169,16 +169,18 @@ impl Ui<'_> {
                 x -= 47.;
             }
             let item = rect(x, y, if label { 79. } else { 32. }, 32.);
-            self.button_bg(
+            self.show(
                 item,
                 action,
-                if on && action != Action::ToggleStrip {
-                    ACCENT_BG
-                } else {
-                    0
-                },
-                HOVER,
-                7.,
+                ButtonFace::new(
+                    if on && action != Action::ToggleStrip {
+                        ACCENT_BG
+                    } else {
+                        0
+                    },
+                    HOVER,
+                    7.,
+                ),
             );
             let fg = if on && action != Action::ToggleStrip {
                 ACCENT
@@ -216,7 +218,7 @@ impl Ui<'_> {
             .rounded(both, 8., if running { ACCENT_BG } else { RAISED });
         let fg = if running { ACCENT } else { TEXT };
         if self.m.review.len() > 1 + usize::from(self.m.comparing()) {
-            self.button_bg(play, Action::Scan, 0, HOVER, 7.);
+            self.show(play, Action::Scan, ButtonFace::plain(7.));
         }
         self.c.icon(
             rect(play.x, y, 32., 32.),
@@ -234,16 +236,18 @@ impl Ui<'_> {
                 Left,
             );
         }
-        self.button_bg(
+        self.show(
             rate,
             Action::PaceMenu,
-            if self.m.modal == Modal::PaceMenu {
-                HOVER
-            } else {
-                0
-            },
-            HOVER,
-            7.,
+            ButtonFace::new(
+                if self.m.modal == Modal::PaceMenu {
+                    HOVER
+                } else {
+                    0
+                },
+                HOVER,
+                7.,
+            ),
         );
         self.separator(rate.x, y + 8., 16.);
         self.c.text(
@@ -284,12 +288,10 @@ impl Ui<'_> {
         for pace in [Pace::Slow, Pace::Normal, Pace::Fast] {
             let row = options.take(34.);
             let on = pace == self.m.prefs.pace;
-            self.button_bg(
+            self.show(
                 row,
                 Action::SetPace(pace),
-                if on { ACCENT_BG } else { 0 },
-                HOVER,
-                6.,
+                ButtonFace::new(if on { ACCENT_BG } else { 0 }, HOVER, 6.),
             );
             self.c.text(
                 row.inset(12., 0.),

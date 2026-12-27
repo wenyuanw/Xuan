@@ -14,16 +14,18 @@ impl Ui<'_> {
         let sort = rect(scale.x - 166., r.y + 6., 115., 32.);
         self.separator(scale.x - 42., r.cy() - 9., 18.);
         let order = self.m.prefs.order;
-        self.button_bg(
+        self.show(
             sort,
             Action::Sort,
-            if self.m.modal == Modal::Sort {
-                RAISED
-            } else {
-                0
-            },
-            HOVER,
-            6.,
+            ButtonFace::new(
+                if self.m.modal == Modal::Sort {
+                    RAISED
+                } else {
+                    0
+                },
+                HOVER,
+                6.,
+            ),
         );
         self.c
             .icon(rect(sort.x, sort.y, 31., sort.h), Icon::Sort, 16., TEXT);
@@ -48,16 +50,14 @@ impl Ui<'_> {
         let all = rect(sort.x - 85., sort.y, 79., sort.h);
         let checked = rev.len() == rev.selection.len() && !rev.is_empty();
         if !rev.is_empty() {
-            self.button_bg(
+            self.show(
                 all,
                 if checked {
                     Action::Deselect
                 } else {
                     Action::SelectAll
                 },
-                0,
-                HOVER,
-                6.,
+                ButtonFace::plain(6.),
             );
         }
         self.c.text(
@@ -70,12 +70,10 @@ impl Ui<'_> {
         );
         let mut x = r.x + 21.;
         if left == 0. && rev.folder().is_some() {
-            self.tool(
+            self.show(
                 rect(x - 8., sort.y, 32., sort.h),
                 Action::Folder(None),
-                Icon::Prev,
-                16.,
-                false,
+                IconButton::new(Icon::Prev, 16.),
             );
             x += 32.;
         }
@@ -102,7 +100,11 @@ impl Ui<'_> {
                 (estimated(title, 12.) + 42.).min(all.x - x - 5.),
                 26.,
             );
-            self.button_bg(chip, Action::ResetFilters, ACCENT_BG, HOVER, 6.);
+            self.show(
+                chip,
+                Action::ResetFilters,
+                ButtonFace::new(ACCENT_BG, HOVER, 6.),
+            );
             self.c.text(
                 rect(chip.x + 10., chip.y, chip.w - 31., chip.h),
                 title,
@@ -125,8 +127,8 @@ impl Ui<'_> {
         let y = r.cy() - 15.;
         let small = rect(r.x - 33., y, 29., 30.);
         let large = rect(r.r() + 4., y, 29., 30.);
-        self.tool(small, Action::GridSmaller, Icon::Grid, 13., false);
-        self.tool(large, Action::GridLarger, Icon::Grid, 18., false);
+        self.show(small, Action::GridSmaller, IconButton::new(Icon::Grid, 13.));
+        self.show(large, Action::GridLarger, IconButton::new(Icon::Grid, 18.));
         if r.w > 0. {
             let pos = r.x + (self.m.prefs.grid_width - 136.) * r.w / 244.;
             self.hit(r.inset(-3., 0.), Action::ScaleGrid);
@@ -155,12 +157,10 @@ impl Ui<'_> {
         cnt: usize,
         on: bool,
     ) {
-        self.button_bg(
+        self.show(
             row,
             action,
-            if on { TINT } else { 0 },
-            if on { TINT } else { HOVER },
-            6.,
+            ButtonFace::new(if on { TINT } else { 0 }, if on { TINT } else { HOVER }, 6.),
         );
         let ink = if on { JADE } else { TEXT };
         let sym = match action {
@@ -220,12 +220,10 @@ impl Ui<'_> {
             MUTED,
             Left,
         );
-        self.tool(
+        self.show(
             rect(side - 46., BAR + 13., 32., 29.),
             Action::Add,
-            Icon::Plus,
-            15.,
-            false,
+            IconButton::new(Icon::Plus, 15.),
         );
         let mut row = rect(12., BAR + 49., side - 24., 37.);
         self.scope_row(
@@ -331,12 +329,10 @@ impl Ui<'_> {
         self.stars(rect(r.x + 126., y, 100., 34.));
         self.separator(r.x + 380., r.cy() - 10., 20.);
         if pair {
-            self.tool(
+            self.show(
                 rect(r.x + 389., y, 32., 34.),
                 Action::Compare,
-                Icon::Compare,
-                17.,
-                false,
+                IconButton::new(Icon::Compare, 17.),
             );
         }
         let pick = selected
@@ -386,7 +382,7 @@ impl Ui<'_> {
             ),
         ] {
             let b = rect(x, y, 66., 34.);
-            self.button_bg(b, a, if active { bg } else { 0 }, bg, 6.);
+            self.show(b, a, ButtonFace::new(if active { bg } else { 0 }, bg, 6.));
             let fg = if active || self.hot(a) || matches!(a, Action::Delete(_)) {
                 tint
             } else {
@@ -396,19 +392,15 @@ impl Ui<'_> {
             self.c
                 .text(rect(x + 30., y, 32., 34.), label, 12.5, active, fg, Left);
         }
-        self.tool(
+        self.show(
             rect(r.r() - 78., y, 32., 34.),
             Action::PhotoMenu,
-            Icon::More,
-            18.,
-            self.m.modal == Modal::PhotoMenu,
+            IconButton::new(Icon::More, 18.).selected(self.m.modal == Modal::PhotoMenu),
         );
-        self.tool(
+        self.show(
             rect(r.r() - 42., y, 32., 34.),
             Action::Deselect,
-            Icon::Close,
-            15.,
-            false,
+            IconButton::new(Icon::Close, 15.),
         );
     }
 

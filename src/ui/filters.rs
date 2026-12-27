@@ -31,14 +31,14 @@ impl Ui<'_> {
         );
         let reset = rect(r.r() - 70., r.y + 9., 58., 30.);
         if self.m.active_filters() != 0 || order != Order::default() {
-            self.button_bg(reset, Action::ResetFilters, 0, HOVER, 6.);
+            self.show(reset, Action::ResetFilters, ButtonFace::plain(6.));
             self.c.text(reset, "重置", 12.5, true, ACCENT, Center);
         } else {
             self.c.text(reset, "重置", 12.5, false, DIM, Center);
         }
         if result {
             let tag = rect(left, r.y + 45., width, 31.);
-            self.button_bg(tag, Action::ClearResult, TINT, HOVER, 6.);
+            self.show(tag, Action::ClearResult, ButtonFace::new(TINT, HOVER, 6.));
             self.c
                 .icon(rect(tag.x + 6., tag.y, 21., tag.h), Icon::Spark, 16., JADE);
             self.c.text(
@@ -67,12 +67,10 @@ impl Ui<'_> {
             let b = states.take(69.);
             let active = review.filter == flag;
             let fg = if active { ACCENT } else { INK };
-            self.button_bg(
+            self.show(
                 b,
                 Action::Filter(flag),
-                if active { ACCENT_BG } else { RAISED },
-                HOVER,
-                8.,
+                ButtonFace::new(if active { ACCENT_BG } else { RAISED }, HOVER, 8.),
             );
             if active {
                 self.c.outline(b, 8., alpha(ACCENT, 136), 1.);
@@ -104,7 +102,7 @@ impl Ui<'_> {
         };
         for i in 1..=5u8 {
             let b = rect(row.x + 94. + (i - 1) as f32 * 28., row.y, 28., row.h);
-            self.button_bg(b, Action::MinRating(i), 0, HOVER, 5.);
+            self.show(b, Action::MinRating(i), ButtonFace::plain(5.));
             let on = i <= preview;
             self.c.icon(
                 b,
@@ -114,12 +112,10 @@ impl Ui<'_> {
             );
         }
         let any = rect(row.r() - 52., row.y + 2., 52., 29.);
-        self.button_bg(
+        self.show(
             any,
             Action::MinRating(0),
-            if min == 0 { ACCENT_BG } else { 0 },
-            HOVER,
-            6.,
+            ButtonFace::new(if min == 0 { ACCENT_BG } else { 0 }, HOVER, 6.),
         );
         self.c.text(
             any,
@@ -171,12 +167,10 @@ impl Ui<'_> {
             MUTED,
             Left,
         );
-        self.button(
+        self.show(
             rect(r.r() - 93., r.b() - 49., 77., 34.),
             Action::Cancel,
-            "完成",
-            ACCENT,
-            DARK,
+            Button::primary("完成"),
         );
     }
 
@@ -184,7 +178,7 @@ impl Ui<'_> {
         let r = self.filter_panel(353.);
         let order = self.m.prefs.order;
         let head = rect(r.x + 8., r.y + 8., 92., 34.);
-        self.button_bg(head, Action::Arrange, 0, HOVER, 6.);
+        self.show(head, Action::Arrange, ButtonFace::plain(6.));
         self.c
             .icon(rect(head.x, head.y, 28., 34.), Icon::Prev, 15., TEXT);
         self.c.text(
@@ -195,12 +189,10 @@ impl Ui<'_> {
             INK,
             Left,
         );
-        self.tool(
+        self.show(
             rect(r.r() - 42., head.y, 32., 32.),
             Action::Cancel,
-            Icon::Close,
-            15.,
-            false,
+            IconButton::new(Icon::Close, 15.),
         );
         let mut options = Column::new(rect(r.x + 9., r.y + 49., r.w - 18., r.h - 116.), 2.);
         for by in [
@@ -217,12 +209,10 @@ impl Ui<'_> {
                 by,
                 descending: order.descending || by == Sort::Rating && !active,
             };
-            self.button_bg(
+            self.show(
                 b,
                 Action::SetOrder(next),
-                if active { ACCENT_BG } else { 0 },
-                HOVER,
-                7.,
+                ButtonFace::new(if active { ACCENT_BG } else { 0 }, HOVER, 7.),
             );
             self.c.text(
                 b.inset(13., 0.),
@@ -255,15 +245,13 @@ impl Ui<'_> {
         for (descending, label) in [(false, "升序"), (true, "降序")] {
             let on = descending == order.descending;
             let cell = directions.take((group.w - 6.) * 0.5);
-            self.button_bg(
+            self.show(
                 cell,
                 Action::SetOrder(Order {
                     descending,
                     ..order
                 }),
-                if on { ACTIVE_TAB } else { 0 },
-                HOVER,
-                6.,
+                ButtonFace::new(if on { ACTIVE_TAB } else { 0 }, HOVER, 6.),
             );
             self.c
                 .text(cell, label, 12.5, on, if on { INK } else { MUTED }, Center);

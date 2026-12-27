@@ -37,7 +37,7 @@ impl Ui<'_> {
         tint: u32,
     ) {
         if action != Action::None {
-            self.button_bg(r, action, 0, HOVER, 6.);
+            self.show(r, action, ButtonFace::plain(6.));
         }
         self.c.icon(rect(r.x + 8., r.y, 24., r.h), icon, 17., tint);
         self.c.text(
@@ -97,12 +97,10 @@ impl Ui<'_> {
             let row = rows.take(47.);
             let selected = self.m.review.folder() == Some(i);
             let main = rect(row.x, row.y, row.w - 81., row.h);
-            self.button_bg(
+            self.show(
                 main,
                 Action::Folder(Some(i)),
-                if selected { TINT } else { 0 },
-                HOVER,
-                7.,
+                ButtonFace::new(if selected { TINT } else { 0 }, HOVER, 7.),
             );
             self.c.icon(
                 rect(main.x + 8., main.y, 24., main.h),
@@ -147,17 +145,15 @@ impl Ui<'_> {
                 MUTED,
                 Left,
             );
-            self.tool(
+            self.show(
                 rect(main.r() + 4., row.cy() - 15., 30., 30.),
                 Action::Jump(i),
-                Icon::Next,
-                15.,
-                false,
+                IconButton::new(Icon::Next, 15.),
             );
             if n > 1 {
                 let a = Action::RemoveFolder(i);
                 let b = rect(row.r() - 44., row.cy() - 15., 44., 30.);
-                self.button_bg(b, a, 0, HOVER, 6.);
+                self.show(b, a, ButtonFace::plain(6.));
                 self.c.text(
                     b,
                     "移出",
@@ -300,12 +296,10 @@ impl Ui<'_> {
             Left,
         );
         self.stars(rect(r.x + 13., r.y + 37., 126., 31.));
-        self.button(
+        self.show(
             rect(r.r() - 98., r.y + 37., 88., 31.),
             Action::Rate(0),
-            "清除评分",
-            0,
-            MUTED,
+            Button::quiet("清除评分"),
         );
         let mut row = rect(r.x + 7., r.y + 76., r.w - 14., 33.);
         if single {

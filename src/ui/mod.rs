@@ -11,9 +11,8 @@ use crate::{
 
 mod assist;
 mod chrome;
-mod components;
-use components::*;
 mod compare;
+mod components;
 mod dialog;
 mod facets;
 mod filters;
@@ -24,7 +23,19 @@ mod sheet;
 mod toolbar;
 mod viewer;
 
+use components::*;
+
 pub fn draw(c: &mut Canvas, m: &Model) -> windows::core::Result<Vec<Hit>> {
+    let mut hits = Vec::new();
+    draw_into(c, m, &mut hits)?;
+    Ok(hits)
+}
+
+/// Keep the native window's hit storage across paints. An unsuccessful
+/// EndDraw must never leave actions for a frame that was not presented.
+pub fn draw_into(c: &mut Canvas, m: &Model, hits: &mut Vec<Hit>) -> windows::core::Result<()> {
+    hits.clear();
+    hits.reserve(96);
     c.prepare_view(
         if m.grid { None } else { m.image() },
         m.reference_image(),
@@ -38,11 +49,14 @@ pub fn draw(c: &mut Canvas, m: &Model) -> windows::core::Result<Vec<Hit>> {
         c,
         m,
         l: m.layout(),
-        hits: Vec::with_capacity(96),
+        hits,
     };
     u.render();
-    u.c.end()?;
-    Ok(u.hits)
+    if let Err(e) = u.c.end() {
+        u.hits.clear();
+        return Err(e);
+    }
+    Ok(())
 }
 
 pub fn hit_at(hits: &[Hit], p: Point) -> Action {
@@ -67,7 +81,7 @@ struct Ui<'a> {
     c: &'a mut Canvas,
     m: &'a Model,
     l: Layout,
-    hits: Vec<Hit>,
+    hits: &'a mut Vec<Hit>,
 }
 
 impl Ui<'_> {
@@ -183,7 +197,7 @@ impl Ui<'_> {
             }
             self.dialog();
             if let Some(focus) = self.m.menu_focus
-                && menu_items(&self.hits).contains(&focus)
+                && menu_items(self.hits).contains(&focus)
             {
                 self.c.outline(focus.rect.inset(1., 1.), 6., ACCENT, 1.5);
             }
@@ -204,52 +218,27 @@ impl Ui<'_> {
             self.hits.push(Hit { rect: r, action: a });
         }
     }
-    fn hot(&self, a: Action) -> bool {
-        a != Action::None && self.m.hover == a && self.m.pressed == Action::None
-    }
-    fn button_bg(&mut self, r: Rect, a: Action, base: u32, over: u32, radius: f32) {
-        self.hit(r, a);
-        let bg = if self.m.pressed == a {
-            PRESSED
-        } else if self.hot(a) {
-            over
+    fn state(&self, action: Action) -> State {
+        if action == Action::None {
+            State::Disabled
+        } else if self.m.pressed == action {
+            State::Pressed
+        } else if self.m.pressed == Action::None && self.m.hover == action {
+            State::Hovered
         } else {
-            base
-        };
-        if bg != 0 {
-            self.c.rounded(r, radius, bg);
+            State::Idle
         }
     }
-    fn tool(&mut self, r: Rect, a: Action, icon: Icon, size: f32, selected: bool) {
-        self.button_bg(r, a, if selected { ACCENT_BG } else { 0 }, HOVER, 7.);
-        self.c.icon(
-            r,
-            icon,
-            size,
-            if selected {
-                ACCENT
-            } else if self.hot(a) {
-                INK
-            } else {
-                TEXT
-            },
-        );
+    fn hot(&self, a: Action) -> bool {
+        self.state(a) == State::Hovered
     }
-    fn button(&mut self, r: Rect, a: Action, label: &str, base: u32, fg: u32) {
-        self.button_bg(
-            r,
-            a,
-            base,
-            if base == ACCENT {
-                ACCENT_HOVER
-            } else if base == DANGER {
-                DANGER_HOVER
-            } else {
-                HOVER
-            },
-            7.,
-        );
-        self.c.text(r, label, 13., true, fg, Center);
+
+    fn show(&mut self, r: Rect, action: Action, widget: impl Component) {
+        let state = self.state(action);
+        if state != State::Disabled {
+            self.hit(widget.hit_rect(r), action);
+        }
+        widget.draw(self.c, r, state);
     }
     fn separator(&self, x: f32, y: f32, h: f32) {
         self.c.fill(rect(x.round(), y, h.min(1.), h), LINE);
@@ -277,7 +266,7 @@ impl Ui<'_> {
             Center,
         );
         let open = rect(x - 83., center + 56., 166., 42.);
-        self.button_bg(open, Action::Open, INK, TEXT, 9.);
+        self.show(open, Action::Open, ButtonFace::new(INK, TEXT, 9.));
         self.c.icon(
             rect(open.x + 20., open.y, 22., open.h),
             Icon::Folder,
@@ -326,7 +315,7 @@ impl Ui<'_> {
             Center,
         );
         if let Some((label, a)) = action {
-            self.button(rect(x - 73., y + 73., 146., 38.), a, label, ACCENT, DARK);
+            self.show(rect(x - 73., y + 73., 146., 38.), a, Button::primary(label));
         }
     }
     fn toast(&mut self, message: &str) {

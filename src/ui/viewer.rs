@@ -74,7 +74,7 @@ impl Ui<'_> {
                 151.,
                 30.,
             );
-            self.button_bg(r, Action::Raw, 0xe51a1b20, HOVER, 7.);
+            self.show(r, Action::Raw, ButtonFace::new(0xe51a1b20, HOVER, 7.));
             self.c.text(
                 r,
                 match source {
@@ -126,7 +126,11 @@ impl Ui<'_> {
         if self.m.full {
             if self.m.full_controls {
                 let exit = rect(area.r() - 150., area.b() - 61., 130., 40.);
-                self.button_bg(exit, Action::ToggleFull, 0xdd24252c, HOVER, 9.);
+                self.show(
+                    exit,
+                    Action::ToggleFull,
+                    ButtonFace::new(0xdd24252c, HOVER, 9.),
+                );
                 self.c.icon(
                     rect(exit.x + 8., exit.y, 24., 40.),
                     Icon::ExitFullscreen,
@@ -188,7 +192,11 @@ impl Ui<'_> {
                 || self.m.review.view() == crate::analysis::View::Eyes)
         {
             let b = rect(area.x + 16., area.b() - 44., 123., 28.);
-            self.button_bg(b, Action::EyeZoom, 0xd8171919, 0xee2d3735, 6.);
+            self.show(
+                b,
+                Action::EyeZoom,
+                ButtonFace::new(0xd8171919, 0xee2d3735, 6.),
+            );
             let (label, color) = if self.m.zoom.active() {
                 ("适应画面  ·  E", 0xf4f4f4)
             } else if q.portrait.closed {
@@ -222,7 +230,7 @@ impl Ui<'_> {
         );
         if playing {
             let rate = rect(panel.x + 124., panel.y + 5., 52., 26.);
-            self.button_bg(rate, Action::Speed, RAISED, HOVER, 13.);
+            self.show(rate, Action::Speed, ButtonFace::new(RAISED, HOVER, 13.));
             let label = if self.m.recent.waiting {
                 "读取中".to_string()
             } else if self.m.rewinding {
@@ -232,7 +240,7 @@ impl Ui<'_> {
             };
             self.c.text(rate, &label, 11., true, TEXT, Center);
             let stop = rect(panel.r() - 31., rate.y, 26., 26.);
-            self.button_bg(stop, Action::Scan, RAISED, HOVER, 13.);
+            self.show(stop, Action::Scan, ButtonFace::new(RAISED, HOVER, 13.));
             self.c.icon(stop, Icon::Pause, 14., INK);
         }
     }
@@ -296,12 +304,10 @@ impl Ui<'_> {
             INK,
             Left,
         );
-        self.tool(
+        self.show(
             rect(pane.r() - 46., pane.y + 12., 30., 30.),
             Action::ToggleInfo,
-            Icon::Close,
-            15.,
-            false,
+            IconButton::new(Icon::Close, 15.),
         );
         let mut y = pane.y + if compact { 50. } else { 59. };
         if let Some((current, f)) = self.m.image() {
@@ -393,7 +399,7 @@ impl Ui<'_> {
             let r = rect(x - 6., y, width + 12., row + 3.);
             let active = self.m.jpg == (idx > 0) || photo.jpeg.is_none();
             if photo.jpeg.is_some() {
-                self.button_bg(r, a, 0, RAISED, 6.);
+                self.show(r, a, ButtonFace::new(0, RAISED, 6.));
             }
             self.c.text(
                 rect(x, y, width - 65., row + 3.),
@@ -415,16 +421,18 @@ impl Ui<'_> {
         }
         if photo.primary.kind.raw() && y + 46. <= pane.b() {
             let row = rect(x, y + 6., width, 34.);
-            self.button_bg(
+            self.show(
                 row,
                 Action::Raw,
-                if self.m.raw.is_some() {
-                    0x403126
-                } else {
-                    RAISED
-                },
-                HOVER,
-                6.,
+                ButtonFace::new(
+                    if self.m.raw.is_some() {
+                        0x403126
+                    } else {
+                        RAISED
+                    },
+                    HOVER,
+                    6.,
+                ),
             );
             let label = if self.m.raw.is_some() {
                 "返回相机预览    R"
@@ -480,7 +488,7 @@ impl Ui<'_> {
         }
         let r = rect(x, (y + 9.).min(pane.b() - 44.), width, 34.);
         if r.y >= y - 2. {
-            self.button_bg(r, Action::Reveal, RAISED, HOVER, 6.);
+            self.show(r, Action::Reveal, ButtonFace::new(RAISED, HOVER, 6.));
             self.c
                 .icon(rect(r.cx() - 76., r.y, 19., r.h), Icon::Folder, 16., TEXT);
             self.c.text(

@@ -16,12 +16,10 @@ impl Ui<'_> {
         self.separator(edge + 40., cy - 9., 18.);
         let mut start = edge + 51.;
         if self.m.grid && w >= 935. {
-            self.tool(
+            self.show(
                 rect(start, cy - 16., 32., 32.),
                 Action::Catalog,
-                Icon::Sidebar,
-                18.,
-                self.m.sidebar_width() > 0.,
+                IconButton::new(Icon::Sidebar, 18.).selected(self.m.sidebar_width() > 0.),
             );
             start += 39.;
         }
@@ -55,7 +53,7 @@ impl Ui<'_> {
                 );
                 self.c.outline(cell, 6., alpha(INK, 12), 1.);
             } else {
-                self.button_bg(cell, action, 0, RAISED, 6.);
+                self.show(cell, action, ButtonFace::new(0, RAISED, 6.));
             }
             let fg = if on && action == Action::Compare {
                 JADE
@@ -92,20 +90,22 @@ impl Ui<'_> {
         let available = tabs.x - start - filter_width - extra - 16.;
         let fw = (estimated(&name, 13.) + 54.).clamp(72., available.max(72.));
         let folder = rect(start, cy - 17., fw, 34.);
-        self.button_bg(
+        self.show(
             folder,
             if active {
                 Action::Folders
             } else {
                 Action::Open
             },
-            if matches!(self.m.modal, Modal::Folders(_)) {
-                RAISED
-            } else {
-                0
-            },
-            RAISED,
-            7.,
+            ButtonFace::new(
+                if matches!(self.m.modal, Modal::Folders(_)) {
+                    RAISED
+                } else {
+                    0
+                },
+                RAISED,
+                7.,
+            ),
         );
         self.c.icon(
             rect(folder.x + 5., folder.y, 18., 34.),
@@ -134,12 +134,10 @@ impl Ui<'_> {
                 Modal::Arrange | Modal::Sort | Modal::Parameters
             );
         let fg = if on { ACCENT } else { TEXT };
-        self.button_bg(
+        self.show(
             filter,
             Action::Arrange,
-            if on { ACCENT_BG } else { 0 },
-            HOVER,
-            7.,
+            ButtonFace::new(if on { ACCENT_BG } else { 0 }, HOVER, 7.),
         );
         self.c.icon(
             rect(filter.x + 7., filter.y, 21., 32.),
@@ -163,14 +161,12 @@ impl Ui<'_> {
         }
         if in_group {
             let btn = rect(filter.r() + 3., cy - 16., 32., 32.);
-            self.tool(btn, Action::BackView, Icon::Prev, 17., false);
+            self.show(btn, Action::BackView, IconButton::new(Icon::Prev, 17.));
             if choose {
-                self.tool(
+                self.show(
                     btn.shift(36., 0.),
                     Action::ChooseMember(false),
-                    Icon::Check,
-                    17.,
-                    true,
+                    IconButton::new(Icon::Check, 17.).selected(true),
                 );
             }
         }
@@ -192,7 +188,11 @@ impl Ui<'_> {
         .enumerate()
         {
             let b = rect(sx + i as f32 * sys, 0., sys, r.h - 1.);
-            self.button_bg(b, a, 0, if i == 2 { 0xc42b36 } else { HOVER }, 0.);
+            self.show(
+                b,
+                a,
+                ButtonFace::new(0, if i == 2 { 0xc42b36 } else { HOVER }, 0.),
+            );
             self.c.icon(
                 b,
                 ico,
@@ -209,20 +209,16 @@ impl Ui<'_> {
         self.separator(sx - 9., cy - 10., 20.);
         let step = if compact { 34. } else { 39. };
         let settings = rect(sx - 19. - step, cy - 16., 32., 32.);
-        self.tool(
+        self.show(
             settings,
             Action::Settings,
-            Icon::Settings,
-            18.,
-            self.m.modal == Modal::Settings,
+            IconButton::new(Icon::Settings, 18.).selected(self.m.modal == Modal::Settings),
         );
         let contrast = settings.shift(-step, 0.);
-        self.tool(
+        self.show(
             contrast,
             Action::Appearance,
-            Icon::Contrast,
-            18.,
-            self.m.modal == Modal::Appearance,
+            IconButton::new(Icon::Contrast, 18.).selected(self.m.modal == Modal::Appearance),
         );
         self.separator(contrast.x - 10., cy - 10., 20.);
         let end = contrast.x - 21.;
@@ -236,12 +232,10 @@ impl Ui<'_> {
         );
         let on = self.m.modal == Modal::Organize;
         let fg = if on { ACCENT } else { TEXT };
-        self.button_bg(
+        self.show(
             organize,
             Action::Organize,
-            if on { ACCENT_BG } else { 0 },
-            HOVER,
-            7.,
+            ButtonFace::new(if on { ACCENT_BG } else { 0 }, HOVER, 7.),
         );
         self.c.icon(
             rect(organize.x, organize.y, 32., 32.),
@@ -278,12 +272,10 @@ impl Ui<'_> {
         };
         let btn = rect(organize.x - width - 5., cy - 16., width, 32.);
         let fg = if on { ACCENT } else { TEXT };
-        self.button_bg(
+        self.show(
             btn,
             Action::Assist,
-            if on { ACCENT_BG } else { 0 },
-            HOVER,
-            7.,
+            ButtonFace::new(if on { ACCENT_BG } else { 0 }, HOVER, 7.),
         );
         self.c
             .icon(rect(btn.x, btn.y, 32., 32.), Icon::Spark, 18., fg);

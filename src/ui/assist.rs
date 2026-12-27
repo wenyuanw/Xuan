@@ -29,12 +29,10 @@ impl Ui<'_> {
             INK,
             Left,
         );
-        self.tool(
+        self.show(
             rect(r.r() - 41., r.y + 7., 32., 32.),
             Action::Cancel,
-            Icon::Close,
-            15.,
-            false,
+            IconButton::new(Icon::Close, 15.),
         );
         let n = self.m.catalog.photos.len();
         if progress {
@@ -83,24 +81,20 @@ impl Ui<'_> {
                 Left,
             );
             let b = rect(r.x + 16., r.b() - 54., 74., 36.);
-            self.button(b, Action::StopStudy, "停止", RAISED, TEXT);
-            self.button(
+            self.show(b, Action::StopStudy, Button::secondary("停止"));
+            self.show(
                 b.shift(84., 0.),
                 Action::PauseStudy,
-                if a.paused { "继续" } else { "暂停" },
-                RAISED,
-                TEXT,
+                Button::secondary(if a.paused { "继续" } else { "暂停" }),
             );
-            self.button(
+            self.show(
                 rect(r.r() - 148., b.y, 132., 36.),
                 Action::Cancel,
-                "后台分析",
-                JADE,
-                DARK,
+                Button::positive("后台分析"),
             );
         } else if let Some(report) = &a.report {
             let clear = rect(r.r() - 146., r.y + 8., 98., 30.);
-            self.button_bg(clear, Action::ClearStudy, 0, HOVER, 6.);
+            self.show(clear, Action::ClearStudy, ButtonFace::plain(6.));
             self.c
                 .text(clear, "清除结果   R", 12., false, MUTED, Center);
             let n = self.m.review.bounds().len();
@@ -130,12 +124,10 @@ impl Ui<'_> {
                     TEXT
                 };
                 if value > 0 {
-                    self.button_bg(
+                    self.show(
                         b,
                         Action::View(view),
-                        if active { TINT } else { 0 },
-                        HOVER,
-                        6.,
+                        ButtonFace::new(if active { TINT } else { 0 }, HOVER, 6.),
                     );
                 }
                 let key = rect(b.x + 10., b.cy() - 10., 20., 20.);
@@ -239,12 +231,10 @@ impl Ui<'_> {
                 "检测疑似闭眼    E",
                 !a.basic_only,
             );
-            self.button(
+            self.show(
                 rect(r.x + 17., r.b() - 54., r.w - 34., 37.),
                 Action::Study,
-                "开始分析    Enter",
-                JADE,
-                DARK,
+                Button::positive("开始分析    Enter"),
             );
         }
     }

@@ -46,12 +46,10 @@ impl Ui<'_> {
             } else {
                 "停止"
             };
-            self.button(
+            self.show(
                 rect(r.r() - 114., r.b() - 54., 88., 32.),
                 Action::StopOperation,
-                label,
-                SOFT_BUTTON,
-                INK,
+                Button::new(label, SOFT_BUTTON, INK),
             );
             return;
         }
@@ -88,7 +86,7 @@ impl Ui<'_> {
         };
         self.c.text(body(22., 32.), title, 19., true, INK, Left);
         let close = rect(r.x + 28., r.b() - 62., 84., 35.);
-        self.button(close, Action::Cancel, "取消", RAISED, TEXT);
+        self.show(close, Action::Cancel, Button::secondary("取消"));
         let Some(plan) = &self.m.sidecars else {
             self.c.text(
                 body(96., 55.),
@@ -166,12 +164,10 @@ impl Ui<'_> {
             } else {
                 "确认写入"
             };
-            self.button(
+            self.show(
                 rect(r.r() - 146., close.y, 118., 35.),
                 Action::Confirm,
-                label,
-                JADE,
-                DARK,
+                Button::positive(label),
             );
         } else {
             for (nth, label, action, enabled) in [
@@ -180,7 +176,7 @@ impl Ui<'_> {
             ] {
                 let b = rect(r.r() - 258. + nth as f32 * 119., close.y, 111., 35.);
                 if enabled {
-                    self.button(b, action, label, TINT, JADE)
+                    self.show(b, action, Button::new(label, TINT, JADE))
                 } else {
                     self.c.text(b, label, 13., false, DIM, Center);
                 }
@@ -204,12 +200,10 @@ impl Ui<'_> {
             INK,
             Left,
         );
-        self.tool(
+        self.show(
             rect(r.r() - 53., r.y + 18., 32., 32.),
             Action::Cancel,
-            Icon::Close,
-            16.,
-            false,
+            IconButton::new(Icon::Close, 16.),
         );
         let rows = [
             [
@@ -421,12 +415,10 @@ impl Ui<'_> {
                 let t = rect(row.x + 3. + tw * i as f32, row.y + 3., tw, 31.);
                 let n = plan.available[i];
                 if n > 0 {
-                    self.button_bg(
+                    self.show(
                         t,
                         Action::Choose(target),
-                        if selected { 0x3b3c43 } else { 0 },
-                        RAISED,
-                        6.,
+                        ButtonFace::new(if selected { 0x3b3c43 } else { 0 }, RAISED, 6.),
                     );
                     if selected {
                         self.c.outline(t, 6., alpha(INK, 16), 1.);
@@ -496,22 +488,21 @@ impl Ui<'_> {
             Left,
         );
         let confirm = rect(r.r() - 158., r.b() - 62., 130., 36.);
-        self.button(
+        self.show(
             rect(confirm.x - 100., confirm.y, 90., 36.),
             Action::Cancel,
-            "取消",
-            0x35363c,
-            INK,
+            Button::new("取消", 0x35363c, INK),
         );
         let label = if deleting {
             "移入回收站"
         } else {
             "选择文件夹…"
         };
-        if count_files > 0 {
-            self.button(confirm, Action::Confirm, label, tint, DARK);
+        let action = if count_files > 0 {
+            Action::Confirm
         } else {
-            self.c.text(confirm, label, 13., true, DIM, Center);
-        }
+            Action::None
+        };
+        self.show(confirm, action, Button::new(label, tint, DARK));
     }
 }

@@ -550,9 +550,8 @@ impl App {
             }
             let canvas = self.canvas.as_mut().unwrap();
             let initialized = started.elapsed();
-            match ui::draw(canvas, &self.m) {
-                Ok(hits) => {
-                    self.hits = hits;
+            match ui::draw_into(canvas, &self.m, &mut self.hits) {
+                Ok(()) => {
                     if self.m.scanning
                         && let Some((key, _)) = self.m.image()
                         && key.level >= Level::Fast

@@ -91,19 +91,27 @@ impl Ui<'_> {
         if left {
             let linked = self.m.pair.linked;
             let link = rect(end - 31., cy - 15., 31., 30.);
-            self.button_bg(link, Action::Link, if linked { TINT } else { 0 }, HOVER, 6.);
+            self.show(
+                link,
+                Action::Link,
+                ButtonFace::new(if linked { TINT } else { 0 }, HOVER, 6.),
+            );
             self.c.icon(
                 link,
                 if linked { Icon::Link } else { Icon::Unlink },
                 17.,
                 if linked { JADE } else { TEXT },
             );
-            self.tool(link.shift(-35., 0.), Action::Swap, Icon::Swap, 17., false);
+            self.show(
+                link.shift(-35., 0.),
+                Action::Swap,
+                IconButton::new(Icon::Swap, 17.),
+            );
             end -= 68.;
         } else {
             let width = if compact { 31. } else { 92. };
             let btn = rect(end - width, cy - 14., width, 28.);
-            self.button_bg(btn, Action::Pin, TINT, HOVER, 6.);
+            self.show(btn, Action::Pin, ButtonFace::new(TINT, HOVER, 6.));
             self.c
                 .icon(rect(btn.x, btn.y, 31., 28.), Icon::Pin, 16., JADE);
             if !compact {
@@ -128,7 +136,7 @@ impl Ui<'_> {
         if self.m.review.view().inside_group() && end - x > 139. {
             let btn = rect(end - 80., cy - 13., 74., 26.);
             let act = Action::ChooseMember(left);
-            self.button_bg(btn, act, TINT, HOVER, 5.);
+            self.show(btn, act, ButtonFace::new(TINT, HOVER, 5.));
             self.c.text(
                 btn,
                 if left { "选定左图" } else { "选定右图" },

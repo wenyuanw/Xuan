@@ -15,12 +15,10 @@ impl Ui<'_> {
             INK,
             Left,
         );
-        self.tool(
+        self.show(
             rect(r.r() - 55., r.y + 20., 32., 32.),
             Action::Cancel,
-            Icon::Close,
-            16.,
-            false,
+            IconButton::new(Icon::Close, 16.),
         );
         let Some(panel) = &self.m.parameters else {
             self.c.text(
@@ -39,12 +37,10 @@ impl Ui<'_> {
                 MUTED,
                 Center,
             );
-            self.button(
+            self.show(
                 rect(r.r() - 160., r.b() - 61., 132., 35.),
                 Action::Cancel,
-                "后台读取",
-                RAISED,
-                TEXT,
+                Button::secondary("后台读取"),
             );
             return;
         };
@@ -66,12 +62,10 @@ impl Ui<'_> {
             let cell = rect(x, y + i as f32 * 34., 158., 32.);
             let active = panel.field == i;
             let n = panel.query.choices(i).len();
-            self.button_bg(
+            self.show(
                 cell,
                 Action::Field(i),
-                if active { TINT } else { 0 },
-                HOVER,
-                6.,
+                ButtonFace::new(if active { TINT } else { 0 }, HOVER, 6.),
             );
             self.c.text(
                 rect(x + 7., cell.y, 19., cell.h),
@@ -107,18 +101,20 @@ impl Ui<'_> {
             let (label, n) = &panel.options[i];
             let on = panel.query.choices(panel.field).contains(label);
             let cell = rect(ox, y + slot as f32 * 34., w, 32.);
-            self.button_bg(
+            self.show(
                 cell,
                 Action::Value(i),
-                if on {
-                    TINT
-                } else if i == panel.cursor {
-                    RAISED
-                } else {
-                    0
-                },
-                HOVER,
-                6.,
+                ButtonFace::new(
+                    if on {
+                        TINT
+                    } else if i == panel.cursor {
+                        RAISED
+                    } else {
+                        0
+                    },
+                    HOVER,
+                    6.,
+                ),
             );
             let check = rect(ox + 9., cell.y + 8., 16., 16.);
             if on {
@@ -169,24 +165,20 @@ impl Ui<'_> {
                 (page + 1 < pages, ox + w - 30., Icon::Next, 1),
             ] {
                 if show {
-                    self.tool(
+                    self.show(
                         rect(x, y + 240., 30., 30.),
                         Action::Page(step * PAGE as isize),
-                        icon,
-                        15.,
-                        false,
+                        IconButton::new(icon, 15.),
                     );
                 }
             }
         }
         let b = r.b() - 60.;
         self.c.fill(rect(x, b - 14., r.w - 52., 1.), LINE);
-        self.button(
+        self.show(
             rect(x, b, 92., 36.),
             Action::ResetQuery,
-            "清空参数",
-            0,
-            MUTED,
+            Button::quiet("清空参数"),
         );
         self.c.text(
             rect(x + 110., b, 244., 36.),
@@ -200,16 +192,14 @@ impl Ui<'_> {
             INK,
             Left,
         );
-        self.button(
+        self.show(
             rect(r.r() - 255., b, 90., 36.),
             Action::Cancel,
-            "取消",
-            RAISED,
-            TEXT,
+            Button::secondary("取消"),
         );
         let confirm = rect(r.r() - 155., b, 129., 36.);
         if panel.matches > 0 {
-            self.button(confirm, Action::Confirm, "应用    Enter", JADE, DARK);
+            self.show(confirm, Action::Confirm, Button::positive("应用    Enter"));
         } else {
             self.c.rounded(confirm, 6., RAISED);
             self.c.text(confirm, "无匹配照片", 13., true, MUTED, Center);

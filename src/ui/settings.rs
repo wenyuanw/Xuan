@@ -12,7 +12,11 @@ impl Ui<'_> {
             let card = cards.take(96.);
             let selected = self.m.prefs.theme == theme;
             let a = Action::SetTheme(theme);
-            self.button_bg(card, a, if selected { ACCENT_BG } else { 0 }, RAISED, 8.);
+            self.show(
+                card,
+                a,
+                ButtonFace::new(if selected { ACCENT_BG } else { 0 }, RAISED, 8.),
+            );
             self.c.outline(
                 card,
                 8.,
@@ -116,12 +120,10 @@ impl Ui<'_> {
         let section = |dy| rect(r.x + 18., r.y + dy, r.w - 36., 24.);
         let row = |dy| rect(r.x + 8., r.y + dy, r.w - 16., 36.);
         self.c.text(section(12.), "设置", 14., true, INK, Left);
-        self.tool(
+        self.show(
             rect(r.r() - 41., r.y + 8., 32., 32.),
             Action::Cancel,
-            Icon::Close,
-            15.,
-            false,
+            IconButton::new(Icon::Close, 15.),
         );
         self.c.text(section(44.), "选片", 12., true, MUTED, Left);
         self.settings_switch(
@@ -183,7 +185,7 @@ impl Ui<'_> {
         );
         let link = rect(line.r() - 86., note.y - 2., 91., 30.);
         if n > 0 {
-            self.button_bg(link, Action::ClearCache, 0, HOVER, 5.);
+            self.show(link, Action::ClearCache, ButtonFace::plain(5.));
         }
         self.c.text(
             link,
@@ -220,19 +222,15 @@ impl Ui<'_> {
             MUTED,
             Left,
         );
-        self.button(
+        self.show(
             rect(r.r() - 223., r.b() - 59., 84., 35.),
             Action::Cancel,
-            "取消",
-            RAISED,
-            TEXT,
+            Button::secondary("取消"),
         );
-        self.button(
+        self.show(
             rect(r.r() - 128., r.b() - 59., 102., 35.),
             Action::Confirm,
-            "清理缓存",
-            ACCENT,
-            DARK,
+            Button::primary("清理缓存"),
         );
     }
 }
