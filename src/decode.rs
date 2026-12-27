@@ -1,9 +1,13 @@
 //! WIC instances stay on the thread that owns their COM apartment. Only owned
 //! pixel buffers cross threads. Orientation is applied by D2D, without a copy.
+mod screen;
 use crate::{
     catalog::{Asset, Kind, Photo},
     metadata::{Index, Info},
 };
+pub(crate) use screen::Screen;
+#[cfg(feature = "disk-bench")]
+pub use screen::disk_counts;
 use std::{fs::File, path::Path, sync::OnceLock};
 use windows::{
     Win32::{Foundation::GENERIC_READ, Graphics::Imaging::*, System::Com::*},

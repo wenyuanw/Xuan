@@ -6,13 +6,25 @@ param(
     [ValidateRange(1,120)][int]$Hz=30,
     [ValidateRange(2,50000)][int]$Frames=600,
     [ValidateRange(0,10000)][int]$SettleMs=1100,
-    [switch]$Reverse
+    [switch]$Reverse,
+    [switch]$DiskTest,
+    [switch]$NoAhead
 )
+if ($NoAhead -and !$DiskTest) {throw 'NoAhead requires DiskTest'}
 . (Join-Path $PSScriptRoot 'bench-common.ps1')
 Invoke-XuanBenchmark $Album $Binary {
     $env:LOCALAPPDATA=$root
-    $timer=[Diagnostics.Stopwatch]::StartNew()
-    $child=Start-Process -FilePath $exe -ArgumentList ('"'+$source+'"') -WindowStyle Hidden -PassThru
+    $disk=$env:XUAN_DISK_BENCH
+    $disable=$env:XUAN_NO_AHEAD
+    try {
+        $env:XUAN_DISK_BENCH=if($DiskTest){'1'}
+        $env:XUAN_NO_AHEAD=if($NoAhead){'1'}
+        $timer=[Diagnostics.Stopwatch]::StartNew()
+        $child=Start-Process -FilePath $exe -ArgumentList ('"'+$source+'"') -WindowStyle Hidden -PassThru
+    } finally {
+        $env:XUAN_DISK_BENCH=$disk
+        $env:XUAN_NO_AHEAD=$disable
+    }
     $handle=[XuanNativeTests.Window]::new($child.Id)
     $csv=Join-Path $root "$tag-presentation-$($child.Id).csv"
     $log=Join-Path $root "$tag-actions-$($child.Id).log"
@@ -23,6 +35,7 @@ Invoke-XuanBenchmark $Album $Binary {
     if ((Read-XuanLog $log) -notmatch 'folders=1 count=(\d+) grid=false' -or [int]$Matches[1] -le $Frames) {
         throw 'Use a larger album or reduce Frames'
     }
+    if($DiskTest -and (Read-XuanLog $log) -notmatch 'unbuffered=') {throw 'DiskTest requires --features disk-bench'}
     Write-Output $handle.Size()
     $passes=@('Forward')
     if($Reverse) {$passes+='Reverse'}
@@ -44,6 +57,13 @@ Invoke-XuanBenchmark $Album $Binary {
         $valid=@($rows | Where-Object {$_.observed_ms -ge 0})
         $onTime=@($valid | Where-Object {$_.latency_ms -lt 1000/$Hz}).Count
         $state=Read-XuanLog $log
+        if($DiskTest){
+            $counts=[regex]::Matches($state,'unbuffered=(\d+) fallback=(\d+)')[-1]
+            Write-Output "Cumulative ARW preview reads: $($counts.Value)"
+            if ([int]$counts.Groups[1].Value -eq 0 -or [int]$counts.Groups[2].Value -ne 0) {
+                throw 'Unbuffered preview read failed or not exercised. Check the file layout and device alignment.'
+            }
+        }
         $final=[regex]::Matches($state,'pos=(\d+)')[-1].Groups[1].Value
         if([int]$final -ne $rows[-1].id) {throw "Stopped at $final instead of $($rows[-1].id)"}
         Write-Output "$pass $rate requests/s, $($valid.Count)/$Frames previews, $onTime within one nominal input interval, CPU $util%, first photo $launch ms, reached $final"

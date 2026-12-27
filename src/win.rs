@@ -681,6 +681,10 @@ impl Diagnostics {
         if row != self.2 {
             if let Some(file) = self.1.as_mut() {
                 let _ = writeln!(file, "{row}");
+                #[cfg(feature = "disk-bench")]
+                if let Some((reads, misses)) = xuan::decode::disk_counts() {
+                    let _ = writeln!(file, "unbuffered={reads} fallback={misses}");
+                }
             }
             self.2 = row;
         }

@@ -493,6 +493,7 @@ impl Model {
                 plan.push(Work {
                     key,
                     photo: Arc::clone(&self.catalog.photos[id]),
+                    screen: None,
                 });
             }
         };
@@ -562,7 +563,27 @@ impl Model {
                 }
             }
         }
-        self.loader.request(plan);
+        let mut ahead = Vec::new();
+        let read_ahead =
+            self.paging && !self.grid && !refine && self.raw.is_none() && !self.zoom.active();
+        #[cfg(feature = "disk-bench")]
+        let read_ahead = read_ahead && std::env::var_os("XUAN_NO_AHEAD").is_none();
+        if read_ahead {
+            for offset in 1..=28 {
+                let Some(&id) = pos
+                    .checked_add_signed(self.direction * offset)
+                    .and_then(|i| self.review.visible.get(i))
+                else {
+                    break;
+                };
+                let key = self.key(id, Level::Fast);
+                let photo = &self.catalog.photos[id];
+                if !key.jpg && photo.primary.kind == Kind::Arw && !self.loader.cached(key) {
+                    ahead.push((key, photo.clone()));
+                }
+            }
+        }
+        self.loader.request(plan, ahead);
     }
 
     pub fn focus_target(&self) -> Target {

@@ -5,6 +5,10 @@ edition = "2024"
 description = "A lightweight, native Windows photo viewer and culling tool built with Rust. Fast RAW previews, minimalist design, zero WebView dependencies."
 default-run = "xuan"
 
+[features]
+# Instrumented builds only. See PERFORMANCE.md for the disk test.
+disk-bench = []
+
 [dependencies]
 memchr = "2"
 serde = { version = "1", features = ["derive"] }

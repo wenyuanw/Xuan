@@ -1,8 +1,8 @@
 //! A replaceable queue, not a FIFO backlog: fast scrubbing abandons obsolete
 //! work. COM decoders never enter the window thread or its message pump.
 use crate::{
-    catalog::Photo,
-    decode::{Decoder, Frame, Level},
+    catalog::{Kind, Photo},
+    decode::{Decoder, Frame, Level, Screen},
 };
 use std::{
     cell::Cell,
@@ -42,6 +42,7 @@ impl Key {
 pub struct Work {
     pub key: Key,
     pub photo: Arc<Photo>,
+    pub(crate) screen: Option<Arc<Screen>>,
 }
 
 pub type Loaded = Result<Frame, String>;
@@ -50,6 +51,8 @@ pub type Loaded = Result<Frame, String>;
 struct Queue {
     stop: bool,
     todo: VecDeque<Work>,
+    ahead: VecDeque<(Arc<Screen>, Arc<Photo>)>,
+    reading: Vec<Arc<Screen>>,
     active: HashSet<Key>,
 }
 
@@ -97,12 +100,36 @@ impl Pool {
                                     q.active.insert(work.key);
                                     break work;
                                 }
+                                // Overlap two small reads on slow storage. Leave
+                                // one worker free to serve a newly visible image.
+                                if q.reading.len() < (count - 1).min(2)
+                                    && let Some((screen, photo)) = q.ahead.pop_front()
+                                {
+                                    if screen.ready()
+                                        || q.reading.iter().any(|s| Arc::ptr_eq(s, &screen))
+                                    {
+                                        continue;
+                                    }
+                                    q.reading.push(screen.clone());
+                                    drop(q);
+                                    screen.prepare(&photo.primary);
+                                    q = shared.queue.lock().unwrap();
+                                    q.reading.retain(|s| !Arc::ptr_eq(s, &screen));
+                                    continue;
+                                }
                                 q = shared.wake.wait(q).unwrap();
                             }
                         };
                         let key = work.key;
                         let result = match &mut decoder {
-                            Ok(d) => d.decode(&work.photo, key.jpg, key.level),
+                            Ok(d) => match work
+                                .screen
+                                .as_ref()
+                                .and_then(|s| s.decode(d, &work.photo.primary, key.level))
+                            {
+                                Some(frame) => Ok(frame),
+                                None => d.decode(&work.photo, key.jpg, key.level),
+                            },
                             Err(e) => Err(e.clone()),
                         };
                         if tx.send((key, result)).is_err() {
@@ -116,16 +143,17 @@ impl Pool {
         Self { shared, rx }
     }
 
-    fn schedule(&self, work: Vec<Work>) {
+    fn schedule(&self, work: Vec<Work>, ahead: VecDeque<(Arc<Screen>, Arc<Photo>)>) {
         let mut q = self.shared.queue.lock().unwrap();
         q.todo.clear();
+        q.ahead = ahead;
         let mut seen = HashSet::with_capacity(work.len());
         for w in work {
             if !q.active.contains(&w.key) && seen.insert(w.key) {
                 q.todo.push_back(w);
             }
         }
-        let have_work = !q.todo.is_empty();
+        let have_work = !q.todo.is_empty() || !q.ahead.is_empty();
         drop(q);
         if have_work {
             self.shared.wake.notify_all();
@@ -266,6 +294,7 @@ pub struct Loader {
     cache: Cache,
     epoch: u64,
     wanted: HashSet<Key>,
+    screens: HashMap<Key, Arc<Screen>>,
 }
 
 impl Loader {
@@ -275,6 +304,7 @@ impl Loader {
             cache: Cache::default(),
             epoch: 0,
             wanted: HashSet::new(),
+            screens: HashMap::new(),
         }
     }
     pub fn epoch(&self) -> u64 {
@@ -282,17 +312,53 @@ impl Loader {
     }
     pub fn reset(&mut self) {
         self.epoch = self.epoch.wrapping_add(1);
-        self.pool.schedule(Vec::new());
+        self.pool.schedule(Vec::new(), VecDeque::new());
+        self.screens.clear();
         self.wanted.clear();
         self.cache = Cache::default();
     }
     pub fn set_view(&mut self, current: Option<Key>, grid: bool, sensor: Option<Level>) {
         self.cache.set_view(current, grid, sensor);
     }
-    pub fn request(&mut self, mut plan: Vec<Work>) {
+    pub fn request(&mut self, mut plan: Vec<Work>, ahead: Vec<(Key, Arc<Photo>)>) {
         self.wanted.clear();
         plan.retain(|w| self.wanted.insert(w.key) && self.cache.get(w.key).is_none());
-        self.pool.schedule(plan);
+        let future: HashSet<_> = ahead.iter().map(|(k, _)| *k).collect();
+        self.screens.retain(|key, _| {
+            self.wanted.contains(key)
+                || self.wanted.contains(&key.at(Level::Strip))
+                || future.contains(key)
+        });
+        // Encoded data has a separate hard limit of 48 × 768 KiB. It is
+        // never counted against decoded frame space or persisted to disk.
+        let mut screen_for = |key: Key| {
+            if self.screens.len() >= 48 && !self.screens.contains_key(&key) {
+                return None;
+            }
+            Some(self.screens.entry(key).or_default().clone())
+        };
+        if self.cache.single {
+            for w in &mut plan {
+                if !w.key.jpg
+                    && matches!(w.key.level, Level::Fast | Level::Strip)
+                    && w.photo.primary.kind == Kind::Arw
+                {
+                    w.screen = screen_for(w.key.at(Level::Fast));
+                }
+            }
+        }
+        let mut reads = VecDeque::new();
+        for (key, photo) in ahead {
+            if !self.wanted.contains(&key)
+                && (!self.wanted.contains(&key.at(Level::Strip))
+                    || self.cache.items.contains_key(&key.at(Level::Strip)))
+                && let Some(screen) = screen_for(key)
+                && !screen.ready()
+            {
+                reads.push_back((screen, photo));
+            }
+        }
+        self.pool.schedule(plan, reads);
     }
     pub fn receive(&mut self) -> Vec<Key> {
         let mut ready = Vec::new();
@@ -343,13 +409,83 @@ impl Loader {
         None
     }
     pub fn memory_bytes(&self) -> usize {
-        self.cache.used.iter().sum()
+        self.cache.used.iter().sum::<usize>()
+            + self.screens.values().map(|v| v.size()).sum::<usize>()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn screen_bytes_follow_the_window_and_are_shared_only_with_the_same_raw() {
+        // No live decoders. Inspect both queues before workers can drain them.
+        let shared = Arc::new(Shared::default());
+        let mut loader = Loader {
+            pool: Pool {
+                shared: shared.clone(),
+                rx: mpsc::channel().1,
+            },
+            cache: Cache::default(),
+            epoch: 0,
+            wanted: HashSet::new(),
+            screens: HashMap::new(),
+        };
+        let photo = Arc::new(Photo {
+            primary: crate::catalog::Asset {
+                path: "test.ARW".into(),
+                kind: Kind::Arw,
+                len: 100,
+                modified: 0,
+            },
+            jpeg: None,
+        });
+        let key = |id| Key {
+            epoch: 0,
+            id,
+            jpg: false,
+            level: Level::Fast,
+        };
+        let work = |k| Work {
+            key: k,
+            photo: photo.clone(),
+            screen: None,
+        };
+        loader.set_view(Some(key(1)), false, None);
+        let jpg = Key {
+            jpg: true,
+            ..key(1)
+        };
+        loader.request(
+            vec![
+                work(key(1)),
+                work(key(1).at(Level::Strip)),
+                work(jpg),
+                work(key(1).at(Level::Fit)),
+            ],
+            (2..80).map(|i| (key(i), photo.clone())).collect(),
+        );
+        assert_eq!(loader.screens.len(), 48);
+        {
+            let q = shared.queue.lock().unwrap();
+            assert!(Arc::ptr_eq(
+                q.todo[0].screen.as_ref().unwrap(),
+                q.todo[1].screen.as_ref().unwrap()
+            ));
+            assert!(q.todo[2].screen.is_none());
+            assert!(q.todo[3].screen.is_none());
+            assert_eq!(q.ahead.len(), 47);
+        }
+        let next = loader.screens[&key(2)].clone();
+        loader.request(vec![work(key(2))], vec![]);
+        assert_eq!(loader.screens.len(), 1);
+        assert!(Arc::ptr_eq(&next, &loader.screens[&key(2)]));
+        assert!(shared.queue.lock().unwrap().ahead.is_empty());
+        loader.reset();
+        assert!(loader.screens.is_empty());
+        assert!(shared.queue.lock().unwrap().todo.is_empty());
+        assert_eq!(loader.epoch(), 1);
+    }
     #[test]
     fn large_surfaces_leave_the_cache_when_the_focus_or_decoder_changes() {
         let mut cache = Cache::default();
