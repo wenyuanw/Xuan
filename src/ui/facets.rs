@@ -3,7 +3,7 @@ use crate::facets::{FIELDS, PAGE};
 
 impl Ui<'_> {
     pub(super) fn parameters(&mut self) {
-        let r = self.card(640., 454.);
+        let r = Dialog::draw(self.c, self.l.window, 640., 454.);
         let x = r.x + 26.;
         self.c
             .icon(rect(x, r.y + 20., 23., 35.), Icon::Search, 19., JADE);

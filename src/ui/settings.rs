@@ -205,7 +205,7 @@ impl Ui<'_> {
     }
 
     pub(super) fn confirm_clear_cache(&mut self) {
-        let r = self.card(438., 208.);
+        let r = Dialog::draw(self.c, self.l.window, 438., 208.);
         let line = rect(r.x + 26., r.y + 21., r.w - 52., 32.);
         self.c
             .text(line, "清理本机缩略图缓存？", 18., true, INK, Left);

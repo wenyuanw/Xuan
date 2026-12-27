@@ -3,7 +3,9 @@
 mod button;
 mod layout;
 mod menu;
+mod overlay;
 pub(super) use menu::{MenuItem, Popover};
+pub(super) use overlay::{Dialog, Toast, Tooltip, estimated};
 
 use crate::{geometry::Rect, paint::Canvas};
 pub(super) use button::{Button, ButtonFace, IconButton};

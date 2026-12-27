@@ -165,9 +165,9 @@ impl Ui<'_> {
             }
         } else {
             if let Some((message, _)) = &self.m.toast {
-                self.toast(message);
+                Toast::draw(self.c, self.l.window, self.l.stage, message);
             } else if self.m.loading && !self.m.catalog.photos.is_empty() {
-                self.toast("正在打开文件夹…");
+                Toast::draw(self.c, self.l.window, self.l.stage, "正在打开文件夹…");
             }
             if self.m.tip_visible {
                 self.tip();
@@ -278,15 +278,6 @@ impl Ui<'_> {
             self.show(rect(x - 73., y + 73., 146., 38.), a, Button::primary(label));
         }
     }
-    fn toast(&mut self, message: &str) {
-        let w = estimated(message, 13.).clamp(80., self.l.window.w - 110.) + 40.;
-        let stage = self.l.stage;
-        let r = rect(stage.cx() - w * 0.5, stage.b() - 66., w, 38.);
-        self.c.rounded(r, 9., 0xf226272b);
-        self.c.outline(r, 9., HAIRLINE, 1.);
-        self.c
-            .text(r.inset(10., 0.), message, 13., false, INK, Center);
-    }
     fn tip(&mut self) {
         let a = self.m.hover;
         let text = a.tip(self.m);
@@ -303,19 +294,6 @@ impl Ui<'_> {
         else {
             return;
         };
-        let r = hit.rect;
-        let width = estimated(text, 12.) + 28.;
-        let x = (r.cx() - width * 0.5).clamp(8., (self.l.window.w - width - 8.).max(8.));
-        let y = if r.y < 80. { r.b() + 10. } else { r.y - 40. };
-        let tip = rect(x, y, width, 30.);
-        self.c.rounded(tip, 6., 0xfa34353b);
-        self.c.outline(tip, 6., HAIRLINE, 1.);
-        self.c.text(tip, text, 12., false, INK, Center);
+        Tooltip::draw(self.c, self.l.window, hit.rect, text);
     }
-}
-
-fn estimated(text: &str, size: f32) -> f32 {
-    text.chars()
-        .map(|c| if c.is_ascii() { size * 0.59 } else { size })
-        .sum()
 }

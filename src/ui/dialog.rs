@@ -1,19 +1,9 @@
 use super::*;
 
 impl Ui<'_> {
-    pub(super) fn card(&self, w: f32, h: f32) -> Rect {
-        let r = self.l.window.centered(w, h);
-        self.c.fill(self.l.window, SCRIM);
-        self.c
-            .rounded(r.shift(0., 10.).inset(-3., -4.), 18., SHADOW);
-        self.c.rounded(r, 14., FLOATING);
-        self.c.outline(r, 14., BORDER, 1.);
-        r
-    }
-
     pub(super) fn dialog(&mut self) {
         if let Some(op) = &self.m.busy {
-            let r = self.card(406., 184.);
+            let r = Dialog::draw(self.c, self.l.window, 406., 184.);
             let done = op.progress.current();
             self.c.text(
                 rect(r.x + 26., r.y + 19., 340., 30.),
@@ -77,7 +67,7 @@ impl Ui<'_> {
     }
 
     fn sidecar_dialog(&mut self) {
-        let r = self.card(502., 318.);
+        let r = Dialog::draw(self.c, self.l.window, 502., 318.);
         let body = |y, h| rect(r.x + 28., r.y + y, r.w - 56., h);
         let title = match self.m.modal {
             Modal::ReadStars => "导入 XMP 评分与标记",
@@ -185,7 +175,7 @@ impl Ui<'_> {
     }
 
     fn help(&mut self) {
-        let r = self.card(644., 478.);
+        let r = Dialog::draw(self.c, self.l.window, 644., 478.);
         self.c.icon(
             rect(r.x + 23., r.y + 19., 26., 31.),
             Icon::Keys,
@@ -299,7 +289,12 @@ impl Ui<'_> {
             .iter()
             .filter(|&&i| self.m.review.marks[i] == Mark::Pick)
             .count();
-        let r = self.card(486., if choices { 339. } else { 286. });
+        let r = Dialog::draw(
+            self.c,
+            self.l.window,
+            486.,
+            if choices { 339. } else { 286. },
+        );
         let x = r.x + 28.;
         let width = r.w - 56.;
         let headline = match (deleting, target) {
