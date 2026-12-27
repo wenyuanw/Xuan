@@ -67,6 +67,7 @@ impl Ui<'_> {
             }
             Modal::Appearance => self.appearance(),
             Modal::More => self.more(),
+            Modal::Arrange => self.arrange(),
             Modal::Context => self.context(),
             Modal::Folders(start) => self.folders(start),
         }

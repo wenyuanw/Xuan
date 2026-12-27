@@ -33,7 +33,11 @@ impl App {
             }
             if matches!(
                 self.m.modal,
-                Modal::Folders(_) | Modal::Context | Modal::Appearance | Modal::More
+                Modal::Folders(_)
+                    | Modal::Context
+                    | Modal::Appearance
+                    | Modal::More
+                    | Modal::Arrange
             ) {
                 self.m.modal = Modal::None;
                 self.m.hover = Action::None;
@@ -168,6 +172,7 @@ impl App {
                     self.notify(format!("外观 · {}", theme.label()));
                     return Effect::None;
                 }
+                VK_O => Action::Arrange,
                 VK_G => Action::ToggleGrid,
                 VK_C if self.m.comparing() => Action::OpenPhoto,
                 VK_C => Action::Compare,

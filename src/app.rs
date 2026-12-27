@@ -35,6 +35,7 @@ const INITIAL_PAINT: usize = 9;
 const DISPLAY_TIMEOUT: usize = 10;
 const MOTION: usize = 11;
 const REFLOW: usize = 12;
+const INDEX: usize = 13;
 
 #[derive(Default)]
 pub enum Effect {
@@ -58,6 +59,7 @@ pub struct App {
     gpu_failures: u8,
     pixel_size: (u32, u32),
     worker: Worker,
+    indexer: Option<xuan::task::Task<Vec<xuan::metadata::Info>>>,
     dirty: bool,
     save_enabled: bool,
     closing: bool,
@@ -115,6 +117,7 @@ impl App {
             gpu_failures: 0,
             pixel_size: (0, 0),
             worker,
+            indexer: None,
             dirty: false,
             save_enabled: true,
             closing: false,
@@ -163,6 +166,9 @@ impl App {
         }
     }
     fn changed(&mut self) {
+        if let Some(job) = &self.indexer {
+            job.defer()
+        }
         self.inspecting = false;
         self.navigation_at = Instant::now();
         self.presented = None;
@@ -263,6 +269,7 @@ impl App {
                     self.m.loading = false;
                     match result {
                         Ok(album) => {
+                            self.indexer = None;
                             self.save_enabled = album.save_enabled;
                             if album.direct_photo {
                                 self.m.grid = false;
@@ -273,6 +280,9 @@ impl App {
                                 canvas.textures_clear();
                             }
                             self.hits.clear();
+                            if self.m.prefs.order != Default::default() {
+                                self.set_order(self.m.prefs.order);
+                            }
                             self.changed();
                             win::title(self.hwnd, &self.m.catalog.folder_name());
                             if let Some(s) = album.warning {
@@ -561,6 +571,63 @@ impl App {
             self.changed();
         }
     }
+    fn set_order(&mut self, order: xuan::order::Order) {
+        self.m.prefs.order = order;
+        if order.by == xuan::order::Sort::Taken && self.m.shots.len() != self.m.catalog.photos.len()
+        {
+            if self.indexer.is_none() {
+                let album = self.m.catalog.clone();
+                match xuan::task::Task::spawn("photo-dates", move |gate| {
+                    let mut buf = Vec::new();
+                    album
+                        .photos
+                        .iter()
+                        .take_while(|_| gate.ready())
+                        .map(|p| xuan::order::read_info(p, &mut buf))
+                        .collect()
+                }) {
+                    Ok(task) => {
+                        self.indexer = Some(task);
+                        self.timer(INDEX, 100);
+                        self.notify("正在后台读取拍摄时间…");
+                    }
+                    Err(_) => self.notify("无法读取拍摄时间"),
+                }
+            }
+            return;
+        }
+        self.indexer = None;
+        self.m.apply_order();
+        self.changed();
+    }
+    fn poll_index(&mut self) {
+        let Some(task) = &self.indexer else { return };
+        if self.m.pressed != Action::None
+            || self.m.modal != Modal::None
+            || self.m.busy.is_some()
+            || self.motion.is_some()
+            || self.m.loading
+            || self.scroll_target.is_some()
+            || self.navigation_at.elapsed().as_millis() < 200
+        {
+            self.timer(INDEX, 130);
+            return;
+        }
+        match task.poll() {
+            Ok(info) => {
+                self.indexer = None;
+                self.m.shots = info;
+                self.m.apply_order();
+                self.changed();
+                self.notify("已按拍摄时间排序 · 无时间的照片排在最后");
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => self.timer(INDEX, 100),
+            Err(_) => {
+                self.indexer = None;
+                self.notify("拍摄时间读取失败");
+            }
+        }
+    }
     fn mark(&mut self, mark: Mark, advance: bool) {
         if self.m.grid && !self.m.review.selection.is_empty() {
             let selected = self.m.review.selection.len();
@@ -656,7 +723,7 @@ impl App {
         }
         if matches!(
             self.m.modal,
-            Modal::Appearance | Modal::More | Modal::Folders(_) | Modal::Context
+            Modal::Appearance | Modal::More | Modal::Arrange | Modal::Folders(_) | Modal::Context
         ) {
             self.m.modal = Modal::None;
             self.m.hover = Action::None;
@@ -739,19 +806,24 @@ impl App {
                     } else {
                         let dest = folder.range.start;
                         self.m.review.set_folder(None);
-                        self.m.review.goto(dest);
+                        if let Some(pos) = self.m.review.position(dest) {
+                            self.m.review.goto(pos);
+                        }
                         self.m.changed();
                         self.changed();
                     }
                 }
             }
-            Action::Appearance | Action::More => {
+            Action::SetOrder(o) => self.set_order(o),
+            Action::Appearance | Action::More | Action::Arrange => {
                 self.m.menu_pos = self
                     .hits
                     .iter()
                     .find(|h| h.action == a)
                     .map_or(self.m.pointer, |h| h.rect.center());
-                self.m.modal = if a == Action::More {
+                self.m.modal = if a == Action::Arrange {
+                    Modal::Arrange
+                } else if a == Action::More {
                     Modal::More
                 } else {
                     Modal::Appearance
@@ -985,6 +1057,7 @@ impl App {
         }
         match id {
             MOTION if self.clock.is_none() => self.motion_tick(),
+            INDEX => self.poll_index(),
             REFLOW => {
                 if self.m.grid {
                     if self.m.pressed != Action::None

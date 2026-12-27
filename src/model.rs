@@ -115,6 +115,7 @@ pub enum Modal {
     Help,
     Folders(usize),
     Appearance,
+    Arrange,
     More,
     Context,
     Delete {
@@ -149,6 +150,8 @@ pub enum Action {
     RemoveFolder(usize),
     Appearance,
     SetTheme(Theme),
+    Arrange,
+    SetOrder(crate::order::Order),
     GridBackground,
     SelectAll,
     Deselect,
@@ -215,7 +218,8 @@ impl Action {
             Deselect => "取消选择  ·  Esc",
             OpenPhoto => "单张看图  ·  Enter",
             ShowGrid => "网格选片  ·  G",
-            More => "筛选、连翻设置和快捷键",
+            More => "筛选、排序与设置",
+            Arrange => "排序方式  ·  O",
             ToggleGrid if m.grid => "返回单张  ·  G",
             ToggleGrid => "网格视图  ·  G",
             ToggleInfo => "照片信息  ·  I",
@@ -275,6 +279,7 @@ pub struct Model {
     pub prefs: Preferences,
     pub catalog: Arc<Catalog>,
     pub review: Review,
+    pub shots: Vec<crate::metadata::Info>,
     pub loader: Loader,
     pub size: Point,
     pub dpi: f32,
@@ -315,6 +320,7 @@ impl Model {
             prefs,
             catalog: Arc::new(Catalog::default()),
             review: Review::default(),
+            shots: Vec::new(),
             loader: Loader::new(wakeup),
             size: pt(1280., 800.),
             dpi: 1.,
@@ -372,6 +378,7 @@ impl Model {
         self.marquee = None;
         self.catalog = catalog;
         self.review = review;
+        self.shots.clear();
         self.loading = false;
         self.jpg = prefer_jpg;
         self.modal = Modal::None;
@@ -663,6 +670,12 @@ impl Model {
     }
     pub fn step(&mut self, n: isize) -> bool {
         self.goto(self.review.pos.saturating_add_signed(n))
+    }
+    pub fn apply_order(&mut self) {
+        let ids = self.prefs.order.ids(&self.catalog, &self.shots);
+        self.review.set_order(ids);
+        self.paging = Paging::default();
+        self.changed();
     }
     pub fn filter(&mut self, which: Filter) {
         self.review.set_filter(which);

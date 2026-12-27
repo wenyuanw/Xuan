@@ -47,8 +47,8 @@ impl Ui<'_> {
     }
 
     pub(super) fn more(&mut self) {
-        let r = self.popover(self.m.menu_pos.x - 206., BAR - 4., 254., 439.);
-        let mut row = rect(r.x + 7., r.y + 7., r.w - 14., 34.);
+        let r = self.popover(self.m.menu_pos.x - 206., BAR - 4., 254., 441.);
+        let mut row = rect(r.x + 7., r.y + 7., r.w - 14., 31.);
         for (filter, ico, text, n) in [
             (Filter::All, Icon::Image, "全部照片", self.m.review.total()),
             (Filter::Picks, Icon::Star, "星标", self.m.review.picks),
@@ -72,7 +72,7 @@ impl Ui<'_> {
                 &count(n),
                 if selected { INK } else { TEXT },
             );
-            row.y += 35.;
+            row.y += 32.;
         }
         self.c
             .fill(rect(row.x + 7., row.y + 5., row.w - 14., 1.), LINE);
@@ -84,6 +84,12 @@ impl Ui<'_> {
             "已关闭"
         };
         for (a, icon, label, key) in [
+            (
+                Action::Arrange,
+                Icon::Down,
+                "排序方式",
+                self.m.prefs.order.by.label(),
+            ),
             (Action::Speed, Icon::Fast, "连翻速度", pace.as_str()),
             (Action::ToggleAdvance, Icon::Bolt, "标记后前进", auto),
             (Action::ToggleInfo, Icon::Info, "照片信息", "I"),
@@ -104,8 +110,71 @@ impl Ui<'_> {
             (Action::Help, Icon::Keys, "快捷键", "F1"),
         ] {
             self.menu_row(row, a, icon, label, key, TEXT);
-            row.y += 35.;
+            row.y += 32.;
         }
+    }
+
+    pub(super) fn arrange(&mut self) {
+        use crate::order::{Order, Sort};
+        let r = self.popover(self.m.menu_pos.x - 194., BAR - 4., 242., 302.);
+        let order = self.m.prefs.order;
+        let mut row = rect(r.x + 7., r.y + 7., r.w - 14., 34.);
+        for by in [
+            Sort::Folders,
+            Sort::Name,
+            Sort::Taken,
+            Sort::Modified,
+            Sort::Size,
+        ] {
+            let active = order.by == by;
+            if active {
+                self.c.rounded(row, 6., TINT);
+            }
+            self.menu_row(
+                row,
+                Action::SetOrder(Order { by, ..order }),
+                if active { Icon::Check } else { Icon::Image },
+                by.label(),
+                if by == Sort::Taken { "EXIF" } else { "" },
+                if active { JADE } else { TEXT },
+            );
+            row.y += 36.;
+        }
+        self.c
+            .fill(rect(row.x + 7., row.y + 5., row.w - 14., 1.), LINE);
+        row.y += 12.;
+        for (descending, label) in [(false, "升序"), (true, "降序")] {
+            let r = rect(
+                row.x + f32::from(u8::from(descending)) * 116.,
+                row.y,
+                112.,
+                34.,
+            );
+            let on = descending == order.descending;
+            self.button(
+                r,
+                Action::SetOrder(Order {
+                    descending,
+                    ..order
+                }),
+                label,
+                if on { TINT } else { RAISED },
+                if on { JADE } else { INK },
+            );
+        }
+        let n = self.m.review.total();
+        self.c.text(
+            rect(r.x + 10., r.b() - 58., r.w - 20., 48.),
+            &format!(
+                "已标记 {} / {} 张",
+                count(self.m.review.processed()),
+                count(n)
+            ),
+            12.,
+            false,
+            MUTED,
+            Center,
+        );
     }
 
     pub(super) fn appearance(&mut self) {

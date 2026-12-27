@@ -66,6 +66,8 @@ pub struct Review {
     pub marks: Vec<Mark>,
     pub filter: Filter,
     pub visible: Vec<usize>,
+    order: Vec<usize>,
+    rank: Vec<usize>,
     pub pos: usize,
     pub picks: usize,
     pub rejects: usize,
@@ -82,6 +84,8 @@ impl Review {
             picks: marks.iter().filter(|&&m| m == Mark::Pick).count(),
             rejects: marks.iter().filter(|&&m| m == Mark::Reject).count(),
             visible: (0..marks.len()).collect(),
+            order: (0..marks.len()).collect(),
+            rank: (0..marks.len()).collect(),
             pos: start.min(marks.len().saturating_sub(1)),
             marks,
             ..Self::default()
@@ -178,21 +182,46 @@ impl Review {
         let anchor = if self.bounds().contains(&old) {
             old
         } else {
-            self.bounds().start
+            self.order
+                .iter()
+                .copied()
+                .find(|id| self.bounds().contains(id))
+                .unwrap_or(0)
         };
         self.rebuild(anchor);
     }
 
+    pub fn position(&self, id: usize) -> Option<usize> {
+        self.visible
+            .binary_search_by_key(self.rank.get(id)?, |&i| self.rank[i])
+            .ok()
+    }
+    pub fn set_order(&mut self, order: Vec<usize>) {
+        assert_eq!(order.len(), self.marks.len());
+        let anchor = self.anchor().unwrap_or(0);
+        for (i, &id) in order.iter().enumerate() {
+            self.rank[id] = i;
+        }
+        self.order = order;
+        let selection = std::mem::take(&mut self.selection);
+        self.rebuild(anchor);
+        self.selection = selection;
+        self.selection.anchor = None;
+    }
     fn rebuild(&mut self, anchor: usize) {
         self.revision = self.revision.wrapping_add(1);
         self.selection.clear();
         self.empty_anchor = anchor;
         self.visible.clear();
+        let bounds = self.bounds();
         self.visible.extend(
-            self.bounds()
-                .filter(|&id| self.filter.accepts(self.marks[id])),
+            self.order
+                .iter()
+                .copied()
+                .filter(|id| bounds.contains(id) && self.filter.accepts(self.marks[*id])),
         );
-        self.goto(self.visible.partition_point(|&id| id < anchor));
+        let at = self.rank.get(anchor).copied().unwrap_or_default();
+        self.goto(self.visible.partition_point(|&id| self.rank[id] < at));
     }
 
     pub fn set_filter(&mut self, filter: Filter) {
@@ -291,6 +320,25 @@ impl Review {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn order_never_changes_file_ids_folder_scopes_or_undo_targets() {
+        let mut r = Review::new(vec![Mark::None; 6], 3);
+        r.select_at(3, false, false);
+        r.set_order(vec![4, 0, 3, 5, 2, 1]);
+        assert_eq!(r.position(3), Some(2));
+        assert_eq!(r.selection.ids.iter().copied().collect::<Vec<_>>(), [3]);
+        r.set_folder(Some((1, 3..6)));
+        assert_eq!(r.visible, [4, 3, 5]);
+        r.set_filter(Filter::Unmarked);
+        r.toggle(Mark::Pick, true);
+        assert_eq!(r.id(), Some(5));
+        r.undo();
+        assert_eq!(r.id(), Some(3));
+        r.set_folder(Some((0, 0..3)));
+        assert_eq!(r.visible, [0, 2, 1]);
+        assert_eq!(r.id(), Some(0));
+    }
 
     #[test]
     fn unmarked_advances_in_scope_and_undo_restores_progress() {

@@ -71,10 +71,7 @@ impl Model {
         self.preview(key, true, zoomed)
     }
     pub(super) fn reference_pos(&self) -> Option<usize> {
-        self.review
-            .visible
-            .binary_search(&self.reference()?.id)
-            .ok()
+        self.review.position(self.reference()?.id)
     }
     fn pin(&self, id: usize) -> Pin {
         Pin {
@@ -108,7 +105,7 @@ impl Model {
             } else {
                 (first, last)
             };
-            if let Ok(pos) = self.review.visible.binary_search(&b) {
+            if let Some(pos) = self.review.position(b) {
                 self.apply_pair(self.pin(a), pos);
                 return true;
             }
@@ -117,7 +114,7 @@ impl Model {
         let pin = self
             .pair
             .pin
-            .filter(|p| p.id != id && self.review.visible.binary_search(&p.id).is_ok())
+            .filter(|p| p.id != id && self.review.position(p.id).is_some())
             .unwrap_or_else(|| {
                 let other = if pos + 1 < self.review.len() {
                     pos + 1

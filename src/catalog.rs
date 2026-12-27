@@ -270,7 +270,7 @@ fn group(files: Vec<Asset>) -> Vec<Arc<Photo>> {
     result
 }
 
-fn natural_cmp(mut a: &[u8], mut b: &[u8]) -> Ordering {
+pub(crate) fn natural_cmp(mut a: &[u8], mut b: &[u8]) -> Ordering {
     while let (Some(&x), Some(&y)) = (a.first(), b.first()) {
         if x.is_ascii_digit() && y.is_ascii_digit() {
             let n = a.iter().take_while(|v| v.is_ascii_digit()).count();
