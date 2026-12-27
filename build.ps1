@@ -7,8 +7,10 @@ try {
     $rustRoot = (rustc --print sysroot)
     if ($LASTEXITCODE -ne 0) { throw "Rust toolchain missing" }
     $llvm = Join-Path $rustRoot 'lib\rustlib\x86_64-pc-windows-gnu\bin'
-    $tools = Join-Path $PSScriptRoot 'target\tools'
-    New-Item -ItemType Directory -Force -Path $tools,'.cargo' | Out-Null
+    # Leave target creation to Cargo so it can write CACHEDIR.TAG. Keep the
+    # local toolchain usable after cargo clean, including --target-dir.
+    $tools = Join-Path $PSScriptRoot '.cargo\xuan-llvm'
+    New-Item -ItemType Directory -Force -Path $tools | Out-Null
     foreach ($file in @('llvm-ar.exe','libgcc_s_seh-1.dll','libwinpthread-1.dll')) {
         $name = if ($file -eq 'llvm-ar.exe') {'llvm-dlltool.exe'} else {$file}
         $src = Get-Item -LiteralPath (Join-Path $llvm $file)

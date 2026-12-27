@@ -87,7 +87,9 @@ A lightweight, native Windows photo viewer and culling tool built with Rust. Fas
 .\dist\Xuan.exe
 ```
 
-仓库指定 Rust stable 的 x86_64-pc-windows-gnu 工具链，使用随 Rust 分发的 LLVM 工具和 rust-lld，无需单独安装 Visual Studio。首次构建或清理 target 后运行 `.\build.ps1 -SetupOnly` 可重新生成本地 LLVM 路径。生成的 `.cargo\config.toml` 含本机绝对路径，不应提交。`-Package` 在 dist 目录额外生成仅含程序和中文快速指南的 ZIP 压缩包。
+仓库指定 Rust stable 的 x86_64-pc-windows-gnu 工具链，使用随 Rust 分发的 LLVM 工具和 rust-lld，无需单独安装 Visual Studio。`-Package` 在 dist 目录额外生成仅含程序和中文快速指南的 ZIP 压缩包。
+
+首次直接使用 Cargo 命令前，可运行 `.\build.ps1 -SetupOnly`。构建脚本把本地 LLVM 工具放在 `.cargo\xuan-llvm`，配置写入 `.cargo\config.toml`，两者都由 Git 忽略。由 Cargo 创建的 target 目录可以独立清理。移动项目或切换工具链后，重新运行构建脚本即可更新本地路径。
 
 ### 验证
 
