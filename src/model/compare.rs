@@ -283,6 +283,7 @@ impl Model {
         self.set_pane_zoom(left, zoom);
     }
     pub fn fit_both(&mut self) {
+        self.assist.pending_eye = None;
         self.zoom = Zoom::fit();
         self.pair.zoom = Zoom::fit();
     }

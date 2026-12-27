@@ -147,6 +147,20 @@ impl Ui<'_> {
         } else {
             self.m.review.id().unwrap()
         };
+        if self.m.review.view().inside_group() && end - x > 139. {
+            let btn = rect(end - 80., cy - 13., 74., 26.);
+            let act = Action::ChooseMember(left);
+            self.button_bg(btn, act, TINT, HOVER, 5.);
+            self.c.text(
+                btn,
+                if left { "选定左图" } else { "选定右图" },
+                12.,
+                true,
+                JADE,
+                Center,
+            );
+            end -= 84.;
+        }
         if end - x > 175.
             && let Some(report) = &self.m.assist.report
             && let Some(q) = report.quality(id)

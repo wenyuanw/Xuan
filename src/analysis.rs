@@ -56,6 +56,9 @@ impl View {
             _ => Self::All,
         }
     }
+    pub fn inside_group(self) -> bool {
+        matches!(self, Self::Burst(_) | Self::Match(_))
+    }
     pub fn grouped(self) -> bool {
         matches!(self, Self::Bursts | Self::Similar)
     }

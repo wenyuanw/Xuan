@@ -88,6 +88,40 @@ impl App {
         }
     }
 
+    pub(super) fn clear_study(&mut self) {
+        if self.study.is_none() && self.m.assist.report.take().is_some() {
+            let scoped = self.m.review.view() != View::All;
+            self.m.review.clear_groups();
+            self.m.hover = Action::None;
+            if scoped {
+                self.m.changed();
+                self.changed();
+            }
+            self.invalidate();
+        }
+    }
+
+    pub(super) fn choose_member(&mut self, left: bool) {
+        if !self.m.review.view().inside_group() {
+            return;
+        }
+        let choice = if left {
+            self.m.reference().map(|p| p.id)
+        } else {
+            self.m.review.id()
+        };
+        let Some(id) = choice else { return };
+        let Some(n) = self.m.review.keep_member(id) else {
+            self.notify("请清除筛选或多选，再从完整组内选择一张");
+            return;
+        };
+        self.mark_dirty();
+        let label = if left { "左图" } else { "当前图" };
+        self.notify(format!(
+            "已保留{label} · 另外 {n} 张新标为待删 · Ctrl + Z 撤销"
+        ));
+    }
+
     pub(super) fn apply_view(&mut self, view: View) {
         self.m.modal = Modal::None;
         self.m.hover = Action::None;
@@ -131,6 +165,7 @@ impl App {
                 VK_7 => self.apply_view(View::Copies),
                 VK_8 => self.apply_view(View::Eyes),
                 VK_0 => self.apply_view(View::All),
+                VK_R => self.clear_study(),
                 VK_B | VK_RETURN => self.m.modal = Modal::None,
                 _ => {}
             }

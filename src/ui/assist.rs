@@ -88,12 +88,24 @@ impl Ui<'_> {
                 DARK,
             );
         } else if let Some(report) = &a.report {
+            self.button(
+                rect(r.r() - 175., r.y + 21., 106., 31.),
+                Action::ClearStudy,
+                "清除分析   R",
+                0,
+                MUTED,
+            );
             let scope = if self.m.review.folder().is_some() {
                 "仅当前文件夹"
             } else {
                 "全部文件夹"
             };
-            let measured = report.analysed();
+            let bounds = self.m.review.bounds();
+            let n = bounds.len();
+            let measured = bounds
+                .clone()
+                .filter(|&id| report.quality(id).is_some())
+                .count();
             let subtitle = format!(
                 "{}    ·    已分析 {} / {} 张    ·    跳过 {} 张    ·    {:.1} 秒",
                 scope,
@@ -103,7 +115,6 @@ impl Ui<'_> {
                 report.elapsed.as_secs_f32()
             );
             self.c.text(cap, &subtitle, 13., false, MUTED, Left);
-            let bounds = self.m.review.bounds();
             for (i, (view, label)) in [
                 (View::Bursts, "连拍分组"),
                 (View::Similar, "相似照片"),
@@ -175,7 +186,7 @@ impl Ui<'_> {
             }
             self.c.text(
                 rect(x, r.y + 345., w, 30.),
-                "双击封面展开，按 C 对照推荐与其他候选。只对可见双眼给出提示。",
+                "双击展开，C 对照。K 保留当前图，将组内其余未标记照片设为待删。",
                 13.,
                 false,
                 TEXT,
@@ -303,11 +314,16 @@ impl Ui<'_> {
             return;
         };
         let wide = estimated(&label, 11.) + if cover.is_some() { 36. } else { 17. };
-        if wide + 12. > r.w {
-            return;
-        }
-        let small = r.w < 108. || r.h < 76.;
-        if small && cover.is_none() {
+        // Never cover a tile's pick/selection hit areas, or its rating.
+        let small = r.w < 76. || r.h < 72.;
+        let reserved = if small {
+            32.
+        } else if self.m.review.ratings[id] > 0 {
+            48.
+        } else {
+            12.
+        };
+        if wide + reserved > r.w || small && cover.is_none() {
             return;
         }
         let b = rect(

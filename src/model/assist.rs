@@ -8,6 +8,7 @@ pub struct Assistance {
     pub paused: bool,
     pub basic_only: bool,
     pub report: Option<Report>,
+    pub(super) pending_eye: Option<Key>,
 }
 impl Assistance {
     pub fn done(&self) -> usize {
@@ -33,13 +34,17 @@ impl Model {
         if self.grid {
             self.set_grid(false);
         }
-        if self.zoom.active() {
+        if self.assist.pending_eye.take().is_some() || self.zoom.active() {
             self.fit_both();
             self.request(true);
             return true;
         }
         if self.image().is_none() {
-            return false;
+            self.assist.pending_eye = self
+                .active_key()
+                .filter(|k| self.loader.failed(*k).is_none());
+            self.request(true);
+            return self.assist.pending_eye.is_some();
         }
         let fit = self.fitted();
         self.zoom_at(self.one_to_one().max(2.), self.layout().stage.center());
@@ -47,6 +52,21 @@ impl Model {
         self.pan_to(false, pt((0.5 - x) * fit.w * s, (0.5 - y) * fit.h * s));
         true
     }
+    /// A grid cell can be opened before its image has arrived. Bind zoom
+    /// to this exact epoch/file/source and drop it on any navigation.
+    pub fn finish_eye_zoom(&mut self) {
+        if let Some(key) = self.assist.pending_eye {
+            if self.active_key() != Some(key) || self.grid || self.loader.failed(key).is_some() {
+                self.assist.pending_eye = None;
+            } else if self.image().is_some() {
+                self.assist.pending_eye = None;
+                if !self.zoom.active() {
+                    self.focus_eyes();
+                }
+            }
+        }
+    }
+
     pub fn cover(&self, id: usize) -> Option<View> {
         let view = self.review.view();
         if !view.grouped() {
@@ -62,11 +82,40 @@ impl Model {
         if let Some(report) = &self.assist.report {
             let bounds = self.review.bounds();
             let old = self.review.view();
-            let focus = report
+            // A hand-picked frame takes precedence on the cover. The
+            // original recommendation is still available for comparison.
+            let mut focus = report
                 .group(view)
                 .or_else(|| report.group(old))
                 .and_then(|g| report.best(g, &bounds));
-            let mask = report.select(view, bounds);
+            let mut mask = report.select(view, bounds.clone());
+            if view.grouped() {
+                let groups = if view == View::Bursts {
+                    &report.bursts
+                } else {
+                    &report.similar
+                };
+                for group in groups {
+                    let Some(auto) = report.best(group, &bounds).filter(|id| mask[*id]) else {
+                        continue;
+                    };
+                    if let Some(chosen) = group
+                        .ids
+                        .iter()
+                        .copied()
+                        .filter(|id| bounds.contains(id) && self.review.marks[*id] == Mark::Pick)
+                        .max_by_key(|&id| {
+                            (self.review.ratings[id], id == auto, std::cmp::Reverse(id))
+                        })
+                    {
+                        mask[auto] = false;
+                        mask[chosen] = true;
+                        if focus == Some(auto) {
+                            focus = Some(chosen);
+                        }
+                    }
+                }
+            }
             self.review.set_view(view, mask, focus);
             if self.pair.enabled {
                 self.pair.enabled = false;

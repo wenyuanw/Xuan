@@ -348,6 +348,33 @@ impl Review {
         count
     }
 
+    /// K is an explicit decision, never part of running the analysis.
+    /// Only consider the expanded group. Protect prior picks and ratings on
+    /// other frames and make the entire decision one undoable edit.
+    pub fn keep_member(&mut self, chosen: usize) -> Option<usize> {
+        if !self.view().inside_group()
+            || self.filter != Filter::All
+            || self.min_rating != 0
+            || self.visible.len() < 2
+            || !self.visible.contains(&chosen)
+            || self.selection.len() > 1
+            || (!self.selection.is_empty() && !self.selection.ids.contains(&chosen))
+        {
+            return None;
+        }
+        let mut changes = vec![(chosen, Mark::Pick, self.ratings[chosen])];
+        for &id in &self.visible {
+            if id != chosen && self.marks[id] == Mark::None && self.ratings[id] == 0 {
+                changes.push((id, Mark::Reject, 0));
+            }
+        }
+        let rejected = changes.len() - 1;
+        if self.edit(changes) != 0 {
+            self.selection.clear();
+        }
+        Some(rejected)
+    }
+
     pub fn rate(&mut self, stars: u8, batch: bool) -> bool {
         let changes: Vec<_> = if batch && !self.selection.is_empty() {
             self.selection
@@ -433,6 +460,58 @@ impl Review {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn choosing_one_member_is_explicit_scoped_protected_and_reversible() {
+        let mut r = Review::new(
+            vec![
+                Mark::None,
+                Mark::Reject,
+                Mark::None,
+                Mark::Pick,
+                Mark::None,
+                Mark::None,
+                Mark::None,
+            ],
+            1,
+        );
+        r.restore_ratings(vec![0, 5, 0, 0, 4, 0, 0]);
+        let before = r.marks.clone();
+        assert_eq!(r.keep_member(1), None);
+        r.set_folder(Some((0, 0..6)));
+        r.set_view(
+            View::Burst(0),
+            vec![false, true, true, true, true, true, true],
+            Some(1),
+        );
+        r.select_all();
+        assert_eq!(r.keep_member(1), None);
+        r.selection.clear();
+        assert_eq!(r.keep_member(0), None);
+        r.set_min_rating(4);
+        assert_eq!(r.keep_member(1), None);
+        r.set_min_rating(0);
+        assert_eq!(r.keep_member(1), Some(2));
+        assert_eq!(
+            r.marks,
+            [
+                Mark::None,
+                Mark::Pick,
+                Mark::Reject,
+                Mark::Pick,
+                Mark::None,
+                Mark::Reject,
+                Mark::None
+            ]
+        );
+        assert_eq!(r.ratings, [0, 5, 0, 0, 4, 0, 0]);
+        assert_eq!((r.picks, r.rejects, r.unmarked()), (2, 2, 0));
+        r.clear_groups();
+        assert!(r.undo());
+        assert_eq!(r.view(), View::All);
+        assert_eq!(r.marks, before);
+        assert!(!r.undo());
+    }
 
     #[test]
     fn group_scope_does_not_act_on_hidden_members_even_on_undo() {

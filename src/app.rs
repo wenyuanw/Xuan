@@ -362,6 +362,7 @@ impl App {
             self.preload_when_idle();
             return;
         }
+        self.m.finish_eye_zoom();
         if self.m.learn_dimensions(&keys) && self.m.grid {
             self.timer(REFLOW, 60);
         }
@@ -849,6 +850,7 @@ impl App {
                 Action::Study if self.m.modal == Modal::Assist => self.sweep(),
                 Action::PauseStudy if self.m.modal == Modal::Assist => self.pause_study(),
                 Action::StopStudy if self.m.modal == Modal::Assist => self.stop_study(),
+                Action::ClearStudy if self.m.modal == Modal::Assist => self.clear_study(),
                 Action::View(v) if self.m.modal == Modal::Assist => self.apply_view(v),
                 Action::Cancel => {
                     self.xmp = None;
@@ -1135,6 +1137,7 @@ impl App {
                 });
                 self.mark_dirty();
             }
+            Action::ChooseMember(left) => self.choose_member(left),
             Action::EyeZoom => {
                 if self.m.focus_eyes() {
                     self.changed()
@@ -1235,8 +1238,10 @@ impl App {
                 }
             }
             Action::Delete(target) => {
-                if target == Target::Rejects && self.m.review.rejects == 0 {
-                    self.notify("没有待删照片");
+                if target == Target::Rejects
+                    && self.m.review.ids_marked(Mark::Reject).next().is_none()
+                {
+                    self.notify("当前列表没有待删照片");
                 } else if self.m.grid && target == Target::Current {
                     self.notify("先在网格里选择要删除的照片");
                 } else if !self.m.target_ids(target).is_empty() {

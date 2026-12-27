@@ -139,7 +139,27 @@ impl Ui<'_> {
             13.,
             MUTED,
         );
-        if active {
+        if view.inside_group() && !self.m.comparing() && !self.m.review.is_empty() {
+            let available = end - folder.r() - 7.;
+            let act = Action::ChooseMember(false);
+            if available >= 104. {
+                self.button(
+                    rect(folder.r() + 3., cy - 15., 104., 30.),
+                    act,
+                    "选定这张   K",
+                    TINT,
+                    JADE,
+                );
+            } else {
+                self.tool(
+                    rect(folder.r() + 3., cy - 16., 32., 32.),
+                    act,
+                    Icon::Check,
+                    17.,
+                    false,
+                );
+            }
+        } else if active {
             self.tool(
                 rect(folder.r() + 3., cy - 16., 32., 32.),
                 Action::Add,

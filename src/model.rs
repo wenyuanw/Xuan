@@ -175,6 +175,8 @@ pub enum Action {
     Study,
     PauseStudy,
     StudyEyes,
+    ClearStudy,
+    ChooseMember(bool),
     EyeZoom,
     StopStudy,
     View(crate::analysis::View),
@@ -252,6 +254,9 @@ impl Action {
             Assist => "辅助选片  ·  B",
             EyeZoom => "查看眼部或恢复适应窗口  ·  E",
             StudyEyes => "本机判断疑似闭眼  ·  E",
+            ClearStudy => "清除本次分析，保留所有标记和评分  ·  R",
+            ChooseMember(true) => "保留左图，本组其余未标记照片设为待删  ·  Shift + K",
+            ChooseMember(false) => "保留当前图，本组其余未标记照片设为待删  ·  K",
             View(crate::analysis::View::Burst(_) | crate::analysis::View::Match(_)) => {
                 "展开本组  ·  Enter    对照推荐  ·  C"
             }
@@ -265,7 +270,7 @@ impl Action {
             MinRating(0) => "不限星级",
             MinRating(_) => "只看这个星级及以上的照片",
             Mark(crate::review::Mark::Reject) => "标为待删或取消  ·  X",
-            Delete(Target::Rejects) => "清理所有待删照片  ·  Ctrl + Delete",
+            Delete(Target::Rejects) => "清理当前列表的待删照片  ·  Ctrl + Delete",
             Delete(_) => "移入回收站  ·  Delete",
             Export(Target::Selection) => "复制当前选择  ·  Ctrl + E",
             Export(_) => "复制保留的照片到其他文件夹  ·  Ctrl + E",
@@ -726,6 +731,7 @@ impl Model {
             direction == self.direction && !self.grid,
         );
         self.direction = direction;
+        self.assist.pending_eye = None;
         // During scrubbing, the thumbnails must not recenter under the pointer.
         self.raw = None;
         if !self.comparing() {

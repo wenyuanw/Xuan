@@ -204,6 +204,9 @@ impl App {
                 VK_M => Action::Sidecars,
                 VK_B => Action::Assist,
                 VK_E => Action::EyeZoom,
+                VK_K if self.m.review.view().inside_group() => {
+                    Action::ChooseMember(shift && self.m.comparing())
+                }
                 VK_G => Action::ToggleGrid,
                 VK_C if self.m.comparing() => Action::OpenPhoto,
                 VK_C => Action::Compare,

@@ -149,6 +149,23 @@ Invoke-XuanBenchmark $PSScriptRoot $Binary {
             Wait-CullingState 'count=1 .*grid=true .*view=Similar' 'back to covers'
             $handle.Key(8)
             Wait-CullingState 'count=36 .*stars=1 rejects=1 .*view=All' 'analysis never marks or deletes'
+            $handle.Key(66)
+            $handle.Key(50)
+            Wait-CullingState 'count=1 .*view=Similar' 'reopen group'
+            $handle.Key(67)
+            Wait-CullingState 'count=2 .*stars=0 rejects=0 .*compare=true .*view=Match\(0\)' 'compare directly from cover'
+            $handle.Key(75)
+            Wait-CullingState 'count=2 .*stars=1 rejects=1 .*compare=true .*view=Match\(0\)' 'choose one member with K'
+            $handle.Key(8)
+            Wait-CullingState 'count=1 .*stars=1 rejects=0 .*view=Similar' 'chosen photo becomes group cover'
+            $handle.Key(66)
+            $handle.Key(82)
+            Wait-CullingState 'count=36 .*stars=2 rejects=2 .*modal=Assist .*measured=None .*view=All' 'clear analysis but preserve decisions'
+            $handle.Key(69)
+            $handle.Key(13)
+            Wait-CullingState 'modal=Assist .*measured=Some\(36\)' 'rerun without eye inference'
+            $handle.Key(27)
+            Wait-CullingState 'count=36 .*stars=2 rejects=2 .*modal=None ' 'no implicit changes after rerun'
         }
         Stop-XuanBenchmark
     }
