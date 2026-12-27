@@ -104,6 +104,98 @@ fn layout_sweep(wic: &IWICImagingFactory, m: &mut Model) -> Result<()> {
             }
         }
     }
+    // Repeat the breakpoints with the extra group controls visible, then
+    // check popup hit targets in both themes at the minimum window size.
+    m.scanning = false;
+    m.info = false;
+    m.review.set_view(
+        xuan::analysis::View::Burst(0),
+        vec![true; m.catalog.photos.len()],
+        Some(0),
+    );
+    for mode in 0..3 {
+        m.set_grid(mode == 2);
+        if mode == 1 {
+            assert!(m.begin_compare())
+        }
+        for width in [
+            820, 865, 889, 900, 934, 935, 954, 955, 999, 1000, 1059, 1060, 1089, 1090, 1159, 1160,
+            1440,
+        ] {
+            m.resize(width as f32, 530., 1.);
+            for light in [false, true] {
+                m.light = light;
+                let hits = ui::draw(&mut canvas, m)?;
+                check_controls(&hits, m);
+                for h in hits
+                    .iter()
+                    .filter(|h| matches!(h.action, Action::ChooseMember(_)))
+                {
+                    assert_eq!(ui::hit_at(&hits, h.rect.center()), h.action);
+                }
+                checked += 1;
+            }
+        }
+    }
+    m.review.set_view(xuan::analysis::View::All, vec![], None);
+    m.resize(820., 530., 1.);
+    m.menu_pos = pt(792., 25.);
+    m.shots = vec![Default::default(); m.catalog.photos.len()];
+    let mut panel = xuan::facets::Panel::default();
+    panel.refresh(&m.catalog, &m.shots, m.review.bounds());
+    m.parameters = Some(panel);
+    for light in [false, true] {
+        m.light = light;
+        m.assist.report = None;
+        for modal in [
+            Modal::More,
+            Modal::Arrange,
+            Modal::Parameters,
+            Modal::Assist,
+            Modal::Appearance,
+            Modal::Help,
+            Modal::Sidecars,
+            Modal::Context,
+            Modal::Assist,
+        ] {
+            m.modal = modal;
+            let hits = ui::draw(&mut canvas, m)?;
+            let mut buttons: Vec<&Hit> = Vec::new();
+            for h in &hits {
+                let b = h.rect;
+                if h.action == Action::None || b.w >= m.size.x {
+                    continue;
+                }
+                assert!(
+                    b.x >= 0. && b.y >= 0. && b.r() <= m.size.x && b.b() <= m.size.y,
+                    "off-screen {:?} in {modal:?}",
+                    h.action
+                );
+                assert_eq!(
+                    ui::hit_at(&hits, b.center()),
+                    h.action,
+                    "covered in {modal:?}"
+                );
+                for &other in &buttons {
+                    let a = b.intersection(other.rect);
+                    assert!(
+                        a.w * a.h <= 0.1,
+                        "{:?} and {:?} overlap in {modal:?}",
+                        h.action,
+                        other.action
+                    );
+                }
+                buttons.push(h);
+            }
+            if modal == Modal::Assist {
+                let mut report = xuan::analysis::Report::default();
+                report.photos = vec![None; m.catalog.photos.len()];
+                report.copies = vec![true; m.catalog.photos.len()];
+                m.assist.report = Some(report);
+            }
+            checked += 1;
+        }
+    }
     println!("{checked} native layouts checked");
     Ok(())
 }
@@ -197,7 +289,11 @@ fn main() -> Result<()> {
         );
         enc.set_color(png::ColorType::Rgba);
         enc.set_depth(png::BitDepth::Eight);
-        enc.set_compression(png::Compression::Fast);
+        enc.set_compression(if env::var_os("XUAN_PREVIEW_GUIDE").is_some() {
+            png::Compression::High
+        } else {
+            png::Compression::Fast
+        });
         let mut out = enc.write_header().unwrap();
         out.write_image_data(&data).unwrap();
         println!(
@@ -208,6 +304,32 @@ fn main() -> Result<()> {
         );
         Ok(())
     };
+    if env::var_os("XUAN_PREVIEW_GUIDE").is_some() && m.review.len() >= 6 {
+        shot(&mut m, "viewer", 1440, 900, 1.)?;
+        if m.review.pos >= 5 {
+            for pos in m.review.pos - 5..=m.review.pos {
+                m.recent.submitted(m.review.visible[pos]);
+            }
+            m.recent.open = true;
+            shot(&mut m, "recall", 1120, 720, 1.)?;
+            m.recent.open = false;
+        }
+        if m.begin_compare() {
+            shot(&mut m, "compare", 1440, 900, 1.)?;
+            m.end_compare();
+        }
+        m.set_grid(true);
+        m.review.edit([
+            (0, Mark::Pick, 5),
+            (1, Mark::None, 4),
+            (2, Mark::None, 0),
+            (3, Mark::None, 3),
+        ]);
+        m.review.select_at(0, false, false);
+        m.review.select_at(3, false, true);
+        shot(&mut m, "select", 1200, 740, 1.)?;
+        return Ok(());
+    }
     if env::var_os("XUAN_PREVIEW_STUDY").is_some() && !m.review.is_empty() {
         let album = m.catalog.clone();
         let analysis = xuan::task::Task::spawn("study-preview", move |gate| {
