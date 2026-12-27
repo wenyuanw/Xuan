@@ -72,6 +72,12 @@ A lightweight, native Windows photo viewer and culling tool built with Rust. Fas
 - 设置和选片记录存放在 `%LOCALAPPDATA%\Xuan\PhotoBrowser`。从 1.1 升级时继续使用原有的 `%LOCALAPPDATA%\Luma\PhotoBrowser`，照片旁不生成附属文件。缓存只存内存。标记通过文件名、大小和修改时间匹配，避免把旧的待删标记套用到替换文件上。建议同一目录只开一个选片窗口。
 - 删除前会检查文件是否变化，使用 Windows Shell 的回收操作，拒绝永久删除回退。只允许从本地固定磁盘回收。存储卡、网络盘请先复制到本地。Ctrl + Z 只撤销标记，无法代替回收站还原。
 
+## 性能实测
+
+[查看与 1.1 的实机对照、测试口径和复测命令](PERFORMANCE.md)。测试覆盖启动首图、每秒 30 / 60 次双向翻片、整目录遍历、跨页、放大、传感器解码与内存占用。
+
+连续翻片会按方向预读，停留后自动增加细节。按 R 后立即换片会取消已离开画面的原生 RAW 解码。遇到读盘较慢的情况，程序会短暂调整本地 ARW 的读取方式。
+
 ## 从源码构建
 
 使用 PowerShell，在项目根目录运行以下命令。需要 rustup 和可下载 Rust 组件的网络环境。构建脚本只在项目内配置 LLVM 工具，不改全局 PATH。
@@ -89,8 +95,9 @@ A lightweight, native Windows photo viewer and culling tool built with Rust. Fas
 cargo fmt --all -- --check
 cargo clippy --all-targets -- -D warnings
 cargo test --locked
+.\tools\verify-package.ps1
 .\tools\smoke.ps1
-.\tools\interaction.ps1
+.\tools\interaction.ps1 -LegacyProfile
 
 # 将路径替换成待测相册。以下命令仅从相册读取。
 cargo run --release --example probe -- 'D:\Photos' 24 --verify
@@ -105,7 +112,7 @@ cargo run --release --example preview -- 'D:\Photos' 0
 ### 实现
 
 - `catalog`、`metadata`、`decode` 处理照片组、受限范围的 TIFF/EXIF 索引和 [WIC 原生缩放](https://learn.microsoft.com/en-us/windows/win32/api/wincodec/nf-wincodec-iwicbitmapsourcetransform-getclosestsize)。
-- `sony` 负责受支持 ARW 的传感器解压、边缘感知插值、白平衡和色调映射，原始文件只读。
+- `sony` 负责受支持 ARW 的传感器解压、边缘感知插值、白平衡和色调映射，原始文件只读。`decode/screen` 管理机内预览的共享读取和慢速磁盘上的读取策略。
 - `loader`、`model`、`review` 管理按可见区域调度的解码线程、分级缓存和可撤销的选片状态。
 - `win`、`app`、`geometry`、`paint`、`ui` 负责原生消息、窗口缩放、Direct2D 绘制和输入响应。
 - `store`、`io_worker`、`files` 负责原子保存、串行文件任务、无覆盖复制和 [Windows Shell 回收选项](https://learn.microsoft.com/en-us/windows/win32/api/shobjidl_core/nf-shobjidl_core-ifileoperation-setoperationflags)。
