@@ -68,6 +68,14 @@ impl App {
         {
             return Effect::None;
         }
+        if !ctrl && key == VK_S {
+            return self.activate(if shift { Action::Speed } else { Action::Scan }, false);
+        }
+        if key == VK_ESCAPE && self.m.scanning {
+            self.stop_motion();
+            return Effect::None;
+        }
+        self.stop_motion();
         let cols = if self.m.grid {
             self.m.grid_layout().cols as isize
         } else {
@@ -246,6 +254,9 @@ impl App {
                 self.m.zoom.clamp(self.m.layout().stage, self.m.fitted());
                 self.invalidate();
             }
+            Action::Thumb(_) if !self.m.grid && self.m.modal == Modal::None => {
+                self.scrub_strip(p, (p.x - self.drag_origin.x).abs() > 4.)
+            }
             Action::Scrub => {
                 let l = self.m.layout();
                 let handle = self.m.scrub_rect();
@@ -367,6 +378,7 @@ impl App {
         }
     }
     pub fn inspect(&mut self, p: Point) -> bool {
+        self.stop_motion();
         if self.m.grid && !self.m.loading && self.m.busy.is_none() && self.m.pressed == Action::None
         {
             if self.m.modal != Modal::None {
@@ -440,11 +452,23 @@ impl App {
         self.drag_origin = p;
         self.drag_pan = self.m.zoom.pan;
         self.m.tip_visible = false;
+        self.m.pointer = p;
         self.m.pressed = self.hit(p);
+        if self.m.scanning && self.m.pressed == Action::Scan {
+            self.stop_motion();
+            self.m.pressed = Action::None;
+            return;
+        }
+        if self.m.pressed != Action::Speed {
+            self.stop_motion();
+        }
         if let Some(diag) = &mut self.diagnostics {
             diag.input("down", p, self.m.pressed, self.m.pressed);
         }
         match self.m.pressed {
+            Action::Prev => self.hold_arrow(-1),
+            Action::Next => self.hold_arrow(1),
+            Action::Thumb(_) => self.scrub_strip(p, false),
             Action::Scrub => {
                 let r = self.m.scrub_rect();
                 self.grab = if p.x >= r.x && p.x < r.r() {
@@ -470,6 +494,10 @@ impl App {
 
     pub fn mouse_up(&mut self, p: Point) -> Effect {
         let pressed = std::mem::take(&mut self.m.pressed);
+        if self.release_motion() || matches!(pressed, Action::Thumb(_)) {
+            self.invalidate();
+            return Effect::None;
+        }
         if self.m.marquee.is_some() {
             self.update_marquee(p);
             self.drag_base = None;
@@ -492,6 +520,7 @@ impl App {
     }
 
     pub fn double_click(&mut self, p: Point) -> Effect {
+        self.stop_motion();
         if self.m.modal != Modal::None || self.m.busy.is_some() || self.m.loading {
             return Effect::None;
         }
@@ -521,12 +550,14 @@ impl App {
     }
 
     pub fn mouse_button(&mut self, previous: bool) {
+        self.stop_motion();
         if self.m.modal == Modal::None && self.m.busy.is_none() && !self.m.loading {
             self.go(if previous { -1 } else { 1 });
         }
     }
 
     pub fn wheel(&mut self, p: Point, delta: f32, horizontal: bool) {
+        self.stop_motion();
         if let Modal::Folders(start) = self.m.modal {
             let next = start.saturating_add_signed(if delta > 0. { -1 } else { 1 });
             self.m.modal = Modal::Folders(next.min(self.m.catalog.folders.len().saturating_sub(5)));

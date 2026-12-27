@@ -21,6 +21,7 @@ use xuan::{
 };
 
 mod input;
+mod playback;
 
 const REFINE: usize = 1;
 const SAVE: usize = 2;
@@ -32,6 +33,7 @@ const SCROLL: usize = 7;
 const MARQUEE: usize = 8;
 const INITIAL_PAINT: usize = 9;
 const DISPLAY_TIMEOUT: usize = 10;
+const MOTION: usize = 11;
 
 #[derive(Default)]
 pub enum Effect {
@@ -68,6 +70,7 @@ pub struct App {
     grab: f32,
     scroll_target: Option<f32>,
     wheel: f32,
+    motion: Option<playback::Motion>,
     navigation_at: Instant,
     presented: Option<Key>,
     diagnostics: Option<win::Diagnostics>,
@@ -121,6 +124,7 @@ impl App {
             grab: 0.,
             scroll_target: None,
             wheel: 0.,
+            motion: None,
             navigation_at: Instant::now(),
             presented: None,
             diagnostics: win::Diagnostics::new(),
@@ -199,6 +203,7 @@ impl App {
         }
     }
     fn read(&mut self, request: Open) {
+        self.stop_motion();
         self.flush();
         self.m.loading = true;
         self.m.modal = Modal::None;
@@ -591,6 +596,9 @@ impl App {
     }
 
     fn activate(&mut self, a: Action, shift: bool) -> Effect {
+        if !matches!(a, Action::Scan | Action::Speed) {
+            self.stop_motion();
+        }
         let center = self.m.layout().stage.center();
         self.m.tip_visible = false;
         self.cancel_timer(HINT);
@@ -749,6 +757,8 @@ impl App {
                 self.mark_dirty();
             }
             Action::Help => self.m.modal = Modal::Help,
+            Action::Scan => self.toggle_scan(),
+            Action::Speed => self.cycle_speed(),
             Action::Next => self.go(1),
             Action::Prev => self.go(-1),
             Action::Thumb(pos) => self.set_pos(pos),
@@ -849,14 +859,19 @@ impl App {
             self.cancel_timer(id);
         }
         match id {
+            MOTION => self.motion_tick(),
             INITIAL_PAINT => self.invalidate(),
             DISPLAY_TIMEOUT => {
                 self.m.warming_display = false;
                 self.invalidate();
             }
             REFINE => {
-                if !self.m.grid && !self.m.loading {
+                if !self.m.grid && !self.m.loading && self.motion.is_none() {
+                    let redraw = self.m.rapid();
                     self.m.request(true);
+                    if redraw {
+                        self.invalidate();
+                    }
                 }
             }
             SAVE => self.flush(),

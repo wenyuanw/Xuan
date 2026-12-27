@@ -507,9 +507,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
                 with(App::colors_changed);
                 return DefWindowProcW(hwnd, msg, w, l);
             }
+            WM_KILLFOCUS => {
+                with(App::deactivate);
+                return DefWindowProcW(hwnd, msg, w, l);
+            }
             WM_SIZE => {
                 if w.0 as u32 != SIZE_MINIMIZED {
                     update_size(hwnd);
+                } else {
+                    with(App::deactivate);
                 }
             }
             WM_PAINT => {
@@ -560,6 +566,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) ->
             WM_CAPTURECHANGED | WM_CANCELMODE => {
                 with(|app| {
                     app.end_inspect();
+                    app.stop_drag_motion();
                     app.cancel_marquee();
                     if app.m.pressed != Action::None {
                         app.m.pressed = Action::None;
@@ -664,7 +671,7 @@ impl Diagnostics {
     }
     pub fn state(&mut self, m: &xuan::model::Model) {
         let row = format!(
-            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?}",
+            "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={}",
             m.catalog.folders.len(),
             m.review.len(),
             m.grid,
@@ -676,7 +683,9 @@ impl Diagnostics {
             m.light,
             m.loading,
             m.busy.is_some(),
-            m.modal
+            m.modal,
+            m.scanning,
+            m.prefs.pace.rate()
         );
         if row != self.2 {
             if let Some(file) = self.1.as_mut() {

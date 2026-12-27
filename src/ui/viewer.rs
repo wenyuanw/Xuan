@@ -109,6 +109,9 @@ impl Ui<'_> {
                 self.c.icon(r, ico, 20., if hot { INK } else { MUTED });
             }
         }
+        if self.m.rapid() && (!self.m.full || !self.m.full_controls || self.m.scanning) {
+            self.rapid_indicator(area);
+        }
         if self.m.full {
             if self.m.full_controls {
                 let exit = rect(area.r() - 61., 20., 40., 40.);
@@ -136,6 +139,43 @@ impl Ui<'_> {
             );
         }
         self.c.unclip();
+    }
+
+    pub(super) fn rapid_indicator(&mut self, area: Rect) {
+        let playing = self.m.scanning;
+        let w = if playing { 210. } else { 134. };
+        let panel = rect(area.cx() - w * 0.5, area.b() - 53., w, 36.);
+        self.c.rounded(panel, 18., 0xec17181c);
+        self.c.outline(panel, 18., alpha(INK, 30), 1.);
+        self.c.circle(pt(panel.x + 16., panel.cy()), 3., ACCENT);
+        let count_label = format!(
+            "{}  /  {}",
+            count(self.m.review.pos + 1),
+            count(self.m.review.len())
+        );
+        self.c.text(
+            rect(panel.x + 24., panel.y, 98., 36.),
+            &count_label,
+            12.,
+            true,
+            INK,
+            Center,
+        );
+        if playing {
+            let rate = rect(panel.x + 124., panel.y + 5., 52., 26.);
+            self.button_bg(rate, Action::Speed, RAISED, HOVER, 13.);
+            self.c.text(
+                rate,
+                &format!("{} 张/秒", self.m.prefs.pace.rate()),
+                11.,
+                true,
+                TEXT,
+                Center,
+            );
+            let stop = rect(panel.r() - 31., rate.y, 26., 26.);
+            self.button_bg(stop, Action::Scan, RAISED, HOVER, 13.);
+            self.c.icon(stop, Icon::Pause, 14., INK);
+        }
     }
 
     pub(super) fn footer(&mut self) {

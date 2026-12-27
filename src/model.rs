@@ -146,6 +146,8 @@ pub enum Action {
     Source(bool),
     Raw,
     ToggleAdvance,
+    Scan,
+    Speed,
     Delete(Target),
     Export(Target),
     ZoomIn,
@@ -195,6 +197,9 @@ impl Action {
             Export(_) => "复制星标照片到其他文件夹  ·  Ctrl + E",
             Next => "下一张  ·  →",
             Prev => "上一张  ·  ←",
+            Scan if m.scanning => "暂停连翻  ·  S",
+            Scan => "自动连翻  ·  S",
+            Speed => "切换连翻速度  ·  Shift + S",
             ToggleAdvance if m.prefs.auto_advance => "关闭标记后自动前进  ·  A",
             ToggleAdvance => "标记后自动前进  ·  A",
             ZoomIn => "放大  ·  +",
@@ -260,6 +265,7 @@ pub struct Model {
     pub full_controls: bool,
     pub direction: isize,
     pub refined: bool,
+    pub scanning: bool,
     pub warming_display: bool,
     paging: Paging,
 }
@@ -296,6 +302,7 @@ impl Model {
             full_controls: true,
             direction: 1,
             refined: false,
+            scanning: false,
             warming_display: false,
             paging: Paging::default(),
         }
@@ -445,7 +452,16 @@ impl Model {
             .layout()
             .strip_centered(self.review.pos, self.review.len());
     }
+    pub fn rapid(&self) -> bool {
+        self.scanning || (!self.refined && self.paging.lead.is_some())
+    }
     pub fn goto(&mut self, pos: usize) -> bool {
+        self.navigate(pos, false)
+    }
+    pub fn scrub_to(&mut self, pos: usize) -> bool {
+        self.navigate(pos, true)
+    }
+    fn navigate(&mut self, pos: usize, fixed_strip: bool) -> bool {
         let old = self.review.pos;
         let direction = if pos < old { -1 } else { 1 };
         if !self.review.goto(pos) {
@@ -457,7 +473,13 @@ impl Model {
             direction == self.direction && !self.grid,
         );
         self.direction = direction;
-        self.changed();
+        // During scrubbing, the thumbnails must not recenter under the pointer.
+        self.raw = None;
+        self.zoom = Zoom::fit();
+        if !fixed_strip {
+            self.reveal();
+        }
+        self.request(false);
         true
     }
     pub fn step(&mut self, n: isize) -> bool {

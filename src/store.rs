@@ -33,6 +33,30 @@ impl Theme {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Pace {
+    Slow,
+    #[default]
+    Normal,
+    Fast,
+}
+impl Pace {
+    pub fn rate(self) -> u32 {
+        match self {
+            Self::Slow => 3,
+            Self::Normal => 6,
+            Self::Fast => 12,
+        }
+    }
+    pub fn next(self) -> Self {
+        match self {
+            Self::Slow => Self::Normal,
+            Self::Normal => Self::Fast,
+            Self::Fast => Self::Slow,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
@@ -43,6 +67,7 @@ pub struct Preferences {
     pub grid_view: bool,
     pub filmstrip: bool,
     pub auto_advance: bool,
+    pub pace: Pace,
     pub grid_width: f32,
     pub maximized: bool,
 }
@@ -57,6 +82,7 @@ impl Default for Preferences {
             grid_view: false,
             filmstrip: true,
             auto_advance: false,
+            pace: Pace::default(),
             grid_width: 226.,
             maximized: false,
         }

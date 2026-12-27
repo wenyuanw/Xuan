@@ -71,6 +71,21 @@ try {
     Wait-XuanState 'folders=1 count=5 .*stars=0 rejects=0' 'empty local state'
     $window.DropDirectories([string[]]@($first,$second,$first))
     Wait-XuanState 'folders=2 count=10 ' 'two dropped folders, deduplicated'
+    $window.Key(36)
+    $window.Key(83)
+    Wait-XuanState 'pos=[1-9] .*scan=true speed=6' 'native auto paging'
+    $window.Click(645,555)
+    Wait-XuanState 'speed=12' 'change speed in place'
+    $window.Key(27)
+    Wait-XuanState 'scan=false speed=12' 'pause without leaving the viewer'
+    $window.Key(36)
+    $window.Key(83)
+    $null=$window.Send(8,0,0)
+    Wait-XuanState 'scan=false' 'focus loss stops the slideshow'
+    $window.Key(36)
+    $window.Drag(64,701,486,701,0)
+    Wait-XuanState 'pos=4 .*scan=false' 'scrub the fixed filmstrip without recentering'
+    $window.Key(36)
     $window.Click(945,29)
     Wait-XuanState 'modal=Appearance' 'native theme popover'
     $window.Click(900,151)
