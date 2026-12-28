@@ -5,6 +5,74 @@ use crate::{
     style::*,
 };
 
+/// The same selection mark on list rows and photographs. Only the unselected
+/// outline needs a high-contrast backing on top of an image.
+pub enum CheckBox {
+    Normal,
+    Focused,
+    Disabled,
+    Photo,
+}
+
+impl CheckBox {
+    pub fn draw(self, c: &Canvas, r: Rect, checked: bool) {
+        let radius = r.w * 0.24;
+        if checked {
+            c.rounded(r, radius, JADE);
+            c.icon(r, Icon::Check, r.w * 0.74, DARK);
+        } else {
+            let edge = match self {
+                Self::Normal => MUTED,
+                Self::Focused => JADE,
+                Self::Disabled => BORDER,
+                Self::Photo => {
+                    c.rounded(r, radius, alpha(PHOTO_BADGE, 84));
+                    alpha(PHOTO_INK, 234)
+                }
+            };
+            c.outline(r.inset(0.5, 0.5), radius, edge, 1.2);
+        }
+    }
+}
+
+/// A preference applies to the application, a photo selection to the album.
+pub enum Card {
+    Preference,
+    Photo,
+}
+
+impl Card {
+    pub fn draw(self, c: &Canvas, r: Rect, selected: bool, hot: bool) {
+        let (fill, edge) = match self {
+            Self::Preference => (ACCENT_BG, ACCENT),
+            Self::Photo => (TINT, JADE),
+        };
+        c.rounded(
+            r,
+            CARD_RADIUS,
+            if selected {
+                fill
+            } else if hot {
+                RAISED
+            } else {
+                SURFACE
+            },
+        );
+        c.outline(
+            r,
+            CARD_RADIUS,
+            if selected {
+                edge
+            } else if hot {
+                MUTED
+            } else {
+                LINE
+            },
+            if selected { 1.5 } else { 1. },
+        );
+    }
+}
+
 pub struct Switch<'a> {
     row: MenuItem<'a>,
     on: bool,
@@ -36,7 +104,7 @@ impl Component for Switch<'_> {
             match state {
                 State::Disabled => DIM,
                 _ if on => DARK,
-                _ => 0xf5f5f6,
+                _ => PHOTO_INK,
             },
         );
     }
@@ -55,7 +123,11 @@ impl Component for Slider {
     fn draw(self, c: &mut Canvas, r: Rect, state: State) {
         let x = self.scale.position(self.value, r.x, r.w);
         let bar = rect(r.x, r.cy() - 1.25, r.w, 2.5);
-        let color = if state == State::Disabled { DIM } else { JADE };
+        let color = if state == State::Disabled {
+            DIM
+        } else {
+            ACCENT
+        };
         c.rounded(bar, 1.25, LINE);
         if x > r.x {
             c.rounded(rect(bar.x, bar.y, x - r.x, bar.h), 1.25, color);
@@ -75,6 +147,10 @@ pub struct ProgressBar {
 }
 
 impl ProgressBar {
+    pub fn task(done: usize, total: usize) -> Self {
+        Self::new(done as u64, total as u64, LINE, JADE).min_width(4.)
+    }
+
     pub fn new(done: u64, total: u64, track: u32, fill: u32) -> Self {
         Self {
             ratio: done.min(total) as f32 / total.max(1) as f32,

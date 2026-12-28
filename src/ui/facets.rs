@@ -4,13 +4,13 @@ use crate::facets::{FIELDS, PAGE};
 impl Ui<'_> {
     pub(super) fn parameters(&mut self) {
         let r = Dialog::draw(self.c, self.l.window, 640., 454.);
-        let x = r.x + 26.;
+        let x = r.x + DIALOG_INSET;
         self.c
             .icon(rect(x, r.y + 20., 23., 35.), Icon::Search, 19., JADE);
         self.c.text(
             rect(x + 33., r.y + 20., 280., 35.),
             "拍摄参数筛选",
-            19.,
+            DIALOG_TITLE_SIZE,
             true,
             INK,
             Left,
@@ -44,7 +44,7 @@ impl Ui<'_> {
                 Center,
             );
             self.show(
-                rect(r.r() - 160., r.b() - 61., 132., 35.),
+                Dialog::action(r, 132.),
                 Action::Cancel,
                 Button::secondary("后台读取"),
             );
@@ -56,7 +56,7 @@ impl Ui<'_> {
             "全部文件夹"
         };
         self.c.text(
-            rect(x, r.y + 56., r.w - 52., 29.),
+            rect(x, r.y + 56., r.w - 2. * DIALOG_INSET, 29.),
             &format!("{scope}    ·    同项可多选，不同项同时满足。保留已有的标记与星级筛选。"),
             12.5,
             false,
@@ -68,11 +68,7 @@ impl Ui<'_> {
             let cell = rect(x, y + i as f32 * 34., 158., 32.);
             let active = panel.field == i;
             let n = panel.query.choices(i).len();
-            self.show(
-                cell,
-                Action::Field(i),
-                ButtonFace::new(if active { TINT } else { 0 }, HOVER, 6.),
-            );
+            self.show(cell, Action::Field(i), ButtonFace::selection(active));
             self.c.text(
                 rect(x + 7., cell.y, 19., cell.h),
                 &(i + 1).to_string(),
@@ -102,7 +98,7 @@ impl Ui<'_> {
         }
         self.separator(x + 171., y, 271.);
         let ox = x + 185.;
-        let w = r.r() - 26. - ox;
+        let w = r.r() - DIALOG_INSET - ox;
         for (slot, i) in panel.page().enumerate() {
             let (label, n) = &panel.options[i];
             let on = panel.query.choices(panel.field).contains(label);
@@ -110,26 +106,18 @@ impl Ui<'_> {
             self.show(
                 cell,
                 Action::Value(i),
-                ButtonFace::new(
-                    if on {
-                        TINT
-                    } else if i == panel.cursor {
-                        RAISED
-                    } else {
-                        0
-                    },
-                    HOVER,
-                    6.,
-                ),
+                if i == panel.cursor && !on {
+                    ButtonFace::raised()
+                } else {
+                    ButtonFace::selection(on)
+                },
             );
-            let check = rect(ox + 9., cell.y + 8., 16., 16.);
-            if on {
-                self.c.rounded(check, 4., JADE);
-                self.c.icon(check, Icon::Check, 12., DARK);
+            let check = if i == panel.cursor {
+                CheckBox::Focused
             } else {
-                self.c
-                    .outline(check, 4., if i == panel.cursor { JADE } else { DIM }, 1.);
-            }
+                CheckBox::Normal
+            };
+            check.draw(self.c, rect(ox + 9., cell.y + 8., 16., 16.), on);
             self.c.text(
                 rect(ox + 36., cell.y, w - 123., cell.h),
                 if label.is_empty() { "无记录" } else { label },
@@ -179,8 +167,10 @@ impl Ui<'_> {
                 }
             }
         }
-        let b = r.b() - 60.;
-        self.c.fill(rect(x, b - 14., r.w - 52., 1.), LINE);
+        let confirm = Dialog::action(r, 129.);
+        let b = confirm.y;
+        self.c
+            .fill(rect(x, b - 14., r.w - 2. * DIALOG_INSET, 1.), LINE);
         self.show(
             rect(x, b, 92., 36.),
             Action::ResetQuery,
@@ -199,16 +189,15 @@ impl Ui<'_> {
             Left,
         );
         self.show(
-            rect(r.r() - 255., b, 90., 36.),
+            Dialog::before(confirm, 90.),
             Action::Cancel,
             Button::secondary("取消"),
         );
-        let confirm = rect(r.r() - 155., b, 129., 36.);
-        if panel.matches > 0 {
-            self.show(confirm, Action::Confirm, Button::positive("应用    Enter"));
+        let (action, label) = if panel.matches > 0 {
+            (Action::Confirm, "应用    Enter")
         } else {
-            self.c.rounded(confirm, 6., RAISED);
-            self.c.text(confirm, "无匹配照片", 13., true, MUTED, Center);
-        }
+            (Action::None, "无匹配照片")
+        };
+        self.show(confirm, action, Button::primary(label));
     }
 }

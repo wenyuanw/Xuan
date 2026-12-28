@@ -23,7 +23,7 @@ impl App {
             return Effect::None;
         }
         if self.m.modal != Modal::None {
-            if self.m.modal.popover() && !ctrl {
+            if (self.m.modal.popover() || self.m.modal == Modal::Duplicates) && !ctrl {
                 let menu = self.hits.menu(self.m.menu_focus);
                 if matches!(key, VK_UP | VK_DOWN | VK_TAB)
                     || (menu.focused().is_some() && matches!(key, VK_LEFT | VK_RIGHT))
@@ -47,6 +47,9 @@ impl App {
                 return Effect::None;
             }
             self.m.menu_focus = None;
+            if self.m.modal == Modal::Duplicates {
+                return self.duplicate_key(key, ctrl);
+            }
             if key == VK_ESCAPE
                 || (self.m.modal == Modal::Help && matches!(key, VK_F1 | VK_OEM_2 | VK_RETURN))
             {
@@ -307,6 +310,9 @@ impl App {
 
     pub fn mouse_move(&mut self, p: Point) {
         self.update_hover(p);
+        if self.m.modal == Modal::Duplicates && self.m.duplicates.zoomed {
+            self.invalidate();
+        }
         if self.inspecting {
             let left = self.inspect_left;
             let stage = self.m.pane(left).0;
@@ -705,6 +711,10 @@ impl App {
     }
 
     pub fn wheel(&mut self, p: Point, delta: f32, horizontal: bool) {
+        if self.m.modal == Modal::Duplicates {
+            self.duplicate_wheel(p, delta);
+            return;
+        }
         if let Some(job) = &self.study {
             job.defer()
         }

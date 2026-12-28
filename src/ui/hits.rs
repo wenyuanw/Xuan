@@ -34,6 +34,10 @@ impl HitMap {
         }
     }
 
+    pub(super) fn begin_focus(&mut self) {
+        self.menu_start = Some(self.regions.len());
+    }
+
     /// Block background input even if a menu loses its source photo before paint.
     pub(super) fn dismiss_outside(&mut self, window: Rect, keep: impl Fn(&Hit) -> bool) {
         self.regions.retain(keep);

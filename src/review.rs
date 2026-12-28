@@ -109,6 +109,7 @@ pub struct Review {
     empty_anchor: usize,
     folder: Option<(usize, Range<usize>)>,
     pub(crate) revision: u64,
+    pub(crate) edit_generation: u64,
     history: Vec<Edit>,
     pub selection: Selection,
 }
@@ -356,6 +357,13 @@ impl Review {
     }
 
     fn apply(&mut self, id: usize, mark: Mark, stars: u8) {
+        // Explicit cross-folder edits and their undo can touch photos outside
+        // the active view. Its counters only describe that view.
+        if !self.bounds().contains(&id) || !self.scope.includes(id) {
+            self.marks[id] = mark;
+            self.ratings[id] = stars;
+            return;
+        }
         self.rated_only -= usize::from(self.marks[id] == Mark::None && self.ratings[id] > 0);
         self.ratings[id] = stars;
         self.rated_only += usize::from(mark == Mark::None && stars > 0);
@@ -369,12 +377,36 @@ impl Review {
     /// Apply one explicit action to a set of catalog IDs. A batch is always
     /// undone together, including both decisions and star ratings from XMP.
     pub fn edit(&mut self, changes: impl IntoIterator<Item = (usize, Mark, u8)>) -> usize {
+        self.edit_ids(changes, false)
+    }
+
+    /// Only the duplicate review has an explicit folder scope of its own.
+    pub(crate) fn edit_copies(&mut self, ids: &[usize], reject: bool) -> bool {
+        let (before, after) = if reject {
+            (Mark::None, Mark::Reject)
+        } else {
+            (Mark::Reject, Mark::None)
+        };
+        if ids.is_empty()
+            || ids
+                .iter()
+                .any(|&id| self.marks.get(id) != Some(&before) || self.ratings[id] != 0)
+        {
+            return false;
+        }
+        self.edit_ids(ids.iter().map(|&id| (id, after, 0)), true) > 0
+    }
+
+    fn edit_ids(
+        &mut self,
+        changes: impl IntoIterator<Item = (usize, Mark, u8)>,
+        across: bool,
+    ) -> usize {
         let focus = self.anchor().unwrap_or_default();
         let mut values = Vec::new();
         let bounds = self.bounds();
         for (id, mark, stars) in changes {
-            if !bounds.contains(&id)
-                || !self.scope.includes(id)
+            if !across && (!bounds.contains(&id) || !self.scope.includes(id))
                 || stars > 5
                 || (self.marks[id], self.ratings[id]) == (mark, stars)
             {
@@ -385,6 +417,7 @@ impl Review {
         }
         let count = values.len();
         if count > 0 {
+            self.edit_generation = self.edit_generation.wrapping_add(1);
             self.history.push(Edit {
                 values,
                 filter: self.filter,
@@ -491,6 +524,7 @@ impl Review {
         let Some(edit) = self.history.pop() else {
             return false;
         };
+        self.edit_generation = self.edit_generation.wrapping_add(1);
         self.scope = edit.scope;
         self.restrict(edit.folder);
         for (id, old, stars) in edit.values.into_iter().rev() {

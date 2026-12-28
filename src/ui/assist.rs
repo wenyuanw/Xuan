@@ -25,7 +25,7 @@ impl Ui<'_> {
         self.c.text(
             rect(r.x + 45., r.y + 7., 120., 32.),
             "辅助选片",
-            14.,
+            MENU_TITLE_SIZE,
             true,
             INK,
             Left,
@@ -33,7 +33,7 @@ impl Ui<'_> {
         self.show(
             rect(r.r() - 41., r.y + 7., 32., 32.),
             Action::Cancel,
-            IconButton::new(Icon::Close, 15.),
+            IconButton::new(Icon::Close, 16.),
         );
         let n = self.m.catalog.photos.len();
         if progress {
@@ -59,9 +59,7 @@ impl Ui<'_> {
                 Right,
             );
             let track = rect(r.x + 18., r.y + 89., r.w - 36., 5.);
-            ProgressBar::new(done as u64, n as u64, HOVER, JADE)
-                .min_width(4.)
-                .draw(self.c, track);
+            ProgressBar::task(done, n).draw(self.c, track);
             self.c.text(
                 line(107.),
                 "可关闭面板继续选片，翻片时分析会自动让行。",
@@ -88,11 +86,11 @@ impl Ui<'_> {
             self.show(
                 rect(r.r() - 148., b.y, 132., 36.),
                 Action::Cancel,
-                Button::positive("后台分析"),
+                Button::primary("后台分析"),
             );
         } else if let Some(report) = &a.report {
             let clear = rect(r.r() - 146., r.y + 8., 98., 30.);
-            self.show(clear, Action::ClearStudy, ButtonFace::plain(6.));
+            self.show(clear, Action::ClearStudy, ButtonFace::plain());
             self.c
                 .text(clear, "清除结果   R", 12., false, MUTED, Center);
             let n = self.m.review.bounds().len();
@@ -122,11 +120,7 @@ impl Ui<'_> {
                     TEXT
                 };
                 if value > 0 {
-                    self.show(
-                        b,
-                        Action::View(view),
-                        ButtonFace::new(if active { TINT } else { 0 }, HOVER, 6.),
-                    );
+                    self.show(b, Action::View(view), ButtonFace::selection(active));
                 }
                 let key = rect(b.x + 10., b.cy() - 10., 20., 20.);
                 self.c.rounded(key, 4., alpha(MUTED, 27));
@@ -227,7 +221,7 @@ impl Ui<'_> {
             self.show(
                 rect(r.x + 17., r.b() - 54., r.w - 34., 37.),
                 Action::Study,
-                Button::positive("开始分析    Enter"),
+                Button::primary("开始分析    Enter"),
             );
         }
     }
@@ -246,22 +240,22 @@ impl Ui<'_> {
                 .iter()
                 .filter(|i| self.m.review.bounds().contains(i))
                 .count();
-            (format!("{} 张", count(n)), 0xedfff9)
+            (format!("{} 张", count(n)), PHOTO_INK)
         } else if report.quality(id).is_some_and(|q| q.portrait.closed) {
-            ("疑似闭眼".into(), 0xffc482)
+            ("疑似闭眼".into(), PHOTO_AMBER)
         } else if report.preferred(id) {
-            ("推荐".into(), 0x9ff2ce)
+            ("推荐".into(), PHOTO_JADE)
         } else if let Some(q) = report.quality(id) {
             if q.soft() {
-                ("偏软".into(), 0xffc482)
+                ("偏软".into(), PHOTO_AMBER)
             } else if q.dark() {
-                ("偏暗".into(), 0xffc482)
+                ("偏暗".into(), PHOTO_AMBER)
             } else if q.bright() {
-                ("偏亮".into(), 0xffc482)
+                ("偏亮".into(), PHOTO_AMBER)
             } else if report.group(self.m.review.view()).is_some()
                 && let Some(s) = q.sharpness
             {
-                (format!("清晰 {s}"), 0xf6f6f6)
+                (format!("清晰 {s}"), PHOTO_INK)
             } else {
                 return;
             }
@@ -289,11 +283,11 @@ impl Ui<'_> {
         );
         self.c.rounded(
             b,
-            5.,
+            PHOTO_BADGE_RADIUS,
             if cover.is_some() {
-                0xe11d4f40
+                PHOTO_GROUP
             } else {
-                0xd0181a1c
+                PHOTO_BADGE
             },
         );
         let mut text = b;

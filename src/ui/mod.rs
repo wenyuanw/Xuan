@@ -14,6 +14,7 @@ mod chrome;
 mod compare;
 mod components;
 mod dialog;
+mod duplicates;
 mod facets;
 mod filters;
 mod gallery;
@@ -39,11 +40,19 @@ pub fn draw(c: &mut Canvas, m: &Model) -> windows::core::Result<Vec<Hit>> {
 pub fn draw_into(c: &mut Canvas, m: &Model, hits: &mut HitMap) -> windows::core::Result<()> {
     hits.clear();
     hits.regions.reserve(96);
-    c.prepare_view(
-        if m.grid { None } else { m.image() },
-        m.reference_image(),
-        m.grid,
-    );
+    if m.modal == Modal::Duplicates && m.duplicates.ready {
+        let current = m
+            .duplicates
+            .group()
+            .and_then(|g| m.loader.best(m.key(g.keep, Level::Fast)));
+        c.prepare_view(current, None, false);
+    } else {
+        c.prepare_view(
+            if m.grid { None } else { m.image() },
+            m.reference_image(),
+            m.grid,
+        );
+    }
     c.begin(
         if m.full { 0x000000 } else { STAGE },
         Palette::for_view(m.light, m.full),
@@ -71,6 +80,14 @@ struct Ui<'a> {
 
 impl Ui<'_> {
     fn render(&mut self) {
+        if self.m.modal == Modal::Duplicates && self.m.duplicates.ready {
+            self.duplicate_panel();
+            if let Some(focus) = self.hits.menu(self.m.menu_focus).focused() {
+                self.c
+                    .outline(focus.rect.inset(1., 1.), CONTROL_RADIUS, ACCENT, 1.5);
+            }
+            return;
+        }
         if !self.m.full {
             self.header();
         }
@@ -162,7 +179,8 @@ impl Ui<'_> {
             }
             self.dialog();
             if let Some(focus) = self.hits.menu(self.m.menu_focus).focused() {
-                self.c.outline(focus.rect.inset(1., 1.), 6., ACCENT, 1.5);
+                self.c
+                    .outline(focus.rect.inset(1., 1.), CONTROL_RADIUS, ACCENT, 1.5);
             }
         } else {
             if let Some((message, _)) = &self.m.toast {
@@ -201,6 +219,20 @@ impl Ui<'_> {
         }
         widget.draw(self.c, r, state);
     }
+
+    fn tabs<const N: usize>(&mut self, bounds: Rect, items: [(Action, bool, TabContent<'_>); N]) {
+        let row = Tab::row(self.c, bounds, N, self.m.dpi);
+        for ((face, target), (action, selected, content)) in row.zip(items) {
+            let tab = Tab {
+                target,
+                selected,
+                tinted: action == Action::Compare,
+                content,
+            };
+            self.show(face, action, tab);
+        }
+    }
+
     fn separator(&self, x: f32, y: f32, h: f32) {
         self.c.fill(rect(x.round(), y, h.min(1.), h), LINE);
     }
@@ -227,28 +259,10 @@ impl Ui<'_> {
             Center,
         );
         let open = rect(x - 83., center + 56., 166., 42.);
-        self.show(open, Action::Open, ButtonFace::new(INK, TEXT, 9.));
-        self.c.icon(
-            rect(open.x + 20., open.y, 22., open.h),
-            Icon::Folder,
-            18.,
-            DARK,
-        );
-        self.c.text(
-            rect(open.x + 52., open.y, 102., open.h),
-            "打开文件夹",
-            14.,
-            true,
-            DARK,
-            Left,
-        );
-        self.c.text(
-            rect(x - 100., center + 108., 200., 23.),
-            "Ctrl + O",
-            12.,
-            false,
-            MUTED,
-            Center,
+        self.show(
+            open,
+            Action::Open,
+            Button::primary("打开文件夹").icon(Icon::Folder),
         );
     }
 
@@ -256,7 +270,7 @@ impl Ui<'_> {
         let x = self.l.window.cx() + self.m.sidebar_width() * 0.5;
         let y = self.l.window.cy();
         self.c
-            .rounded(rect(x - 32., y - 96., 64., 64.), 17., 0x292620);
+            .rounded(rect(x - 32., y - 96., 64., 64.), 17., ACCENT_BG);
         self.c
             .icon(rect(x - 32., y - 96., 64., 64.), icon, 32., ACCENT);
         self.c.text(

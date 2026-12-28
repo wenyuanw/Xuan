@@ -311,7 +311,13 @@ fn client(hwnd: HWND, l: LPARAM, screen: bool) -> Point {
 }
 fn nonclient(hwnd: HWND, p: Point) -> u32 {
     with(|app| {
-        if app.m.full || app.m.busy.is_some() || app.m.modal != xuan::model::Modal::None {
+        if app.m.full
+            || app.m.busy.is_some()
+            || !matches!(
+                app.m.modal,
+                xuan::model::Modal::None | xuan::model::Modal::Duplicates
+            )
+        {
             return HTCLIENT;
         }
         if !unsafe { IsZoomed(hwnd) }.as_bool() {
@@ -771,7 +777,7 @@ impl Diagnostics {
         } else {
             String::new()
         };
-        let row = format!(
+        let mut row = format!(
             "state folders={} count={} grid={} selected={} stars={} rejects={} pos={} theme={:?} light={} loading={} busy={} modal={:?} scan={} speed={} compare={} pin={:?} link={} split={:.0} zoom={:.2} left={:.2} filter={:?} todo={} order={:?} desc={} indexed={} rewind={} recent={} item={:?} grid_hits={} grid_ready={} rating={} min_rating={} xmp={:?} inspecting={} paused={} measured={:?} view={:?} swept={} advance={} cache={} usage={:?} jpg={} raw={:?} full={} scope={:?} examined={} width={:.0} grid_y={:.0} strip_x={:.0} scrolling={scrolling} tiles={targets}",
             m.catalog.folders.len(),
             m.review.len(),
@@ -827,6 +833,16 @@ impl Diagnostics {
             m.grid_offset,
             m.strip_offset
         );
+        if m.modal == xuan::model::Modal::Duplicates {
+            let d = &m.duplicates;
+            row.push_str(&format!(
+                " duplicates={:?}/{:?} groups={} checked={}",
+                d.pane,
+                d.overlay,
+                d.groups.len(),
+                d.groups.iter().filter(|g| g.selected).count()
+            ));
+        }
         if row != self.2 {
             if let Some(file) = self.1.as_mut() {
                 file.write(row.clone());

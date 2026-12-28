@@ -50,6 +50,40 @@ Invoke-XuanBenchmark $PSScriptRoot $Binary {
         $handle.Resize(1200,760)
         Wait-CullingState 'folders=1 count=36 grid=false' "open pass $pass"
         if($pass -eq 1){
+            # The last two generated files are identical, including their full
+            # bitmap headers. Exercise exact copies separately from previews.
+            $handle.Click(900,29)
+            Wait-CullingState 'modal=Organize ' 'organize before exact comparison'
+            $handle.Click(850,262)
+            Wait-CullingState 'duplicates=Single/Setup' 'choose exact comparison scope'
+            $handle.Key(13)
+            Wait-CullingState 'rejects=0 .*duplicates=Single/None groups=1 ' 'one exact group without any automatic mark'
+            $handle.Key(90)
+            Wait-CullingState 'duplicates=Single/Preview' 'inspect duplicate preview'
+            $handle.Key(27)
+            Wait-CullingState 'duplicates=Single/None' 'return from enlarged preview'
+            $handle.Click(1020,540)
+            Wait-CullingState 'rejects=1 .*duplicates=Complete/None' 'mark one redundant copy'
+            $handle.Click(1080,738)
+            Wait-CullingState 'rejects=1 .*duplicates=Marked/None' 'review only this run of rejected duplicates'
+            $handle.Click(903,740)
+            Wait-CullingState 'rejects=0 .*duplicates=Single/None' 'undo exact mark'
+            $handle.Click(658,29)
+            Wait-CullingState 'duplicates=Bulk/None' 'batch duplicate review'
+            $handle.Click(26,132)
+            Wait-CullingState 'checked=1' 'select duplicate groups'
+            $handle.Click(1110,688)
+            Wait-CullingState 'rejects=0 .*duplicates=Bulk/Confirm' 'batch review before changes'
+            $handle.Key(27)
+            Wait-CullingState 'rejects=0 .*duplicates=Bulk/None .*checked=1' 'cancel and preserve batch selection'
+            $handle.Click(1110,688)
+            Wait-CullingState 'rejects=0 .*duplicates=Bulk/Confirm' 'review batch again'
+            $handle.Click(764,477)
+            Wait-CullingState 'rejects=1 .*duplicates=Complete/None' 'confirm duplicate batch'
+            $handle.Click(903,740)
+            Wait-CullingState 'rejects=0 .*duplicates=Bulk/None' 'undo whole duplicate batch'
+            $handle.Key(27)
+            Wait-CullingState 'rejects=0 pos=0 .*modal=None ' 'return to original album position'
             $handle.Key(83)
             Wait-CullingState 'pos=(?:[7-9]|1\d) .*scan=true speed=12' 'playback'
             [void]$handle.Send(0x100,8,1)

@@ -2,6 +2,7 @@
 pub mod analysis;
 pub mod catalog;
 pub mod decode;
+pub mod duplicates;
 pub mod facets;
 pub mod files;
 pub mod geometry;

@@ -4,10 +4,23 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/components-dark.png">
-  <img src="images/components-light.png" alt="Xuan 按钮、图标、工具提示、整理菜单、开关、滑杆、进度条和删除确认框" width="1000">
+  <img src="images/components-light.png" alt="Xuan 按钮、图标、菜单、开关、滑杆、进度条、确认框、分段切换和照片选择卡片" width="1000">
 </picture>
 
 这张图由应用实际使用的组件离屏绘制。预览只参与测试，不需要相册。
+
+## 统一的视觉规则
+
+颜色和尺寸集中在 [style.rs](../src/style.rs)。下表的尺寸均为逻辑像素。
+
+| 场景 | 规则 |
+| --- | --- |
+| 操作按钮 | 每组突出一个橙色主操作。取消和返回用中性次按钮，确认删除用红色。禁用按钮保留轮廓范围，跳过鼠标和键盘操作。 |
+| 工具和选择 | 已打开的工具和偏好设置使用橙色。相册内容的选中项、勾选框和对照使用绿色。保留与待删标记各自沿用橙色和红色。 |
+| 鼠标与键盘 | 悬停与按下时保持选中底色，键盘焦点使用独立描边。分段切换使用 `Ui::tabs`，相邻按钮留 4 像素间距，点击区域连续。 |
+| 标题和圆角 | 按钮文字 13，菜单标题 14，对话框标题 18。控件、卡片、浮层和对话框的圆角依次为 6、8、12、14。 |
+| 对话框 | 使用 `Dialog::heading` 和 `Dialog::action` 对齐左右边缘，内边距 24。底部按钮高 36，用 `Dialog::before` 保持 10 像素间距。 |
+| 照片上的标记 | 缩略图的文字徽标使用固定深色底和浅色字，避免随主题变化降低在照片上的可读性。 |
 
 ## 从一个按钮开始
 
@@ -31,7 +44,9 @@ fn folder_tools(&mut self, bounds: Rect) {
 
 | 需求 | 组件 | 已有用法 |
 | --- | --- | --- |
-| 按钮、图标、带自定义内容的按钮 | [Button、IconButton、ButtonFace](../src/ui/components/button.rs) | [顶栏与模式切换](../src/ui/chrome.rs) |
+| 按钮、图标、带自定义内容的按钮 | [Button、IconButton、ButtonFace](../src/ui/components/button.rs) | [顶栏](../src/ui/chrome.rs) |
+| 分段切换 | [Tab、TabContent](../src/ui/components/tabs.rs) | [浏览模式](../src/ui/chrome.rs) · [重复照片](../src/ui/duplicates.rs) · [筛选与排序](../src/ui/filters.rs) · [文件范围](../src/ui/dialog.rs) |
+| 卡片和勾选框 | [Card、CheckBox](../src/ui/components/controls.rs) | [网格选择](../src/ui/sheet.rs) · [拍摄参数](../src/ui/facets.rs) · [检测范围](../src/ui/duplicates.rs) · [外观](../src/ui/settings.rs) |
 | 弹出菜单、命令和快捷键 | [Popover、MenuItem](../src/ui/components/menu.rs) · [Menu](../src/ui/hits.rs) | [文件夹](../src/ui/menus.rs) · [整理](../src/ui/filters.rs) |
 | 模态确认、悬停说明、操作反馈 | [Dialog、Tooltip、Toast](../src/ui/components/overlay.rs) | [回收站确认](../src/ui/dialog.rs) · [视图入口](../src/ui/mod.rs) |
 | 开关、数值和进度 | [Switch、Slider、ProgressBar](../src/ui/components/controls.rs) | [设置](../src/ui/settings.rs) · [缩略图尺寸](../src/ui/sheet.rs) · [本机分析](../src/ui/assist.rs) |
@@ -61,6 +76,6 @@ try {
 }
 ```
 
-检查 `target\component-preview\light.png` 和 `dark.png`。常规测试会在 100%、125%、200% 缩放下验证两套颜色，仅设置上述变量时才会导出 100% 的 PNG。另有独立测试检查可用文字按钮在默认、悬停和按下状态下的对比度。字体光栅化随设备而变，像素断言只采样纯色区域。
+检查 `target\component-preview\light.png` 和 `dark.png`。常规测试会在 100%、125%、150%、200% 缩放下验证两套颜色，仅设置上述变量时才会导出 100% 的 PNG。另有独立测试检查可用文字按钮在默认、悬停和按下状态下的对比度。字体光栅化随设备而变，像素断言只采样纯色区域。
 
 新增组件时，在 [components/mod.rs](../src/ui/components/mod.rs) 内部导出类型，在[预览](../src/ui/components/preview.rs)中补充典型状态，再运行[布局与原生交互检查](DEVELOPMENT.md#测试与性能复测)。

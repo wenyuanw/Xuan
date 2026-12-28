@@ -8,14 +8,16 @@ mod menu;
 mod overlay;
 #[cfg(test)]
 mod preview;
+mod tabs;
 
 use crate::{geometry::Rect, paint::Canvas};
 pub use animation::Animation;
 pub(super) use button::{Button, ButtonFace, IconButton};
-pub(super) use controls::{ProgressBar, Slider, Switch};
+pub(super) use controls::{Card, CheckBox, ProgressBar, Slider, Switch};
 pub(super) use layout::{Column, Row, Stack};
 pub(super) use menu::{MenuItem, Popover};
 pub(super) use overlay::{Dialog, Toast, Tooltip, estimated};
+pub(super) use tabs::{Tab, TabContent};
 
 /// The view binds an action and supplies input state. Components only draw,
 /// so they cannot change the active photo, write files or run application jobs.

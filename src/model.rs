@@ -15,6 +15,7 @@ use std::{
 mod assist;
 pub use assist::Assistance;
 mod compare;
+pub mod duplicates;
 pub use compare::{Comparison, Pin};
 
 const FIT_LIMIT_PX: f32 = 3150.;
@@ -138,6 +139,7 @@ pub enum Modal {
     Arrange,
     Sort,
     Organize,
+    Duplicates,
     Context,
     Delete {
         target: Target,
@@ -204,6 +206,7 @@ pub enum Action {
     OpenPhoto,
     ShowGrid,
     Organize,
+    Duplicates(duplicates::Command),
     ToggleGrid,
     ToggleInfo,
     ToggleStrip,
@@ -293,7 +296,18 @@ impl Action {
             Deselect => "取消选择  ·  Esc",
             OpenPhoto => "单张看图  ·  Enter",
             ShowGrid => "网格选片  ·  G",
-            Organize => "整理当前列表  ·  导出、同步和清理",
+            Organize => "整理  ·  检测重复照片、导出、同步和清理",
+            Duplicates(c) => {
+                use duplicates::Command as C;
+                match c {
+                    C::Help => "检测规则与快捷键",
+                    C::Theme => "切换深浅色  ·  L",
+                    C::Preview => "放大预览  ·  Z",
+                    C::SelectAll => "全选所有页中可处理的组  ·  Ctrl + A",
+                    C::Keep(_) | C::ToggleFolder(_) | C::Prefer(Some(_)) => "查看路径",
+                    _ => "",
+                }
+            }
             Arrange => "筛选与排序  ·  O",
             Sort => "排序",
             ResetFilters => "清除筛选并恢复文件夹顺序",
@@ -423,6 +437,7 @@ pub struct Model {
     pub catalog: Arc<Catalog>,
     pub review: Review,
     pub assist: Assistance,
+    pub duplicates: duplicates::Duplicates,
     pub shots: Vec<crate::metadata::Info>,
     pub index_progress: Arc<std::sync::atomic::AtomicUsize>,
     pub parameters: Option<crate::facets::Panel>,
@@ -483,6 +498,7 @@ impl Model {
             index_progress: Default::default(),
             parameters: None,
             assist: Assistance::default(),
+            duplicates: Default::default(),
             loader: Loader::new(wakeup),
             size: pt(1280., 800.),
             dpi: 1.,
@@ -552,6 +568,7 @@ impl Model {
         self.shots.clear();
         self.parameters = None;
         self.assist = Assistance::default();
+        self.duplicates = Default::default();
         self.recent = Recent::default();
         self.loading = false;
         self.jpg = prefer_jpg;
@@ -1077,6 +1094,10 @@ impl Model {
 
     // Highest priority first. Work is based on visible/adjacent indices only.
     pub fn request(&mut self, refine: bool) {
+        if self.modal == Modal::Duplicates && self.duplicates.ready {
+            self.request_duplicates();
+            return;
+        }
         self.refined = refine;
         if refine {
             self.paging.steps = 0;

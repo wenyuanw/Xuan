@@ -28,7 +28,7 @@ impl Ui<'_> {
                     "加载全尺寸…"
                 };
                 let r = rect(area.r() - 147., area.b() - 44., 128., 27.);
-                self.c.rounded(r, 6., 0xc21b1b20);
+                self.c.rounded(r, CONTROL_RADIUS, alpha(FLOATING, 238));
                 self.c.text(r, msg, 12., false, TEXT, Center);
             }
         } else if self
@@ -91,11 +91,7 @@ impl Ui<'_> {
         if left {
             let linked = self.m.pair.linked;
             let link = rect(end - 31., cy - 15., 31., 30.);
-            self.show(
-                link,
-                Action::Link,
-                ButtonFace::new(if linked { TINT } else { 0 }, HOVER, 6.),
-            );
+            self.show(link, Action::Link, ButtonFace::selection(linked));
             self.c.icon(
                 link,
                 if linked { Icon::Link } else { Icon::Unlink },
@@ -111,7 +107,7 @@ impl Ui<'_> {
         } else {
             let width = if compact { 31. } else { 92. };
             let btn = rect(end - width, cy - 14., width, 28.);
-            self.show(btn, Action::Pin, ButtonFace::new(TINT, HOVER, 6.));
+            self.show(btn, Action::Pin, ButtonFace::selection(true));
             self.c
                 .icon(rect(btn.x, btn.y, 31., 28.), Icon::Pin, 16., JADE);
             if !compact {
@@ -136,7 +132,7 @@ impl Ui<'_> {
         if self.m.review.view().inside_group() && end - x > 139. {
             let btn = rect(end - 80., cy - 13., 74., 26.);
             let act = Action::ChooseMember(left);
-            self.show(btn, act, ButtonFace::new(TINT, HOVER, 5.));
+            self.show(btn, act, ButtonFace::selection(true));
             self.c.text(
                 btn,
                 if left { "选定左图" } else { "选定右图" },

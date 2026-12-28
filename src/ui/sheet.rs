@@ -14,27 +14,17 @@ impl Ui<'_> {
         let sort = rect(scale.x - 166., r.y + 6., 115., 32.);
         self.separator(scale.x - 42., r.cy() - 9., 18.);
         let order = self.m.prefs.order;
-        self.show(
-            sort,
-            Action::Sort,
-            ButtonFace::new(
-                if self.m.modal == Modal::Sort {
-                    RAISED
-                } else {
-                    0
-                },
-                HOVER,
-                6.,
-            ),
-        );
+        let sorting = self.m.modal == Modal::Sort;
+        let sort_ink = if sorting { ACCENT } else { TEXT };
+        self.show(sort, Action::Sort, ButtonFace::toggle(sorting));
         self.c
-            .icon(rect(sort.x, sort.y, 31., sort.h), Icon::Sort, 16., TEXT);
+            .icon(rect(sort.x, sort.y, 31., sort.h), Icon::Sort, 16., sort_ink);
         self.c.text(
             rect(sort.x + 31., sort.y, 66., sort.h),
             order.by.label(),
             12.5,
             false,
-            TEXT,
+            sort_ink,
             Left,
         );
         self.c.icon(
@@ -45,7 +35,7 @@ impl Ui<'_> {
                 Icon::Up
             },
             12.,
-            MUTED,
+            if sorting { ACCENT } else { MUTED },
         );
         let all = rect(sort.x - 85., sort.y, 79., sort.h);
         let checked = rev.len() == rev.selection.len() && !rev.is_empty();
@@ -57,7 +47,7 @@ impl Ui<'_> {
                 } else {
                     Action::SelectAll
                 },
-                ButtonFace::plain(6.),
+                ButtonFace::plain(),
             );
         }
         self.c.text(
@@ -100,11 +90,7 @@ impl Ui<'_> {
                 (estimated(title, 12.) + 42.).min(all.x - x - 5.),
                 26.,
             );
-            self.show(
-                chip,
-                Action::ResetFilters,
-                ButtonFace::new(ACCENT_BG, HOVER, 6.),
-            );
+            self.show(chip, Action::ResetFilters, ButtonFace::toggle(true));
             self.c.text(
                 rect(chip.x + 10., chip.y, chip.w - 31., chip.h),
                 title,
@@ -148,11 +134,7 @@ impl Ui<'_> {
         cnt: usize,
         on: bool,
     ) {
-        self.show(
-            row,
-            action,
-            ButtonFace::new(if on { TINT } else { 0 }, if on { TINT } else { HOVER }, 6.),
-        );
+        self.show(row, action, ButtonFace::selection(on));
         let ink = if on { JADE } else { TEXT };
         let sym = match action {
             Action::Filter(Filter::Picks) => ACCENT,
@@ -291,7 +273,7 @@ impl Ui<'_> {
         let width = if pair { 640. } else { 604. };
         let r = rect(view.cx() - width * 0.5, view.b() - 71., width, 54.);
         self.hit(r, Action::None);
-        Popover::selection_bar(self.c, r);
+        Popover::draw(self.c, r);
         let y = r.cy() - 17.;
         self.c.text(
             rect(r.x + 12., r.y, 94., r.h),
@@ -358,7 +340,7 @@ impl Ui<'_> {
             ),
         ] {
             let b = rect(x, y, 66., 34.);
-            self.show(b, a, ButtonFace::new(if active { bg } else { 0 }, bg, 6.));
+            self.show(b, a, ButtonFace::mark(active, bg));
             let fg = if active || self.hot(a) || matches!(a, Action::Delete(_)) {
                 tint
             } else {
@@ -376,7 +358,7 @@ impl Ui<'_> {
         self.show(
             rect(r.r() - 42., y, 32., 34.),
             Action::Deselect,
-            IconButton::new(Icon::Close, 15.),
+            IconButton::new(Icon::Close, 16.),
         );
     }
 
@@ -399,21 +381,7 @@ impl Ui<'_> {
                 || self.hot(Action::TileCheck(pos))
                 || self.hot(Action::TilePick(pos));
             self.hit(card.intersection(view), action);
-            self.c.rounded(card.shift(0., 1.5), 6., alpha(0x101917, 15));
-            self.c
-                .rounded(card, 6., if selected { TINT } else { SURFACE });
-            self.c.outline(
-                card,
-                6.,
-                if selected {
-                    JADE
-                } else if hot || focus {
-                    DIM
-                } else {
-                    LINE
-                },
-                if selected { 1.8 } else { 1. / self.m.dpi },
-            );
+            Card::Photo.draw(self.c, card, selected, hot || focus);
             let k = self.m.key(id, level);
             if let Some((key, f)) = self.m.loader.thumbnail(k) {
                 let (iw, ih) = f.oriented();
@@ -439,19 +407,19 @@ impl Ui<'_> {
             let rating = self.m.review.ratings[id];
             if rating > 0 && r.w >= 72. && r.h >= 50. {
                 let badge = Stack(r.inset(6., 6.)).bottom_left(33., 18.);
-                self.c.rounded(badge, 4., 0xc61b1a18);
+                self.c.rounded(badge, PHOTO_BADGE_RADIUS, PHOTO_BADGE);
                 self.c.icon(
                     rect(badge.x + 3., badge.y, 13., 18.),
                     Icon::Starred,
                     12.,
-                    0xffcf7d,
+                    PHOTO_AMBER,
                 );
                 self.c.text(
                     rect(badge.x + 16., badge.y, 14., 18.),
                     &rating.to_string(),
                     11.,
                     true,
-                    0xffedd4,
+                    PHOTO_INK,
                     Center,
                 );
             }
@@ -464,17 +432,7 @@ impl Ui<'_> {
                 check.inset(-4., -4.).intersection(view),
                 Action::TileCheck(pos),
             );
-            self.c
-                .rounded(check, 5., if selected { JADE } else { 0x4d0c1011 });
-            self.c.outline(
-                check.inset(0.5, 0.5),
-                4.5,
-                if selected { JADE } else { 0xeafefefe },
-                1.,
-            );
-            if selected {
-                self.c.icon(check, Icon::Check, wh * 0.72, DARK)
-            }
+            CheckBox::Photo.draw(self.c, check, selected);
             let badge = if small {
                 overlay.bottom_right(wh, wh)
             } else {
@@ -490,7 +448,7 @@ impl Ui<'_> {
             }
             if hot || mark != Mark::None || self.m.pressed == Action::TilePick(pos) {
                 if mark != Mark::Reject {
-                    self.c.rounded(badge, 5., 0xcc151617);
+                    self.c.rounded(badge, PHOTO_BADGE_RADIUS, PHOTO_BADGE);
                     self.c.icon(
                         badge,
                         if mark == Mark::Pick {
@@ -500,9 +458,9 @@ impl Ui<'_> {
                         },
                         wh * 0.72,
                         if mark == Mark::Pick || self.hot(Action::TilePick(pos)) {
-                            0xffcb72
+                            PHOTO_AMBER
                         } else {
-                            0xfefefe
+                            PHOTO_INK
                         },
                     );
                 } else {

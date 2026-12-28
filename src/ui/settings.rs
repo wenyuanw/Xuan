@@ -4,25 +4,14 @@ use crate::thumbnails::LIMIT;
 impl Ui<'_> {
     pub(super) fn appearance(&mut self) {
         let r = self.popover(self.m.menu_pos.x - 163., BAR - 3., 326., 159.);
-        let head = rect(r.x + 18., r.y + 7., r.w - 36., 32.);
-        self.c.text(head, "外观", 14., true, INK, Left);
-        self.c.text(head, "L", 12., false, MUTED, Right);
+        Popover::heading(self.c, r, "外观", "L");
         let mut cards = Row::new(rect(r.x + 13., r.y + 46., r.w - 26., 99.), 6.);
         for theme in [Theme::Light, Theme::Dark, Theme::System] {
             let card = cards.take(96.);
             let selected = self.m.prefs.theme == theme;
             let a = Action::SetTheme(theme);
-            self.show(
-                card,
-                a,
-                ButtonFace::new(if selected { ACCENT_BG } else { 0 }, RAISED, 8.),
-            );
-            self.c.outline(
-                card,
-                8.,
-                if selected { ACCENT } else { LINE },
-                if selected { 1.5 } else { 1. },
-            );
+            self.hit(card, a);
+            Card::Preference.draw(self.c, card, selected, self.hot(a));
             let preview = rect(card.x + 6., card.y + 6., card.w - 12., 59.);
             self.theme_sample(preview, theme == Theme::Light);
             if theme == Theme::System {
@@ -100,11 +89,11 @@ impl Ui<'_> {
         let r = self.popover(self.m.menu_pos.x - 302., BAR - 3., 328., 339.);
         let section = |dy| rect(r.x + 18., r.y + dy, r.w - 36., 24.);
         let row = |dy| rect(r.x + 8., r.y + dy, r.w - 16., 36.);
-        self.c.text(section(12.), "设置", 14., true, INK, Left);
+        Popover::heading(self.c, r, "设置", "");
         self.show(
             rect(r.r() - 41., r.y + 8., 32., 32.),
             Action::Cancel,
-            IconButton::new(Icon::Close, 15.),
+            IconButton::new(Icon::Close, 16.),
         );
         self.c.text(section(44.), "选片", 12., true, MUTED, Left);
         self.show(
@@ -122,7 +111,7 @@ impl Ui<'_> {
             Switch::new(Icon::Grid, "缓存网格缩略图", "", cache),
         );
         let card = rect(r.x + 16., r.y + 187., r.w - 32., 90.);
-        self.c.rounded(card, 8., RAISED);
+        self.c.rounded(card, CARD_RADIUS, RAISED);
         let line = rect(card.x + 13., card.y + 7., card.w - 26., 26.);
         self.c.text(line, "本机缓存", 12.5, true, TEXT, Left);
         let usage = match self.m.cache_bytes {
@@ -151,7 +140,7 @@ impl Ui<'_> {
         );
         let link = rect(line.r() - 86., note.y - 2., 91., 30.);
         if n > 0 {
-            self.show(link, Action::ClearCache, ButtonFace::plain(5.));
+            self.show(link, Action::ClearCache, ButtonFace::plain());
         }
         self.c.text(
             link,
@@ -172,9 +161,15 @@ impl Ui<'_> {
 
     pub(super) fn confirm_clear_cache(&mut self) {
         let r = Dialog::draw(self.c, self.l.window, 438., 208.);
-        let line = rect(r.x + 26., r.y + 21., r.w - 52., 32.);
-        self.c
-            .text(line, "清理本机缩略图缓存？", 18., true, INK, Left);
+        let line = Dialog::heading(r);
+        self.c.text(
+            line,
+            "清理本机缩略图缓存？",
+            DIALOG_TITLE_SIZE,
+            true,
+            INK,
+            Left,
+        );
         let size = bytes(self.m.cache_bytes.unwrap_or_default());
         self.c.text(
             line.shift(0., 42.),
@@ -192,15 +187,12 @@ impl Ui<'_> {
             MUTED,
             Left,
         );
+        let confirm = Dialog::action(r, 106.);
         self.show(
-            rect(r.r() - 223., r.b() - 59., 84., 35.),
+            Dialog::before(confirm, 90.),
             Action::Cancel,
             Button::secondary("取消"),
         );
-        self.show(
-            rect(r.r() - 128., r.b() - 59., 102., 35.),
-            Action::Confirm,
-            Button::primary("清理缓存"),
-        );
+        self.show(confirm, Action::Confirm, Button::primary("清理缓存"));
     }
 }

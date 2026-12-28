@@ -21,6 +21,7 @@ use xuan::{
 };
 
 mod assist;
+mod duplicates;
 mod facets;
 mod input;
 mod playback;
@@ -42,6 +43,7 @@ const INDEX: usize = 13;
 const RECENT: usize = 14;
 const SIDECARS: usize = 15;
 const STUDY: usize = 16;
+const DUPLICATES: usize = 17;
 
 #[derive(Default)]
 pub enum Effect {
@@ -69,6 +71,7 @@ pub struct App {
     indexer: Option<xuan::task::Task<Vec<xuan::metadata::Info>>>,
     xmp: Option<xuan::task::Task<xuan::xmp::Plan>>,
     study: Option<assist::Sweep>,
+    duplicates: Option<duplicates::Job>,
     dirty: bool,
     save_enabled: bool,
     closing: bool,
@@ -130,6 +133,7 @@ impl App {
             indexer: None,
             xmp: None,
             study: None,
+            duplicates: None,
             dirty: false,
             save_enabled: true,
             closing: false,
@@ -225,6 +229,7 @@ impl App {
             || matches!(
                 self.m.modal,
                 Modal::Delete { .. }
+                    | Modal::Duplicates
                     | Modal::Export { .. }
                     | Modal::Sidecars
                     | Modal::ReadStars
@@ -303,6 +308,8 @@ impl App {
                     match result {
                         Ok(album) => {
                             self.stop_study();
+                            self.duplicates = None;
+                            self.cancel_timer(DUPLICATES);
                             self.grid_click = None;
                             self.indexer = None;
                             self.save_enabled = album.save_enabled;
@@ -392,6 +399,12 @@ impl App {
     }
     pub fn ready(&mut self) {
         let keys = self.m.loader.receive();
+        if self.m.modal == Modal::Duplicates && self.m.duplicates.ready {
+            if !keys.is_empty() {
+                self.invalidate();
+            }
+            return;
+        }
         if keys.is_empty() {
             self.preload_when_idle();
             return;
@@ -926,6 +939,8 @@ impl App {
             ) {
                 return Effect::None;
             }
+        } else if self.m.modal == Modal::Duplicates {
+            return self.duplicate_action(a);
         } else if self.m.modal == Modal::Parameters {
             return self.edit_parameters(a);
         } else if self.m.modal != Modal::None {
@@ -979,6 +994,14 @@ impl App {
             return Effect::None;
         }
         match a {
+            Action::Duplicates(xuan::model::duplicates::Command::Open) => {
+                if !self.m.catalog.photos.is_empty() {
+                    self.m.duplicates.enter(&self.m.catalog, &self.m.review);
+                    self.m.modal = Modal::Duplicates;
+                    self.m.request(false);
+                    self.hits.clear();
+                }
+            }
             Action::Quit => return self.close(),
             Action::Minimize => return Effect::Minimize,
             Action::Maximize => return Effect::Maximize,
@@ -1420,6 +1443,7 @@ impl App {
             INDEX => self.poll_index(),
             SIDECARS => self.poll_sidecars(),
             STUDY => self.poll_study(),
+            DUPLICATES => self.poll_duplicates(),
             RECENT if self.m.recent.open => {
                 if matches!(self.m.hover, Action::Recall(_) | Action::DismissRecent)
                     || self.m.pressed != Action::None

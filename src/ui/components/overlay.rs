@@ -1,6 +1,6 @@
 //! Non-interactive surfaces. Actions belong to the controls drawn inside
 //! them; hints and notifications never add a hit region.
-use super::Canvas;
+use super::{Canvas, Stack};
 use crate::{
     geometry::{Rect, rect},
     paint::Align::Center,
@@ -13,10 +13,22 @@ impl Dialog {
     pub fn draw(c: &Canvas, window: Rect, width: f32, height: f32) -> Rect {
         let r = window.centered(width, height);
         c.fill(window, SCRIM);
-        c.rounded(r.shift(0., 10.).inset(-3., -4.), 18., SHADOW);
-        c.rounded(r, 14., FLOATING);
-        c.outline(r, 14., BORDER, 1.);
+        c.rounded(r.shift(0., 10.).inset(-3., -4.), DIALOG_RADIUS + 4., SHADOW);
+        c.rounded(r, DIALOG_RADIUS, FLOATING);
+        c.outline(r, DIALOG_RADIUS, BORDER, 1.);
         r
+    }
+
+    pub fn heading(r: Rect) -> Rect {
+        rect(r.x + DIALOG_INSET, r.y + 20., r.w - 2. * DIALOG_INSET, 32.)
+    }
+
+    pub fn action(r: Rect, width: f32) -> Rect {
+        Stack(r.inset(DIALOG_INSET, DIALOG_INSET)).bottom_right(width, ACTION_HEIGHT)
+    }
+
+    pub fn before(next: Rect, width: f32) -> Rect {
+        rect(next.x - ACTION_GAP - width, next.y, width, next.h)
     }
 }
 
@@ -31,6 +43,11 @@ pub fn estimated(text: &str, size: f32) -> f32 {
 pub struct Tooltip;
 
 impl Tooltip {
+    pub fn panel(c: &Canvas, r: Rect) {
+        c.rounded(r, CONTROL_RADIUS, alpha(ACTIVE_TAB, 250));
+        c.outline(r, CONTROL_RADIUS, HAIRLINE, 1.);
+    }
+
     fn bounds(area: Rect, anchor: Rect, text: &str) -> Rect {
         let margin = 8.;
         let w = (estimated(text, 12.) + 28.).min((area.w - 2. * margin).max(0.));
@@ -52,8 +69,7 @@ impl Tooltip {
 
     pub fn draw(c: &mut Canvas, area: Rect, anchor: Rect, text: &str) {
         let tip = Self::bounds(area, anchor, text);
-        c.rounded(tip, 6., alpha(ACTIVE_TAB, 250));
-        c.outline(tip, 6., HAIRLINE, 1.);
+        Self::panel(c, tip);
         c.text(tip, text, 12., false, INK, Center);
     }
 }
@@ -71,8 +87,8 @@ impl Toast {
 
     pub fn draw(c: &mut Canvas, window: Rect, stage: Rect, text: &str) {
         let r = Self::bounds(window, stage, text);
-        c.rounded(r, 9., 0xf226272b);
-        c.outline(r, 9., HAIRLINE, 1.);
+        c.rounded(r, CARD_RADIUS, alpha(FLOATING, 246));
+        c.outline(r, CARD_RADIUS, HAIRLINE, 1.);
         c.text(r.inset(10., 0.), text, 13., false, INK, Center);
     }
 }

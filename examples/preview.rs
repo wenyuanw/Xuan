@@ -20,6 +20,20 @@ use xuan::{
     store::Preferences,
     ui,
 };
+
+// Adjacent tabs divide the visual gap between their click targets. Disabled
+// options must leave their own space inert instead of selecting a neighbour.
+fn check_tabs(hits: &[Hit], actions: &[Action]) {
+    // The sort menu also uses SetOrder in the list above the tabs.
+    let first = hits.iter().rfind(|h| h.action == actions[0]).unwrap().rect;
+    for (i, &action) in actions.iter().enumerate() {
+        let left = first.x + i as f32 * first.w;
+        for x in [left + 0.5, left + first.w - 0.5] {
+            assert_eq!(ui::hit_at(hits, pt(x, first.cy())), action);
+        }
+    }
+}
+
 // Test actual D2D hit boxes at all chrome breakpoints. In this mode no
 // screenshots are saved, including when the input is a real camera folder.
 fn check_controls(hits: &[Hit], m: &Model) {
@@ -51,6 +65,10 @@ fn check_controls(hits: &[Hit], m: &Model) {
             "missing {action:?}"
         );
     }
+    check_tabs(
+        hits,
+        &[Action::OpenPhoto, Action::Compare, Action::ShowGrid],
+    );
     for a in [
         Action::ToggleFull,
         Action::PaceMenu,
@@ -182,6 +200,14 @@ fn layout_sweep(wic: &IWICImagingFactory, m: &mut Model) -> Result<()> {
             Modal::Organize,
             Modal::Arrange,
             Modal::Sort,
+            Modal::Export {
+                target: Target::Current,
+                scope: Scope::Raw,
+            },
+            Modal::Delete {
+                target: Target::Current,
+                scope: Scope::Jpeg,
+            },
             Modal::Parameters,
             Modal::Assist,
             Modal::Appearance,
@@ -198,6 +224,47 @@ fn layout_sweep(wic: &IWICImagingFactory, m: &mut Model) -> Result<()> {
             m.modal = modal;
             ui::draw_into(&mut canvas, m, &mut map)?;
             let hits = map.regions();
+            match modal {
+                Modal::Arrange => check_tabs(
+                    hits,
+                    &[
+                        Filter::All,
+                        Filter::Picks,
+                        Filter::Rejects,
+                        Filter::Unmarked,
+                    ]
+                    .map(Action::Filter),
+                ),
+                Modal::Sort => check_tabs(
+                    hits,
+                    &[false, true].map(|descending| {
+                        Action::SetOrder(xuan::order::Order {
+                            descending,
+                            ..m.prefs.order
+                        })
+                    }),
+                ),
+                Modal::Export { .. } | Modal::Delete { .. } => {
+                    let [_, raw, jpg] = m.file_plan().available;
+                    check_tabs(
+                        hits,
+                        &[
+                            Action::Choose(Scope::All),
+                            if raw > 0 {
+                                Action::Choose(Scope::Raw)
+                            } else {
+                                Action::None
+                            },
+                            if jpg > 0 {
+                                Action::Choose(Scope::Jpeg)
+                            } else {
+                                Action::None
+                            },
+                        ],
+                    );
+                }
+                _ => {}
+            }
             let menu = map.menu(None);
             if modal.popover() {
                 let first = menu.step(false).expect("first focusable menu control");
@@ -331,7 +398,15 @@ fn main() -> Result<()> {
             if m.learn_dimensions(&updates) && m.grid {
                 m.settle_grid();
             }
-            let done = if m.review.is_empty() {
+            let done = if m.modal == Modal::Duplicates && m.duplicates.ready {
+                let d = &m.duplicates;
+                d.group().is_none_or(|g| {
+                    let key = m.key(g.keep, Level::Fast);
+                    (d.pane == xuan::model::duplicates::Pane::Bulk || m.loader.cached(key))
+                        && m.duplicate_strip()
+                            .all(|i| m.loader.cached(m.key(d.groups[i].keep, Level::Strip)))
+                })
+            } else if m.review.is_empty() {
                 true
             } else if m.grid {
                 m.grid_layout().range(m.review.len()).all(|i| {
@@ -400,6 +475,41 @@ fn main() -> Result<()> {
         );
         Ok(())
     };
+    if env::var_os("XUAN_PREVIEW_DUPLICATES").is_some() && m.review.len() >= 2 {
+        use xuan::model::duplicates::{Overlay, Pane};
+        m.duplicates.enter(&m.catalog, &m.review);
+        m.modal = Modal::Duplicates;
+        shot(&mut m, "duplicate-scope", 980, 620, 1.)?;
+        let album = m.catalog.clone();
+        let ids = m
+            .duplicates
+            .candidates(&album, &m.review)
+            .collect::<Vec<_>>();
+        let job = xuan::task::Task::spawn("preview-exact-copies", move |gate| {
+            xuan::duplicates::scan(&album, &ids, gate, &Default::default())
+        })?;
+        let report = loop {
+            match job.poll() {
+                Ok(result) => break result?,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    thread::sleep(Duration::from_millis(20))
+                }
+                Err(e) => panic!("{e}"),
+            }
+        };
+        m.duplicates.install(&m.catalog, &m.review, report);
+        shot(&mut m, "duplicate-review", 1200, 760, 1.)?;
+        m.light = !m.light;
+        shot(&mut m, "duplicate-small", 1025, 663, 1.25)?;
+        m.duplicates.pane = Pane::Bulk;
+        for g in &mut m.duplicates.groups {
+            g.selected = g.extras() > 0;
+        }
+        shot(&mut m, "duplicate-bulk", 1200, 760, 1.)?;
+        m.duplicates.overlay = Overlay::Confirm;
+        shot(&mut m, "duplicate-confirm", 820, 530, 1.)?;
+        return Ok(());
+    }
     if env::var_os("XUAN_PREVIEW_MENUS").is_some() && m.review.len() >= 2 {
         m.prefs.theme = if m.light {
             xuan::store::Theme::Light

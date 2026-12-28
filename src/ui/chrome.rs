@@ -1,6 +1,49 @@
 use super::*;
 
 impl Ui<'_> {
+    pub(super) fn window_controls(&mut self, r: Rect) -> f32 {
+        let w = r.w;
+        let compact = w < 1090.;
+        let cy = r.cy();
+        let sys = if compact { 39. } else { 45. };
+        let sx = w - sys * 3.;
+        for (i, (a, ico)) in [
+            (Action::Minimize, Icon::Minimize),
+            (
+                Action::Maximize,
+                if self.m.prefs.maximized {
+                    Icon::Restore
+                } else {
+                    Icon::Maximize
+                },
+            ),
+            (Action::Quit, Icon::Close),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let b = rect(sx + i as f32 * sys, 0., sys, r.h - 1.);
+            self.show(
+                b,
+                a,
+                ButtonFace::new(0, if i == 2 { WINDOW_CLOSE } else { HOVER }, 0.),
+            );
+            self.c.icon(
+                b,
+                ico,
+                16.,
+                if i == 2 && self.hot(a) {
+                    PHOTO_INK
+                } else if self.hot(a) {
+                    INK
+                } else {
+                    TEXT
+                },
+            );
+        }
+        self.separator(sx - 9., cy - 10., 20.);
+        sx
+    }
     // Keep the centre independent of the path length and the system buttons.
     pub(super) fn header(&mut self) {
         let r = self.l.header;
@@ -33,52 +76,18 @@ impl Ui<'_> {
             (Action::Compare, Icon::Compare, "对照", self.m.comparing()),
             (Action::ShowGrid, Icon::Grid, "网格", self.m.grid),
         ];
-        let labels = !compact;
-        let tw = if labels { 78. } else { 42. };
+        let tw = if compact { 42. } else { 78. };
         let tabs = r.centered(tw * modes.len() as f32 + 6., 36.);
-        self.c.rounded(tabs, 9., WELL);
-        let mut row = Row::new(tabs.inset(3., 3.), 0.);
-        for (action, icon, title, on) in modes {
-            let cell = row.take(tw);
-            if on {
-                self.hit(cell, action);
-                self.c.rounded(
-                    cell,
-                    6.,
-                    if action == Action::Compare {
-                        TINT
-                    } else {
-                        ACTIVE_TAB
-                    },
-                );
-                self.c.outline(cell, 6., alpha(INK, 12), 1.);
-            } else {
-                self.show(cell, action, ButtonFace::new(0, RAISED, 6.));
-            }
-            let fg = if on && action == Action::Compare {
-                JADE
-            } else if on || self.hot(action) {
-                INK
-            } else {
-                MUTED
-            };
-            let ico = if labels {
-                rect(cell.x + 12., cell.y, 19., cell.h)
-            } else {
-                cell
-            };
-            self.c.icon(ico, icon, 16., fg);
-            if labels {
-                self.c.text(
-                    rect(cell.x + 37., cell.y, 34., cell.h),
-                    title,
-                    12.5,
+        self.tabs(
+            tabs,
+            modes.map(|(action, icon, label, on)| {
+                (
+                    action,
                     on,
-                    fg,
-                    Left,
-                );
-            }
-        }
+                    TabContent::Icon(icon, label, (!compact).then_some(12.5)),
+                )
+            }),
+        );
         let view = self.m.review.view();
         let in_group = view.inside_group();
         let choose = in_group && !self.m.comparing() && !self.m.review.is_empty();
@@ -89,7 +98,9 @@ impl Ui<'_> {
         let extra = if choose { 36. } else { 0. } + if in_group { 36. } else { 0. };
         let available = tabs.x - start - filter_width - extra - 16.;
         let fw = (estimated(&name, 13.) + 54.).clamp(72., available.max(72.));
-        let folder = rect(start, cy - 17., fw, 34.);
+        let folders_open = matches!(self.m.modal, Modal::Folders(_));
+        let folder_ink = if folders_open { ACCENT } else { MUTED };
+        let folder = rect(start, cy - 16., fw, 32.);
         self.show(
             folder,
             if active {
@@ -97,35 +108,27 @@ impl Ui<'_> {
             } else {
                 Action::Open
             },
-            ButtonFace::new(
-                if matches!(self.m.modal, Modal::Folders(_)) {
-                    RAISED
-                } else {
-                    0
-                },
-                RAISED,
-                7.,
-            ),
+            ButtonFace::toggle(folders_open),
         );
         self.c.icon(
-            rect(folder.x + 5., folder.y, 18., 34.),
+            rect(folder.x + 5., folder.y, 18., folder.h),
             Icon::Folder,
             17.,
-            MUTED,
+            folder_ink,
         );
         self.c.text(
-            rect(folder.x + 31., folder.y, folder.w - 54., 34.),
+            rect(folder.x + 31., folder.y, folder.w - 54., folder.h),
             &name,
             13.,
             true,
-            INK,
+            if folders_open { ACCENT } else { INK },
             Left,
         );
         self.c.icon(
-            rect(folder.r() - 20., folder.y, 16., 34.),
+            rect(folder.r() - 20., folder.y, 16., folder.h),
             Icon::Down,
             13.,
-            MUTED,
+            folder_ink,
         );
         let filter = rect(folder.r() + 7., cy - 16., filter_width, 32.);
         let on = count > 0
@@ -134,11 +137,7 @@ impl Ui<'_> {
                 Modal::Arrange | Modal::Sort | Modal::Parameters
             );
         let fg = if on { ACCENT } else { TEXT };
-        self.show(
-            filter,
-            Action::Arrange,
-            ButtonFace::new(if on { ACCENT_BG } else { 0 }, HOVER, 7.),
-        );
+        self.show(filter, Action::Arrange, ButtonFace::toggle(on));
         self.c.icon(
             rect(filter.x + 7., filter.y, 21., 32.),
             Icon::Sliders,
@@ -170,43 +169,7 @@ impl Ui<'_> {
                 );
             }
         }
-        let sys = if compact { 39. } else { 45. };
-        let sx = w - sys * 3.;
-        for (i, (a, ico)) in [
-            (Action::Minimize, Icon::Minimize),
-            (
-                Action::Maximize,
-                if self.m.prefs.maximized {
-                    Icon::Restore
-                } else {
-                    Icon::Maximize
-                },
-            ),
-            (Action::Quit, Icon::Close),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let b = rect(sx + i as f32 * sys, 0., sys, r.h - 1.);
-            self.show(
-                b,
-                a,
-                ButtonFace::new(0, if i == 2 { 0xc42b36 } else { HOVER }, 0.),
-            );
-            self.c.icon(
-                b,
-                ico,
-                16.,
-                if i == 2 && self.hot(a) {
-                    0xfefefe
-                } else if self.hot(a) {
-                    INK
-                } else {
-                    TEXT
-                },
-            );
-        }
-        self.separator(sx - 9., cy - 10., 20.);
+        let sx = self.window_controls(r);
         let step = if compact { 34. } else { 39. };
         let settings = rect(sx - 19. - step, cy - 16., 32., 32.);
         self.show(
@@ -232,11 +195,7 @@ impl Ui<'_> {
         );
         let on = self.m.modal == Modal::Organize;
         let fg = if on { ACCENT } else { TEXT };
-        self.show(
-            organize,
-            Action::Organize,
-            ButtonFace::new(if on { ACCENT_BG } else { 0 }, HOVER, 7.),
-        );
+        self.show(organize, Action::Organize, ButtonFace::toggle(on));
         self.c.icon(
             rect(organize.x, organize.y, 32., 32.),
             Icon::Organize,
@@ -272,11 +231,7 @@ impl Ui<'_> {
         };
         let btn = rect(organize.x - width - 5., cy - 16., width, 32.);
         let fg = if on { ACCENT } else { TEXT };
-        self.show(
-            btn,
-            Action::Assist,
-            ButtonFace::new(if on { ACCENT_BG } else { 0 }, HOVER, 7.),
-        );
+        self.show(btn, Action::Assist, ButtonFace::toggle(on));
         self.c
             .icon(rect(btn.x, btn.y, 32., 32.), Icon::Spark, 18., fg);
         if width > 32. {

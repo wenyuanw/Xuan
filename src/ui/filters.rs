@@ -21,24 +21,17 @@ impl Ui<'_> {
         let r = self.filter_panel(320. + extra);
         let left = r.x + 16.;
         let width = r.w - 32.;
-        self.c.text(
-            rect(left, r.y + 8., 180., 32.),
-            "筛选与排序",
-            14.,
-            true,
-            INK,
-            Left,
-        );
+        Popover::heading(self.c, r, "筛选与排序", "");
         let reset = rect(r.r() - 70., r.y + 9., 58., 30.);
         if self.m.active_filters() != 0 || order != Order::default() {
-            self.show(reset, Action::ResetFilters, ButtonFace::plain(6.));
+            self.show(reset, Action::ResetFilters, ButtonFace::plain());
             self.c.text(reset, "重置", 12.5, true, ACCENT, Center);
         } else {
             self.c.text(reset, "重置", 12.5, false, DIM, Center);
         }
         if result {
             let tag = rect(left, r.y + 45., width, 31.);
-            self.show(tag, Action::ClearResult, ButtonFace::new(TINT, HOVER, 6.));
+            self.show(tag, Action::ClearResult, ButtonFace::selection(true));
             self.c
                 .icon(rect(tag.x + 6., tag.y, 21., tag.h), Icon::Spark, 16., JADE);
             self.c.text(
@@ -57,41 +50,22 @@ impl Ui<'_> {
             );
         }
         let y = r.y + 49. + extra;
-        let mut states = Row::new(rect(left, y, width, 58.), 6.);
-        for (flag, title, n) in [
+        let states = [
             (Filter::All, "全部", review.total()),
             (Filter::Picks, "保留", review.picks),
             (Filter::Rejects, "待删", review.rejects),
             (Filter::Unmarked, "未处理", review.unmarked()),
-        ] {
-            let b = states.take(69.);
-            let active = review.filter == flag;
-            let fg = if active { ACCENT } else { INK };
-            self.show(
-                b,
-                Action::Filter(flag),
-                ButtonFace::new(if active { ACCENT_BG } else { RAISED }, HOVER, 8.),
-            );
-            if active {
-                self.c.outline(b, 8., alpha(ACCENT, 136), 1.);
-            }
-            self.c.text(
-                rect(b.x, b.y + 5., b.w, 24.),
-                &count(n),
-                14.,
-                true,
-                fg,
-                Center,
-            );
-            self.c.text(
-                rect(b.x, b.y + 28., b.w, 24.),
-                title,
-                12.,
-                false,
-                if active { ACCENT } else { MUTED },
-                Center,
-            );
-        }
+        ];
+        self.tabs(
+            rect(left, y, width, 58.),
+            states.map(|(flag, label, n)| {
+                (
+                    Action::Filter(flag),
+                    review.filter == flag,
+                    TabContent::Count(label, count(n)),
+                )
+            }),
+        );
         let row = rect(left, y + 69., width, 33.);
         self.c.text(row, "最低星级", 12.5, true, TEXT, Left);
         let min = review.min_rating;
@@ -102,7 +76,7 @@ impl Ui<'_> {
         };
         for i in 1..=5u8 {
             let b = rect(row.x + 94. + (i - 1) as f32 * 28., row.y, 28., row.h);
-            self.show(b, Action::MinRating(i), ButtonFace::plain(5.));
+            self.show(b, Action::MinRating(i), ButtonFace::plain());
             let on = i <= preview;
             self.c.icon(
                 b,
@@ -112,11 +86,7 @@ impl Ui<'_> {
             );
         }
         let any = rect(row.r() - 52., row.y + 2., 52., 29.);
-        self.show(
-            any,
-            Action::MinRating(0),
-            ButtonFace::new(if min == 0 { ACCENT_BG } else { 0 }, HOVER, 6.),
-        );
+        self.show(any, Action::MinRating(0), ButtonFace::toggle(min == 0));
         self.c.text(
             any,
             "不限",
@@ -178,13 +148,13 @@ impl Ui<'_> {
         let r = self.filter_panel(353.);
         let order = self.m.prefs.order;
         let head = rect(r.x + 8., r.y + 8., 92., 34.);
-        self.show(head, Action::Arrange, ButtonFace::plain(6.));
+        self.show(head, Action::Arrange, ButtonFace::plain());
         self.c
             .icon(rect(head.x, head.y, 28., 34.), Icon::Prev, 15., TEXT);
         self.c.text(
             rect(head.x + 32., head.y, 55., 34.),
             "排序",
-            14.,
+            MENU_TITLE_SIZE,
             true,
             INK,
             Left,
@@ -192,7 +162,7 @@ impl Ui<'_> {
         self.show(
             rect(r.r() - 42., head.y, 32., 32.),
             Action::Cancel,
-            IconButton::new(Icon::Close, 15.),
+            IconButton::new(Icon::Close, 16.),
         );
         let mut options = Column::new(rect(r.x + 9., r.y + 49., r.w - 18., r.h - 116.), 2.);
         for by in [
@@ -209,53 +179,32 @@ impl Ui<'_> {
                 by,
                 descending: order.descending || by == Sort::Rating && !active,
             };
+            let loading =
+                by == Sort::Taken && active && self.m.shots.len() != self.m.catalog.photos.len();
             self.show(
                 b,
                 Action::SetOrder(next),
-                ButtonFace::new(if active { ACCENT_BG } else { 0 }, HOVER, 7.),
+                MenuItem::choice(by.label(), active, if loading { "正在读取…" } else { "" }),
             );
-            self.c.text(
-                b.inset(13., 0.),
-                by.label(),
-                13.,
-                active,
-                if active { ACCENT } else { TEXT },
-                Left,
-            );
-            if active {
-                self.c
-                    .icon(rect(b.r() - 37., b.y, 28., b.h), Icon::Check, 16., ACCENT);
-            }
-            if by == Sort::Taken && active && self.m.shots.len() != self.m.catalog.photos.len() {
-                self.c.text(
-                    rect(b.x + 113., b.y, 144., b.h),
-                    "正在读取…",
-                    12.,
-                    false,
-                    MUTED,
-                    Right,
-                );
-            }
         }
         self.c
             .fill(rect(r.x + 16., r.b() - 67., r.w - 32., 1.), LINE);
         let group = rect(r.x + 15., r.b() - 53., r.w - 30., 38.);
-        self.c.rounded(group, 8., WELL);
-        let mut directions = Row::new(group.inset(3., 3.), 0.);
-        for (descending, label) in [(false, "升序"), (true, "降序")] {
-            let on = descending == order.descending;
-            let cell = directions.take((group.w - 6.) * 0.5);
-            self.show(
-                cell,
-                Action::SetOrder(Order {
-                    descending,
-                    ..order
-                }),
-                ButtonFace::new(if on { ACTIVE_TAB } else { 0 }, HOVER, 6.),
-            );
-            self.c
-                .text(cell, label, 12.5, on, if on { INK } else { MUTED }, Center);
-        }
+        self.tabs(
+            group,
+            [(false, Icon::Up, "升序"), (true, Icon::Down, "降序")].map(
+                |(descending, icon, label)| {
+                    (
+                        Action::SetOrder(Order {
+                            descending,
+                            ..order
+                        }),
+                        descending == order.descending,
+                        TabContent::Icon(icon, label, Some(12.5)),
+                    )
+                },
+            ),
+        );
     }
 
     pub(super) fn organize(&mut self) {
@@ -265,17 +214,13 @@ impl Ui<'_> {
             self.m.menu_pos.x - 196.,
             BAR - 3.,
             302.,
-            if selected { 250. } else { 226. },
+            if selected { 295. } else { 271. },
         );
-        let header = rect(r.x + 17., r.y + 9., r.w - 34., 32.);
-        self.c.text(header, "整理选片结果", 14., true, INK, Left);
-        self.c.text(
-            header,
+        Popover::heading(
+            self.c,
+            r,
+            "整理选片结果",
             &format!("当前列表 · {} 张", count(rev.len())),
-            12.,
-            false,
-            MUTED,
-            Right,
         );
         let picks = rev.ids_marked(Mark::Pick).count();
         let rejects = rev.ids_marked(Mark::Reject).count();
@@ -314,11 +259,22 @@ impl Ui<'_> {
                 MenuItem::new(ico, label, &format!("{} 张", count(n)), fg),
             );
         }
-        let note = rect(r.x + 18., r.y + 185., r.w - 36., 26.);
+        self.c
+            .fill(rect(r.x + 16., r.y + 183., r.w - 32., 1.), LINE);
+        self.show(
+            rect(r.x + 8., r.y + 189., r.w - 16., 38.),
+            if self.m.catalog.photos.is_empty() {
+                Action::None
+            } else {
+                Action::Duplicates(crate::model::duplicates::Command::Open)
+            },
+            MenuItem::new(Icon::Copy, "检测重复照片…", "选择文件夹", TEXT),
+        );
+        let note = rect(r.x + 18., r.y + 230., r.w - 36., 26.);
         if selected {
             self.c.text(
                 note,
-                "按当前列表处理。仅操作所选照片时，",
+                "检测单独选择范围。仅操作所选照片时，",
                 12.,
                 false,
                 MUTED,
@@ -335,7 +291,7 @@ impl Ui<'_> {
         } else {
             self.c.text(
                 note,
-                "仅处理当前列表，执行前可核对范围。",
+                "检测可跨文件夹，其余操作按当前列表处理。",
                 12.,
                 false,
                 MUTED,

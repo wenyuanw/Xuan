@@ -1,5 +1,5 @@
 use super::{Canvas, Component, Rect, State};
-use crate::{icons::Icon, paint::Align::Center, style::*};
+use crate::{geometry::rect, icons::Icon, paint::Align::Center, style::*};
 
 /// The common background for buttons and compound controls such as tabs.
 #[derive(Clone, Copy)]
@@ -18,20 +18,42 @@ impl ButtonFace {
         }
     }
 
-    pub const fn plain(radius: f32) -> Self {
-        Self::new(0, HOVER, radius)
+    pub const fn plain() -> Self {
+        Self::new(0, HOVER, CONTROL_RADIUS)
+    }
+
+    pub const fn raised() -> Self {
+        Self::new(RAISED, HOVER, CONTROL_RADIUS)
+    }
+
+    pub fn overlay() -> Self {
+        Self::new(alpha(FLOATING, 238), HOVER, CONTROL_RADIUS)
+    }
+
+    /// Orange for an open tool or preference, jade for selected content.
+    pub const fn toggle(on: bool) -> Self {
+        Self::new(if on { ACCENT_BG } else { 0 }, HOVER, CONTROL_RADIUS)
+    }
+
+    pub const fn selection(on: bool) -> Self {
+        Self::new(if on { TINT } else { 0 }, HOVER, CONTROL_RADIUS)
+    }
+
+    pub const fn mark(on: bool, tint: u32) -> Self {
+        Self::new(if on { tint } else { 0 }, HOVER, CONTROL_RADIUS)
     }
 
     fn fill(self, state: State) -> u32 {
         match state {
             State::Disabled => 0,
+            // Selection must survive hover/press, including when an open
+            // menu shares its trigger's action. Feedback is drawn on top.
+            _ if matches!(self.base, ACCENT_BG | TINT | DANGER_BG) => self.base,
             // Filled actions use inverse text, so a neutral press background
             // would make their labels disappear in both palettes.
             State::Pressed => match self.base {
                 ACCENT => ACCENT_PRESSED,
-                JADE => JADE_PRESSED,
                 DANGER => DANGER_PRESSED,
-                INK => MUTED,
                 _ => PRESSED,
             },
             State::Hovered => self.hover,
@@ -46,6 +68,18 @@ impl Component for ButtonFace {
         if color != 0 {
             c.rounded(r, self.radius, color);
         }
+        let tint = match self.base {
+            ACCENT_BG => ACCENT,
+            TINT => JADE,
+            DANGER_BG => DANGER,
+            _ => return,
+        };
+        let opacity = match state {
+            State::Hovered => 17,
+            State::Pressed => 31,
+            _ => return,
+        };
+        c.rounded(r, self.radius, alpha(tint, opacity));
     }
 }
 
@@ -53,21 +87,27 @@ pub struct Button<'a> {
     label: &'a str,
     face: ButtonFace,
     ink: u32,
+    icon: Option<Icon>,
 }
 
 impl<'a> Button<'a> {
-    pub fn new(label: &'a str, base: u32, ink: u32) -> Self {
+    fn new(label: &'a str, base: u32, ink: u32) -> Self {
         let over = match base {
             ACCENT => ACCENT_HOVER,
-            JADE => JADE_HOVER,
             DANGER => DANGER_HOVER,
             _ => HOVER,
         };
         Self {
             label,
-            face: ButtonFace::new(base, over, 7.),
+            face: ButtonFace::new(base, over, CONTROL_RADIUS),
             ink,
+            icon: None,
         }
+    }
+
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     pub fn primary(label: &'a str) -> Self {
@@ -76,8 +116,8 @@ impl<'a> Button<'a> {
     pub fn secondary(label: &'a str) -> Self {
         Self::new(label, RAISED, TEXT)
     }
-    pub fn positive(label: &'a str) -> Self {
-        Self::new(label, JADE, DARK)
+    pub fn danger(label: &'a str) -> Self {
+        Self::new(label, DANGER, DARK)
     }
     pub fn quiet(label: &'a str) -> Self {
         Self::new(label, 0, MUTED)
@@ -94,8 +134,23 @@ impl<'a> Button<'a> {
 
 impl Component for Button<'_> {
     fn draw(self, c: &mut Canvas, r: Rect, state: State) {
-        self.face.draw(c, r, state);
-        c.text(r, self.label, 13., true, self.label_color(state), Center);
+        if state == State::Disabled && self.face.base != 0 {
+            c.rounded(r, CONTROL_RADIUS, alpha(MUTED, 24));
+        } else {
+            self.face.draw(c, r, state);
+        }
+        if self.face.base == RAISED && state != State::Disabled {
+            c.outline(r.inset(0.5, 0.5), CONTROL_RADIUS, alpha(INK, 20), 1.);
+        }
+        let ink = self.label_color(state);
+        let mut label = r;
+        if let Some(icon) = self.icon {
+            let width = super::estimated(self.label, LABEL_SIZE) + 26.;
+            c.icon(rect(r.cx() - width * 0.5, r.y, 18., r.h), icon, 18., ink);
+            label.x += 26.;
+            label.w -= 26.;
+        }
+        c.text(label, self.label, LABEL_SIZE, true, ink, Center);
     }
 }
 
@@ -121,7 +176,7 @@ impl IconButton {
 
 impl Component for IconButton {
     fn draw(self, c: &mut Canvas, r: Rect, state: State) {
-        ButtonFace::new(if self.selected { ACCENT_BG } else { 0 }, HOVER, 7.).draw(c, r, state);
+        ButtonFace::toggle(self.selected).draw(c, r, state);
         let color = match state {
             State::Disabled => DIM,
             _ if self.selected => ACCENT,
@@ -143,10 +198,21 @@ mod tests {
         assert_eq!(face.fill(State::Hovered), ACCENT_HOVER);
         assert_eq!(face.fill(State::Pressed), ACCENT_PRESSED);
         assert_eq!(face.fill(State::Disabled), 0);
-        let danger = Button::new("删除", DANGER, DARK).face;
+        let danger = Button::danger("删除").face;
         assert_eq!(danger.fill(State::Hovered), DANGER_HOVER);
-        assert_eq!(ButtonFace::plain(6.).fill(State::Idle), 0);
-        assert_eq!(ButtonFace::plain(6.).fill(State::Pressed), PRESSED);
+        assert_eq!(ButtonFace::plain().fill(State::Idle), 0);
+        assert_eq!(ButtonFace::plain().fill(State::Pressed), PRESSED);
+    }
+
+    #[test]
+    fn selected_controls_keep_their_identity_during_pointer_feedback() {
+        for state in [State::Idle, State::Hovered, State::Pressed] {
+            assert_eq!(ButtonFace::toggle(true).fill(state), ACCENT_BG);
+            assert_eq!(ButtonFace::selection(true).fill(state), TINT);
+            assert_eq!(ButtonFace::mark(true, DANGER_BG).fill(state), DANGER_BG);
+        }
+        assert_eq!(ButtonFace::selection(false).fill(State::Hovered), HOVER);
+        assert_eq!(ButtonFace::selection(true).fill(State::Disabled), 0);
     }
 
     fn luminance(rgb: u32) -> f64 {
@@ -167,15 +233,8 @@ mod tests {
             for button in [
                 Button::primary("open"),
                 Button::secondary("cancel"),
-                Button::positive("keep"),
-                Button::new("remove", DANGER, DARK),
-                Button::new("apply", TINT, JADE),
+                Button::danger("remove"),
                 Button::quiet("later"),
-                Button {
-                    label: "welcome",
-                    face: ButtonFace::new(INK, TEXT, 9.),
-                    ink: DARK,
-                },
             ] {
                 for state in [State::Idle, State::Hovered, State::Pressed] {
                     let bg = button.face.fill(state);

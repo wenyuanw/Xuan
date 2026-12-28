@@ -36,8 +36,6 @@ impl Ui<'_> {
         let page = n.min(5);
         let x = if self.l.window.w < 910. { 55. } else { 67. };
         let r = self.popover(x, BAR - 3., 406., 209. + page as f32 * 49.);
-        let head = rect(r.x + 17., r.y + 9., r.w - 34., 30.);
-        self.c.text(head, "文件夹", 14., true, INK, Left);
         let range = if n > page {
             format!(
                 "{}–{} / {}   ·   滚轮翻页",
@@ -48,12 +46,9 @@ impl Ui<'_> {
         } else {
             format!("{} 个", n)
         };
-        self.c.text(head, &range, 12., false, MUTED, Right);
+        Popover::heading(self.c, r, "文件夹", &range);
         let all = rect(r.x + 8., r.y + 44., r.w - 16., 36.);
         let global = self.m.review.folder().is_none();
-        if global {
-            self.c.rounded(all, 6., TINT);
-        }
         self.show(
             all,
             Action::Folder(None),
@@ -62,7 +57,8 @@ impl Ui<'_> {
                 "全部文件夹",
                 &format!("{} 张", count(self.m.catalog.photos.len())),
                 if global { JADE } else { TEXT },
-            ),
+            )
+            .selected(global),
         );
         let mut rows = Column::new(rect(all.x, r.y + 85., all.w, r.h - 201.), 2.);
         for (i, dir) in dirs.iter().enumerate().skip(start).take(page) {
@@ -72,7 +68,7 @@ impl Ui<'_> {
             self.show(
                 main,
                 Action::Folder(Some(i)),
-                ButtonFace::new(if selected { TINT } else { 0 }, HOVER, 7.),
+                ButtonFace::selection(selected),
             );
             self.c.icon(
                 rect(main.x + 8., main.y, 24., main.h),
@@ -125,7 +121,7 @@ impl Ui<'_> {
             if n > 1 {
                 let a = Action::RemoveFolder(i);
                 let b = rect(row.r() - 44., row.cy() - 15., 44., 30.);
-                self.show(b, a, ButtonFace::plain(6.));
+                self.show(b, a, ButtonFace::plain());
                 self.c.text(
                     b,
                     "移出",
@@ -170,14 +166,7 @@ impl Ui<'_> {
             260.,
             height,
         );
-        self.c.text(
-            rect(r.x + 17., r.y + 8., r.w - 34., 30.),
-            &format!("已选 {} 张照片", count(n)),
-            13.5,
-            true,
-            INK,
-            Left,
-        );
+        Popover::heading(self.c, r, &format!("已选 {} 张照片", count(n)), "");
         let mut row = rect(r.x + 8., r.y + 43., r.w - 16., 36.);
         if n == 1 {
             self.show(

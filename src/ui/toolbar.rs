@@ -18,10 +18,15 @@ impl Ui<'_> {
         .into_iter()
         .enumerate()
         {
-            let cell = rect(group.x + 112. + i as f32 * (bw + 4.), group.y, bw, group.h);
+            let cell = rect(
+                group.x + 112. + i as f32 * (bw + CONTROL_GAP),
+                group.y,
+                bw,
+                group.h,
+            );
             let on = self.m.review.current_mark() == mark;
             let a = Action::Mark(mark);
-            self.show(cell, a, ButtonFace::new(if on { bg } else { 0 }, bg, 7.));
+            self.show(cell, a, ButtonFace::mark(on, bg));
             let fg = if on || self.hot(a) { ink } else { TEXT };
             self.c.icon(
                 rect(cell.x + 9., cell.y, 17., cell.h),
@@ -66,11 +71,7 @@ impl Ui<'_> {
             (estimated(file.name(), 13.) + 48.).clamp(73., (end - left - aw - iw - 10.).max(73.));
         let name = rect(left, r.cy() - 16., name_w, 32.);
         let on = self.m.modal == Modal::Sources;
-        self.show(
-            name,
-            Action::Sources,
-            ButtonFace::new(if on { RAISED } else { 0 }, HOVER, 6.),
-        );
+        self.show(name, Action::Sources, ButtonFace::toggle(on));
         self.c.text(
             rect(name.x + 8., name.y, name.w - 33., 32.),
             file.name(),
@@ -85,29 +86,23 @@ impl Ui<'_> {
             13.,
             MUTED,
         );
-        let actions = rect(name.r() + 3., name.y, aw, 32.);
-        self.show(
-            actions,
-            Action::PhotoMenu,
-            ButtonFace::new(
-                if self.m.modal == Modal::PhotoMenu {
-                    RAISED
-                } else {
-                    0
-                },
-                HOVER,
-                6.,
-            ),
+        let actions = rect(name.r() + CONTROL_GAP, name.y, aw, 32.);
+        let menu_open = self.m.modal == Modal::PhotoMenu;
+        let menu_ink = if menu_open { ACCENT } else { TEXT };
+        self.show(actions, Action::PhotoMenu, ButtonFace::toggle(menu_open));
+        self.c.icon(
+            rect(actions.x, actions.y, 33., 32.),
+            Icon::More,
+            18.,
+            menu_ink,
         );
-        self.c
-            .icon(rect(actions.x, actions.y, 33., 32.), Icon::More, 18., TEXT);
         if aw > 33. {
             self.c.text(
                 rect(actions.x + 32., actions.y, 32., 32.),
                 "操作",
                 12.5,
                 false,
-                TEXT,
+                menu_ink,
                 Left,
             );
         }
@@ -126,12 +121,12 @@ impl Ui<'_> {
         let r = self.l.foot;
         let w = r.r() - start;
         let narrow = w < 329.;
-        let step = if narrow { 33. } else { 37. };
+        let step = 32. + CONTROL_GAP;
         let caption = w >= 395.;
         let y = r.cy() - 16.;
         let fw = if caption { 96. } else { 32. };
         let full = rect(r.r() - fw - if narrow { 10. } else { 16. }, y, fw, 32.);
-        self.show(full, Action::ToggleFull, ButtonFace::plain(7.));
+        self.show(full, Action::ToggleFull, ButtonFace::plain());
         self.c
             .icon(rect(full.x, y, 32., 32.), Icon::PhotoFull, 19., TEXT);
         if caption {
@@ -169,26 +164,8 @@ impl Ui<'_> {
                 x -= 47.;
             }
             let item = rect(x, y, if label { 79. } else { 32. }, 32.);
-            self.show(
-                item,
-                action,
-                ButtonFace::new(
-                    if on && action != Action::ToggleStrip {
-                        ACCENT_BG
-                    } else {
-                        0
-                    },
-                    HOVER,
-                    7.,
-                ),
-            );
-            let fg = if on && action != Action::ToggleStrip {
-                ACCENT
-            } else if action == Action::ToggleStrip && !on {
-                DIM
-            } else {
-                TEXT
-            };
+            self.show(item, action, ButtonFace::toggle(on));
+            let fg = if on { ACCENT } else { TEXT };
             self.c.icon(rect(item.x, y, 32., 32.), icon, 18., fg);
             if label {
                 self.c.text(
@@ -215,11 +192,15 @@ impl Ui<'_> {
         let running = self.m.scanning;
         let both = rect(play.x, y, play_width + rate.w, 32.);
         self.c
-            .rounded(both, 8., if running { ACCENT_BG } else { RAISED });
+            .rounded(both, CARD_RADIUS, if running { ACCENT_BG } else { RAISED });
         let fg = if running { ACCENT } else { TEXT };
-        if self.m.review.len() > 1 + usize::from(self.m.comparing()) {
-            self.show(play, Action::Scan, ButtonFace::plain(7.));
-        }
+        let can_play = self.m.review.len() > 1 + usize::from(self.m.comparing());
+        self.show(
+            play,
+            if can_play { Action::Scan } else { Action::None },
+            ButtonFace::toggle(running),
+        );
+        let fg = if can_play { fg } else { DIM };
         self.c.icon(
             rect(play.x, y, 32., 32.),
             if running { Icon::Pause } else { Icon::Play },
@@ -239,16 +220,13 @@ impl Ui<'_> {
         self.show(
             rate,
             Action::PaceMenu,
-            ButtonFace::new(
-                if self.m.modal == Modal::PaceMenu {
-                    HOVER
-                } else {
-                    0
-                },
-                HOVER,
-                7.,
-            ),
+            ButtonFace::toggle(self.m.modal == Modal::PaceMenu),
         );
+        let fg = if running || self.m.modal == Modal::PaceMenu {
+            ACCENT
+        } else {
+            TEXT
+        };
         self.separator(rate.x, y + 8., 16.);
         self.c.text(
             rect(rate.x + 3., y, rate.w - 22., 32.),
@@ -265,21 +243,7 @@ impl Ui<'_> {
     fn photo_popover(&mut self, w: f32, h: f32, title: &str, key: &str) -> Rect {
         let x = self.m.menu_pos.x - w * 0.5;
         let r = self.popover(x, self.l.foot.y - h + 2., w, h);
-        let head = rect(r.x + 17., r.y + 7., r.w - 34., 31.);
-        self.c.text(
-            rect(
-                head.x,
-                head.y,
-                (head.w - estimated(key, 12.) - 10.).max(60.),
-                head.h,
-            ),
-            title,
-            13.5,
-            true,
-            INK,
-            Left,
-        );
-        self.c.text(head, key, 12., false, MUTED, Right);
+        Popover::heading(self.c, r, title, key);
         r
     }
     pub(super) fn pace_menu(&mut self) {
@@ -291,24 +255,8 @@ impl Ui<'_> {
             self.show(
                 row,
                 Action::SetPace(pace),
-                ButtonFace::new(if on { ACCENT_BG } else { 0 }, HOVER, 6.),
+                MenuItem::choice(&format!("{} 张/秒", pace.rate()), on, ""),
             );
-            self.c.text(
-                row.inset(12., 0.),
-                &format!("{} 张/秒", pace.rate()),
-                13.,
-                on,
-                if on { ACCENT } else { TEXT },
-                Left,
-            );
-            if on {
-                self.c.icon(
-                    rect(row.r() - 34., row.y, 26., row.h),
-                    Icon::Check,
-                    16.,
-                    ACCENT,
-                );
-            }
         }
         self.c
             .fill(rect(r.x + 16., r.y + 158., r.w - 32., 1.), LINE);
@@ -382,37 +330,25 @@ impl Ui<'_> {
                 break;
             }
             let b = row.shift(0., i as f32 * 36.);
-            if on {
-                self.c.rounded(b, 6., ACCENT_BG);
-            }
-            if !available {
-                self.c.icon(rect(b.x + 8., b.y, 24., b.h), icon, 17., DIM);
-                self.c.text(
-                    rect(b.x + 41., b.y, 100., b.h),
-                    title,
-                    13.,
-                    false,
-                    DIM,
-                    Left,
-                );
-                self.c
-                    .text(b.inset(12., 0.), "未找到", 12., false, DIM, Right);
+            let action = if !available {
+                Action::None
+            } else if on {
+                Action::Cancel
             } else {
-                self.show(
-                    b,
-                    if on { Action::Cancel } else { action },
-                    MenuItem::new(
-                        icon,
-                        title,
-                        if on { "" } else { key },
-                        if on { ACCENT } else { TEXT },
-                    ),
-                );
-                if on {
-                    self.c
-                        .icon(rect(b.r() - 34., b.y, 26., b.h), Icon::Check, 16., ACCENT);
-                }
-            }
+                action
+            };
+            let note = if !available {
+                "未找到"
+            } else if on {
+                ""
+            } else {
+                key
+            };
+            self.show(
+                b,
+                action,
+                MenuItem::new(icon, title, note, TEXT).selected(on),
+            );
         }
         self.c
             .fill(rect(r.x + 16., r.b() - 42., r.w - 32., 1.), LINE);

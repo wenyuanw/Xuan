@@ -4,12 +4,12 @@ impl Ui<'_> {
     pub(super) fn badge(&mut self, r: Rect, mark: Mark) {
         match mark {
             Mark::Pick => {
-                self.c.rounded(r, 4.5, ACCENT);
-                self.c.icon(r, Icon::Flagged, r.w * 0.66, 0x3a2712);
+                self.c.rounded(r, PHOTO_BADGE_RADIUS, ACCENT);
+                self.c.icon(r, Icon::Flagged, r.w * 0.66, DARK);
             }
             Mark::Reject => {
-                self.c.rounded(r, 4.5, 0xe0a33f43);
-                self.c.icon(r, Icon::Close, r.w * 0.7, 0xfefefe);
+                self.c.rounded(r, PHOTO_BADGE_RADIUS, DANGER);
+                self.c.icon(r, Icon::Close, r.w * 0.7, DARK);
             }
             Mark::None => {}
         }
@@ -29,7 +29,7 @@ impl Ui<'_> {
         } else {
             0.79
         };
-        self.c.rounded(r, 4., 0x24252a);
+        self.c.rounded(r, 4., RAISED);
         if let Some((key, f)) = self.m.loader.thumbnail(key) {
             let (iw, ih) = f.oriented();
             let dest = if ih > iw {
@@ -43,9 +43,9 @@ impl Ui<'_> {
         } else if self.m.loader.failed(key).is_some() {
             self.c.icon(r, Icon::Image, 19., DIM);
         } else {
-            self.c.rounded(r.centered(20., 2.), 1., 0x383940);
+            self.c.rounded(r.centered(20., 2.), 1., BORDER);
         }
-        self.c.outline(r.inset(0.5, 0.5), 4., 0x14ffffff, 1.);
+        self.c.outline(r.inset(0.5, 0.5), 4., alpha(INK, 20), 1.);
         if current || pin || hot {
             self.c.outline(
                 r.inset(-2.5, -2.5),
@@ -87,9 +87,7 @@ impl Ui<'_> {
             };
         let r = rect(self.l.window.cx() - w / 2., y, w, 119.);
         self.hit(r, Action::DismissRecent);
-        self.c.rounded(r.shift(0., 5.), 13., alpha(0x000000, 40));
-        self.c.rounded(r, 12., PANEL);
-        self.c.outline(r, 12., LINE, 1.);
+        Popover::draw(self.c, r);
         self.c.text(
             rect(r.x + 15., r.y + 3., 107., 32.),
             "刚刚看过",
@@ -143,7 +141,7 @@ impl Ui<'_> {
         if self.l.strip_max(n) > 0. {
             let handle = self.m.scrub_rect();
             self.c
-                .rounded(rect(RAIL, handle.y, r.w - RAIL * 2., 3.), 1.5, 0x292a2e);
+                .rounded(rect(RAIL, handle.y, r.w - RAIL * 2., 3.), 1.5, LINE);
             self.hit(
                 rect(RAIL - 3., handle.y - 5., r.w - RAIL * 2. + 6., 14.),
                 Action::Scrub,
@@ -152,7 +150,7 @@ impl Ui<'_> {
             self.c.rounded(
                 if hot { handle.inset(0., -1.) } else { handle },
                 2.5,
-                if hot { ACCENT } else { 0x686a71 },
+                if hot { ACCENT } else { DIM },
             );
         }
         self.c.unclip();

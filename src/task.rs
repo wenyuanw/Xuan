@@ -20,7 +20,7 @@ pub struct Control {
     paused: AtomicBool,
 }
 impl Control {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             start: Instant::now(),
             resume_ms: AtomicU64::new(0),

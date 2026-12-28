@@ -28,8 +28,6 @@ pub const WELL: u32 = 0x101115;
 pub const ACTIVE_TAB: u32 = 0x34353b;
 pub const ACCENT_HOVER: u32 = 0xffcf96;
 pub const ACCENT_PRESSED: u32 = 0xffac4c;
-pub const JADE_HOVER: u32 = 0x9fedd4;
-pub const JADE_PRESSED: u32 = 0x65cbab;
 pub const DANGER_HOVER: u32 = 0xff9a93;
 pub const DANGER_PRESSED: u32 = 0xf07069;
 pub const SWITCH_OFF: u32 = 0x51525a;
@@ -37,7 +35,27 @@ pub const SCRIM: u32 = 0x9e050608;
 pub const SHADOW: u32 = 0x38000000;
 pub const SHADOW_RGB: u32 = 0x0d1219;
 pub const HAIRLINE: u32 = 0x30ffffff;
-pub const SOFT_BUTTON: u32 = 0x393a42;
+// Image badges stay readable on arbitrary photos, independent of the UI palette.
+pub const PHOTO_BADGE: u32 = 0xd0181a1c;
+pub const PHOTO_GROUP: u32 = 0xe11d4f40;
+pub const PHOTO_INK: u32 = 0xfefefe;
+pub const PHOTO_AMBER: u32 = 0xffc482;
+pub const PHOTO_JADE: u32 = 0x9ff2ce;
+pub const PHOTO_BADGE_RADIUS: f32 = 4.;
+pub const WINDOW_CLOSE: u32 = 0xc42b36;
+
+// Dimensions in logical pixels, shared across both palettes and all views.
+pub const CONTROL_RADIUS: f32 = 6.;
+pub const CARD_RADIUS: f32 = 8.;
+pub const POPOVER_RADIUS: f32 = 12.;
+pub const DIALOG_RADIUS: f32 = 14.;
+pub const CONTROL_GAP: f32 = 4.;
+pub const LABEL_SIZE: f32 = 13.;
+pub const MENU_TITLE_SIZE: f32 = 14.;
+pub const DIALOG_TITLE_SIZE: f32 = 18.;
+pub const ACTION_HEIGHT: f32 = 36.;
+pub const ACTION_GAP: f32 = 10.;
+pub const DIALOG_INSET: f32 = 24.;
 
 pub fn alpha(rgb: u32, a: u8) -> u32 {
     (rgb & 0xffffff) | ((a as u32).max(1) << 24)
@@ -88,23 +106,16 @@ impl Palette {
             DANGER => 0xb72c39,
             RAISED => 0xecebe6,
             HOVER => 0xe4e4df,
-            LINE | 0x2b2c30 | 0x292a2e => 0xdedfd9,
-            0x17181c | FLOATING | 0x26272b | 0x292a30 | 0x1a1b20 | 0x1b1b20 => 0xffffff,
-            WELL | 0x24252a | 0x33343a | SOFT_BUTTON | 0x35363c => 0xeae9e3,
-            0x3b3c43 | ACTIVE_TAB | 0x393b42 => 0xffffff,
-            BORDER | 0x383940 | PRESSED => 0xcdd2da,
-            ACCENT_BG | 0x403126 | 0x433427 | 0x292620 => 0xffebd6,
-            DANGER_BG | 0x472d32 => 0xffe4e7,
-            SWITCH_OFF | 0x46484f => 0xb0b6be,
-            0x686a71 | 0x6b6d73 => 0xa5abb6,
-            0x1e2024 | 0x121317 | 0x16171a => 0xffffff,
-            0x3c3d44 | 0x24252c | 0xe4e5e8 => 0xc4cad2,
+            LINE => 0xdedfd9,
+            FLOATING | ACTIVE_TAB => 0xffffff,
+            WELL => 0xeae9e3,
+            BORDER | PRESSED => 0xcdd2da,
+            ACCENT_BG => 0xffebd6,
+            DANGER_BG => 0xffe4e7,
+            SWITCH_OFF => 0xb0b6be,
             0xffffff => 0x293242,
-            0x3a2712 => 0xfff9eb,
             ACCENT_HOVER => 0x944205,
             ACCENT_PRESSED => 0x813806,
-            JADE_HOVER => 0x184e3a,
-            JADE_PRESSED => 0x133f2f,
             DANGER_HOVER => 0x992532,
             DANGER_PRESSED => 0x85202d,
             other => other,

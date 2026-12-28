@@ -6,15 +6,15 @@ impl Ui<'_> {
             let r = Dialog::draw(self.c, self.l.window, 406., 184.);
             let done = op.progress.current();
             self.c.text(
-                rect(r.x + 26., r.y + 19., 340., 30.),
+                Dialog::heading(r),
                 op.label,
-                17.,
+                DIALOG_TITLE_SIZE,
                 true,
                 INK,
                 Left,
             );
-            let track = rect(r.x + 26., r.y + 73., r.w - 52., 4.);
-            ProgressBar::new(done as u64, op.total as u64, HOVER, ACCENT).draw(self.c, track);
+            let track = rect(r.x + DIALOG_INSET, r.y + 73., r.w - 2. * DIALOG_INSET, 5.);
+            ProgressBar::task(done, op.total).draw(self.c, track);
             self.c.text(
                 rect(track.x, track.y + 9., track.w, 25.),
                 &format!("{} / {} 个文件", count(done), count(op.total)),
@@ -29,15 +29,16 @@ impl Ui<'_> {
                 "停止"
             };
             self.show(
-                rect(r.r() - 114., r.b() - 54., 88., 32.),
+                Dialog::action(r, 88.),
                 Action::StopOperation,
-                Button::new(label, SOFT_BUTTON, INK),
+                Button::secondary(label),
             );
             return;
         }
         match self.m.modal {
             Modal::None => (),
             Modal::Assist => self.assist_panel(),
+            Modal::Duplicates => self.duplicate_panel(),
             Modal::Parameters => self.parameters(),
             Modal::Sidecars | Modal::ReadStars | Modal::SaveStars => self.sidecar_dialog(),
             Modal::Help => self.help(),
@@ -60,16 +61,26 @@ impl Ui<'_> {
 
     fn sidecar_dialog(&mut self) {
         let r = Dialog::draw(self.c, self.l.window, 502., 318.);
-        let body = |y, h| rect(r.x + 28., r.y + y, r.w - 56., h);
+        let body = |y, h| rect(r.x + DIALOG_INSET, r.y + y, r.w - 2. * DIALOG_INSET, h);
         let title = match self.m.modal {
             Modal::ReadStars => "导入 XMP 评分与标记",
             Modal::SaveStars => "写入 XMP 旁车文件",
             _ => "XMP 评分与标记",
         };
-        self.c.text(body(22., 32.), title, 19., true, INK, Left);
-        let close = rect(r.x + 28., r.b() - 62., 84., 35.);
-        self.show(close, Action::Cancel, Button::secondary("取消"));
+        self.c.text(
+            Dialog::heading(r),
+            title,
+            DIALOG_TITLE_SIZE,
+            true,
+            INK,
+            Left,
+        );
         let Some(plan) = &self.m.sidecars else {
+            self.show(
+                Dialog::action(r, 90.),
+                Action::Cancel,
+                Button::secondary("取消"),
+            );
             self.c.text(
                 body(96., 55.),
                 "正在检查同名 .xmp 文件…",
@@ -140,29 +151,43 @@ impl Ui<'_> {
             );
         }
         self.c.fill(body(231., 1.), LINE);
+        let last = Dialog::action(r, 116.);
+        let first = if confirm {
+            last
+        } else {
+            Dialog::before(last, 112.)
+        };
+        self.show(
+            Dialog::before(first, 90.),
+            Action::Cancel,
+            Button::secondary("取消"),
+        );
         if confirm {
             let label = if self.m.modal == Modal::ReadStars {
                 "确认导入"
             } else {
                 "确认写入"
             };
-            self.show(
-                rect(r.r() - 146., close.y, 118., 35.),
-                Action::Confirm,
-                Button::positive(label),
-            );
+            self.show(last, Action::Confirm, Button::primary(label));
         } else {
-            for (nth, label, action, enabled) in [
-                (0, "导入…", Action::ReadStars, n > 0),
-                (1, "写入…", Action::SaveStars, w > 0),
-            ] {
-                let b = rect(r.r() - 258. + nth as f32 * 119., close.y, 111., 35.);
-                if enabled {
-                    self.show(b, action, Button::new(label, TINT, JADE))
+            self.show(
+                first,
+                if n > 0 {
+                    Action::ReadStars
                 } else {
-                    self.c.text(b, label, 13., false, DIM, Center);
-                }
-            }
+                    Action::None
+                },
+                Button::secondary("导入…"),
+            );
+            self.show(
+                last,
+                if w > 0 {
+                    Action::SaveStars
+                } else {
+                    Action::None
+                },
+                Button::secondary("写入…"),
+            );
         }
     }
 
@@ -177,7 +202,7 @@ impl Ui<'_> {
         self.c.text(
             rect(r.x + 59., r.y + 19., 300., 31.),
             "快捷键",
-            18.,
+            DIALOG_TITLE_SIZE,
             true,
             INK,
             Left,
@@ -226,7 +251,7 @@ impl Ui<'_> {
                     .text(rect(x, y, 149., 28.), label, 13., false, TEXT, Left);
                 let width = (estimated(key, 12.) + 18.).max(29.);
                 let k = rect(x + 269. - width, y + 2., width, 24.);
-                self.c.rounded(k, 5., 0x33343a);
+                self.c.rounded(k, 4., RAISED);
                 self.c.text(k, key, 12., true, INK, Center);
             }
         }
@@ -287,8 +312,8 @@ impl Ui<'_> {
             486.,
             if choices { 339. } else { 286. },
         );
-        let x = r.x + 28.;
-        let width = r.w - 56.;
+        let x = r.x + DIALOG_INSET;
+        let width = r.w - 2. * DIALOG_INSET;
         let headline = match (deleting, target) {
             (true, Target::Rejects) => "清理待删照片？".to_owned(),
             (true, Target::Selection) => "将所选照片移入回收站？".to_owned(),
@@ -301,15 +326,15 @@ impl Ui<'_> {
         };
         let tint = if deleting { DANGER } else { ACCENT };
         self.c.icon(
-            rect(x, r.y + 25., 26., 30.),
+            rect(x, r.y + 20., 26., 32.),
             if deleting { Icon::Trash } else { Icon::Export },
             23.,
             tint,
         );
         self.c.text(
-            rect(x + 37., r.y + 23., width - 39., 33.),
+            rect(x + 36., r.y + 20., width - 36., 32.),
             &headline,
-            19.,
+            DIALOG_TITLE_SIZE,
             true,
             INK,
             Left,
@@ -381,51 +406,31 @@ impl Ui<'_> {
         y += 72.;
         if choices {
             let row = rect(x, y, width, 37.);
-            self.c.rounded(row, 8., WELL);
-            let tw = (width - 6.) / 3.;
-            for (i, (target, label)) in [
-                (
-                    Scope::All,
-                    if deleting && !batch {
-                        "整组"
+            let all_label = if deleting && !batch {
+                "整组"
+            } else {
+                "全部文件"
+            };
+            let options = [
+                (Scope::All, all_label, total),
+                (Scope::Raw, "仅 RAW", raw),
+                (Scope::Jpeg, "仅 JPG", jpg),
+            ];
+            self.tabs(
+                row,
+                options.map(|(target, label, n)| {
+                    let action = if n > 0 {
+                        Action::Choose(target)
                     } else {
-                        "全部文件"
-                    },
-                ),
-                (Scope::Raw, "仅 RAW"),
-                (Scope::Jpeg, "仅 JPG"),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                let selected = scope == target;
-                let t = rect(row.x + 3. + tw * i as f32, row.y + 3., tw, 31.);
-                let n = plan.available[i];
-                if n > 0 {
-                    self.show(
-                        t,
-                        Action::Choose(target),
-                        ButtonFace::new(if selected { 0x3b3c43 } else { 0 }, RAISED, 6.),
-                    );
-                    if selected {
-                        self.c.outline(t, 6., alpha(INK, 16), 1.);
-                    }
-                }
-                self.c.text(
-                    t,
-                    &format!("{label}   {}", count(n)),
-                    12.5,
-                    selected,
-                    if n == 0 {
-                        alpha(DIM, 142)
-                    } else if selected {
-                        INK
-                    } else {
-                        MUTED
-                    },
-                    Center,
-                );
-            }
+                        Action::None
+                    };
+                    (
+                        action,
+                        scope == target,
+                        TabContent::Text(format!("{label}   {}", count(n))),
+                    )
+                }),
+            );
             y += 55.;
         }
         let summary = if count_files == 0 {
@@ -474,11 +479,11 @@ impl Ui<'_> {
             if warning { DANGER } else { MUTED },
             Left,
         );
-        let confirm = rect(r.r() - 158., r.b() - 62., 130., 36.);
+        let confirm = Dialog::action(r, 130.);
         self.show(
-            rect(confirm.x - 100., confirm.y, 90., 36.),
+            Dialog::before(confirm, 90.),
             Action::Cancel,
-            Button::new("取消", 0x35363c, INK),
+            Button::secondary("取消"),
         );
         let label = if deleting {
             "移入回收站"
@@ -490,6 +495,14 @@ impl Ui<'_> {
         } else {
             Action::None
         };
-        self.show(confirm, action, Button::new(label, tint, DARK));
+        self.show(
+            confirm,
+            action,
+            if deleting {
+                Button::danger(label)
+            } else {
+                Button::primary(label)
+            },
+        );
     }
 }
