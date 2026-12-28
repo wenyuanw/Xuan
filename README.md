@@ -3,13 +3,22 @@
 </p>
 <h1 align="center">Xuan</h1>
 
-<p align="center">Xuan 是一款基于 Rust 和 Windows 原生技术栈打造的轻量级照片浏览与选片工具，<br>支持高速 RAW 预览、批量选片和多文件夹管理。</p>
+<p align="center">Windows 11 原生 RAW 看图与选片工具<br>把多个文件夹拖进同一个窗口，快速翻片、对照细节、批量打星。</p>
 
 <p align="center">
-  <a href="https://github.com/wenyuanw/Xuan/releases/download/v2.1.0/Xuan-Setup-2.1.0-x64.exe"><img src="docs/images/download-setup.svg" width="144" height="40" alt="下载安装版（EXE）"></a>&nbsp;
-  <a href="https://github.com/wenyuanw/Xuan/releases/download/v2.1.0/Xuan-Windows-x64.zip"><img src="docs/images/download-portable.svg" width="144" height="40" alt="下载便携版（ZIP）"></a>
+  <a href="https://github.com/wenyuanw/Xuan/releases/download/v2.2.0/Xuan-Setup-2.2.0-x64.exe"><img src="docs/images/download-setup.svg" width="144" height="40" alt="下载安装版（EXE）"></a>&nbsp;
+  <a href="https://github.com/wenyuanw/Xuan/releases/download/v2.2.0/Xuan-Windows-x64.zip"><img src="docs/images/download-portable.svg" width="144" height="40" alt="下载便携版（ZIP）"></a>
   <br>
-  <sub>Windows 11 x64　·　<a href="https://github.com/wenyuanw/Xuan/releases/tag/v2.1.0">v2.1.0 更新说明与校验值</a></sub>
+  <sub>Windows 11 x64　·　<a href="https://github.com/wenyuanw/Xuan/releases/tag/v2.2.0">v2.2.0 更新说明与校验值</a></sub>
+</p>
+
+<p align="center">
+  <a href="#开始浏览">快速上手</a> ·
+  <a href="#本机辅助选片">辅助选片</a> ·
+  <a href="#raw-与文件操作">文件操作</a> ·
+  <a href="#万张相册实测">万张相册实测</a> ·
+  <a href="docs/RAW.md">RAW 兼容性</a> ·
+  <a href="docs/PHOTOS.md">样片与摄影师</a>
 </p>
 
 <p align="center">
@@ -36,23 +45,17 @@
   </tr>
 </table>
 
-<p align="center">
-  <a href="#开始浏览">快速上手</a> ·
-  <a href="#本机辅助选片">辅助选片</a> ·
-  <a href="docs/RAW.md">RAW 兼容性</a> ·
-  <a href="PERFORMANCE.md">性能实测</a> ·
-  <a href="docs/PHOTOS.md">样片与摄影师</a>
-</p>
-
 ## 开始浏览
 
-日常使用推荐安装版。便携版请完整解压，再双击 `Xuan.exe`。两个版本共用本机的设置和选片记录。
+日常使用推荐安装版。使用便携版时，请完整解压 ZIP 再运行 `Xuan.exe`。升级前先关闭 Xuan，两个版本共用本机的设置和选片记录。
 
-1. **打开相册**　拖入照片或文件夹，或按 `Ctrl + O` 多选文件夹。用 `Ctrl + Shift + O` 追加目录。每个目录只读取当前层。
-2. **快速浏览**　用方向键或鼠标侧键翻片。按 `S` 连翻，`Shift + S` 换速，按住 `Backspace` 倒放。暂停后可点选最近 6 张回看。
-3. **标记和评分**　`P` 或空格保留，`X` 标为待删，`U` 清除标记。按 `1` 到 `5` 评分，`Shift + 0` 清除评分。两者互相独立，`Ctrl + Z` 可整批撤销。
-4. **批量选片**　按 `G` 进入网格，按住 `Ctrl` 加选、`Shift` 连选，或拖动框选。按 `Ctrl + 4` 只看既未标记也未评分的照片。
-5. **对照细节**　在网格选两张，按 `C` 并排查看。左图固定，方向键切换右图。按住右键检查焦点，`Y` 切换同步或独立缩放。
+1. **打开照片**　拖入照片或文件夹，或按 `Ctrl + O` 多选文件夹。用 `Ctrl + Shift + O` 追加目录。每个目录只读取当前层。
+2. **快速浏览**　按 `←` / `→` 逐张翻看，或按 `S` 连翻。`Shift + S` 切换速度，按住 `Backspace` 倒放。暂停后可从最近 6 张中点选回看。
+3. **批量选片**　按 `G` 打开网格，拖动框选，或按住 `Ctrl` 加选、`Shift` 连选。选两张按 `C` 并排对照，方向键切换右图，按住鼠标右键检查焦点。
+4. **标记和评分**　按 `P` 或空格保留，`X` 标为待删，`U` 清除标记。按 `1` 到 `5` 打星，`Shift + 0` 清除星级。标记和星级互相独立，`Ctrl + Z` 可整批撤销。
+5. **筛选和导出**　按 `O` 组合标记、最低星级和拍摄参数。按 `Ctrl + E` 复制网格选中的原文件。没有临时选区时，导出当前列表中的保留项。
+
+**第一次筛选大相册**　按 `D` 打开拍摄参数面板，选择相机、镜头、日期等条件。首次读取拍摄信息时可以按 `Esc` 继续选片，稍后再按 `D` 查看进度。重开相册会复用本机索引。目录有变化时，按 `F5` 刷新。
 
 <details>
 <summary>预览暂停后的回看条</summary>
@@ -83,7 +86,10 @@
 
 | 操作 | 快捷键 |
 | --- | --- |
-| 筛选与排序，可组合标记、最低星级和拍摄参数 | `O` |
+| 标记后自动前进 | `A` |
+| 放大或缩小网格缩略图 | `Ctrl` + 滚轮 |
+| 对照时切换同步或独立缩放 | `Y` |
+| 筛选与排序 | `O` |
 | 按相机、镜头、拍摄参数、日期或格式筛选 | `D` |
 | 查看全部、保留、待删、未处理 | `Ctrl` + `1` / `2` / `3` / `4` |
 | 查看原始尺寸、恢复适应窗口 | `Z` 或双击放到 100%，`0` 恢复 |
@@ -118,7 +124,7 @@ JPEG、PNG、TIFF、BMP、WebP、HEIF 和 HEIC 使用本机可用的 Windows 编
 
 同一目录中，能唯一配对的同名 RAW 和 JPG 合并显示，点文件名或按 `J` 切换来源。**复制和删除默认包含配对的两个文件**，也可选仅 RAW 或仅 JPG。确认前请核对来源目录和文件数。
 
-**先确认处理范围。** 文件名旁的「操作」只处理当前照片，对照时只处理右图。网格底部选区栏只处理所选照片，顶部「整理」按当前列表处理。
+**按 `X` 只会标记待删，文件仍留在原目录。** 文件名旁的「操作」只处理当前照片，对照时只处理右图。网格底部选区栏只处理所选照片，顶部「整理」按当前列表处理。
 
 | 操作 | 范围 |
 | --- | --- |
@@ -134,22 +140,28 @@ JPEG、PNG、TIFF、BMP、WebP、HEIF 和 HEIC 使用本机可用的 Windows 编
 
 - **XMP**　配对照片共用一份 `.xmp`。仅写入有标记或星级的条目，原片不变。更新前将已有旁车备份为 `.xmp.xuan-*.bak`。导入可撤销，已写入的旁车需从备份恢复。复制和删除照片不会处理旁车或备份。
 - **评分**　[标准字段](https://developer.adobe.com/xmp/docs/xmp-namespaces/xmp/) `xmp:Rating` 中，待删为 `-1`，未评分为 `0`，星级为 `1` 至 `5`。Xuan 另存 `xuan:Decision` 和 `xuan:Stars`，第三方软件可能只读取标准评分。
-- **设置与选片记录**　存放在 `%LOCALAPPDATA%\Xuan\PhotoBrowser`。新目录尚未创建时沿用已有的 `%LOCALAPPDATA%\Luma\PhotoBrowser`。
-- **网格缓存**　默认在本机保存缩略图，容量上限约 512 MiB，可在右上角「设置」中关闭或清理。单张、对照和连翻不依赖此缓存。
+- **设置与选片记录**　标记和星级按来源目录保存，日常修改只更新涉及的目录。数据存放在 `%LOCALAPPDATA%\Xuan\PhotoBrowser`。新目录尚未创建时沿用已有的 `%LOCALAPPDATA%\Luma\PhotoBrowser`。
+- **拍摄参数索引**　筛选和拍摄时间排序共用 `exif-v1`。重开或刷新后，Xuan 会核对 RAW 和配对 JPEG 的文件名、大小与修改时间，只补读新增、变化或上次读取失败的照片。关闭程序后可删除 `exif-v1` 以重建索引。
+- **网格缓存**　默认在本机保存缩略图，容量上限约 512 MiB。网格停稳后会沿浏览方向提前生成附近的缩略图。可在右上角「设置」中关闭或清理缩略图缓存。单张、对照和连翻不依赖此缓存。
+- **目录扫描**　自动跳过零字节文件和已确认的 AppleDouble 元数据文件。原文件仍保留在原目录中。
 
 </details>
 
-## 性能实测
+## 万张相册实测
 
-用机械硬盘上的 2,136 组照片实测 Xuan 2.1.0。测试机运行 Windows 11，配备 i5-9400F、32 GB 内存和 RTX 2060 SUPER。
+用 **8 个文件夹、10,087 组实拍照片**测试 Xuan 2.2.0。测试机为 Windows 11、i5-9400F、32 GB 内存和 RTX 2060 SUPER，照片分布在 SATA 机械硬盘和 NVMe 固态硬盘上。
 
-| 场景 | 结果 |
-| --- | --- |
-| 每秒 12 张，连续播放 1 分钟 | 按序提交 **720 / 720** 张，最长间隔 84.91 毫秒 |
-| 预热后每秒 60 次方向键输入，三轮共 3,600 次 | 全部按时提交，前进 / 返回延迟 P95 为 **2.445 / 2.494 毫秒** |
-| 重新打开已缓存的网格 | 15 次测试中，可见缩略图就绪耗时中位数 **31.36 毫秒** |
+| 场景 | 2.1.0 | 2.2.0 |
+| --- | ---: | ---: |
+| 已完成索引，重启后按 `D` 打开筛选 | 1,760 ms | **46 ms** |
+| 全部照片已打星，改一张后保存 | 49.56 ms | **9.45 ms** |
+| 机械硬盘首次跨区跳转，整屏缩略图就绪 | 448.98 ms | **370.55 ms** |
+| 两盘混合跳转，首轮整屏就绪 | 104.90 ms | 298.79 ms |
+| 两盘混合跳转，首轮整屏就绪 P95 | 563.32 ms | **408.66 ms** |
 
-按时提交指延迟小于 16.67 毫秒。计时截至 Direct2D 提交，未计入桌面合成和屏幕刷新。[完整测试与版本对比](PERFORMANCE.md)
+除 P95 外，表中均为中位数。首次建立索引仍需读取文件头。网格测试保留了 Windows 文件缓存，两版首轮访问的照片不同，混合跳转的中位数受快慢盘样本分布影响。
+
+**连续翻片**　每秒约 60 次方向键输入，10,086 次预览均在 16.67 ms 内提交给 Direct2D，延迟 P95 为 **2.17 ms**，进程工作集峰值为 **233.8 MiB**。计时不含屏幕刷新。[查看测试方法、缓存条件和完整结果](PERFORMANCE.md)
 
 ## 从源码构建
 

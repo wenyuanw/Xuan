@@ -1,6 +1,6 @@
 [package]
 name = "xuan"
-version = "2.1.0"
+version = "2.2.0"
 edition = "2024"
 description = "A lightweight, native Windows photo viewer and culling tool built with Rust. Fast RAW previews, minimalist design, zero WebView dependencies."
 default-run = "xuan"
