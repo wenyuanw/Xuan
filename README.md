@@ -6,10 +6,10 @@
 <p align="center">Xuan 是一款基于 Rust 和 Windows 原生技术栈打造的轻量级照片浏览与选片工具，<br>支持高速 RAW 预览、批量选片和多文件夹管理。</p>
 
 <p align="center">
-  <a href="https://github.com/wenyuanw/Xuan/releases/download/v2.0.0/Xuan-Setup-2.0.0-x64.exe"><img src="docs/images/download-setup.svg" width="144" height="40" alt="下载安装版（EXE）"></a>&nbsp;
-  <a href="https://github.com/wenyuanw/Xuan/releases/download/v2.0.0/Xuan-Windows-x64.zip"><img src="docs/images/download-portable.svg" width="144" height="40" alt="下载便携版（ZIP）"></a>
+  <a href="https://github.com/wenyuanw/Xuan/releases/download/v2.1.0/Xuan-Setup-2.1.0-x64.exe"><img src="docs/images/download-setup.svg" width="144" height="40" alt="下载安装版（EXE）"></a>&nbsp;
+  <a href="https://github.com/wenyuanw/Xuan/releases/download/v2.1.0/Xuan-Windows-x64.zip"><img src="docs/images/download-portable.svg" width="144" height="40" alt="下载便携版（ZIP）"></a>
   <br>
-  <sub>Windows 11 x64　·　<a href="https://github.com/wenyuanw/Xuan/releases/tag/v2.0.0">v2.0.0 更新说明与校验值</a>　·　界面预览与使用指南对应开发版 2.1.0</sub>
+  <sub>Windows 11 x64　·　<a href="https://github.com/wenyuanw/Xuan/releases/tag/v2.1.0">v2.1.0 更新说明与校验值</a></sub>
 </p>
 
 <p align="center">
@@ -141,13 +141,13 @@ JPEG、PNG、TIFF、BMP、WebP、HEIF 和 HEIC 使用本机可用的 Windows 编
 
 ## 性能实测
 
-用机械硬盘上的 2,136 组照片测试开发版 2.1.0。测试机运行 Windows 11，配备 i5-9400F、32 GB 内存和 RTX 2060 SUPER。
+用机械硬盘上的 2,136 组照片实测 Xuan 2.1.0。测试机运行 Windows 11，配备 i5-9400F、32 GB 内存和 RTX 2060 SUPER。
 
 | 场景 | 结果 |
 | --- | --- |
-| 每秒 12 张，连续播放 1 分钟 | 普通浏览和开启分析两轮均按序提交 **720 / 720** 张 |
-| 预热后每秒 60 次方向键输入，三轮共 3,600 次 | 全部按时提交，前进 / 返回延迟 P95 为 **2.57 / 2.71 毫秒** |
-| 重新打开已缓存的网格 | 可见缩略图就绪耗时中位数 **46.13 毫秒** |
+| 每秒 12 张，连续播放 1 分钟 | 按序提交 **720 / 720** 张，最长间隔 84.91 毫秒 |
+| 预热后每秒 60 次方向键输入，三轮共 3,600 次 | 全部按时提交，前进 / 返回延迟 P95 为 **2.445 / 2.494 毫秒** |
+| 重新打开已缓存的网格 | 15 次测试中，可见缩略图就绪耗时中位数 **31.36 毫秒** |
 
 按时提交指延迟小于 16.67 毫秒。计时截至 Direct2D 提交，未计入桌面合成和屏幕刷新。[完整测试与版本对比](PERFORMANCE.md)
 
