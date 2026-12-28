@@ -76,6 +76,9 @@ impl<T: Send + 'static> Task<T> {
             })?;
         Ok(Self { control, receiver })
     }
+    pub fn elapsed(&self) -> Duration {
+        self.control.start.elapsed()
+    }
     pub fn pause(&self, value: bool) {
         self.control.paused.store(value, Ordering::Relaxed);
     }

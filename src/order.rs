@@ -145,24 +145,34 @@ pub fn capture_seconds(date: &str) -> Option<i64> {
 }
 
 pub fn read_info(photo: &Photo, buf: &mut Vec<u8>) -> Info {
+    inspect(photo, buf).0
+}
+
+// A successful read with no EXIF is cacheable. A transient I/O failure,
+// including a failed RAW read followed by a usable JPEG, must be retried.
+pub(crate) fn inspect(photo: &Photo, buf: &mut Vec<u8>) -> (Info, bool) {
     let mut info = Info::default();
+    let mut complete = true;
     for file in photo.files() {
         let Ok(f) = File::open(&file.path) else {
+            complete = false;
             continue;
         };
         buf.clear();
-        if f.take(65536).read_to_end(buf).is_err() {
+        let bytes = file.len.min(65536);
+        if f.take(bytes).read_to_end(buf).ok() != Some(bytes as usize) {
+            complete = false;
             continue;
         }
         let header = Index::parse(buf, file.len).info;
         if capture_seconds(&header.date).is_some() {
-            return header;
+            return (header, complete);
         }
         if info.camera.is_empty() {
             info = header
         }
     }
-    info
+    (info, complete)
 }
 
 #[cfg(test)]

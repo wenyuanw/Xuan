@@ -7,18 +7,18 @@ impl App {
             return;
         }
         let album = self.m.catalog.clone();
+        let store = self.store.clone();
+        self.m.index_progress = Default::default();
+        let progress = self.m.index_progress.clone();
         match xuan::task::Task::spawn("photo-metadata", move |gate| {
-            let mut buf = Vec::new();
-            album
-                .photos
-                .iter()
-                .take_while(|_| gate.ready())
-                .map(|p| xuan::order::read_info(p, &mut buf))
-                .collect()
+            store.index(&album, |count| {
+                progress.store(count, std::sync::atomic::Ordering::Relaxed);
+                gate.ready()
+            })
         }) {
             Ok(task) => {
                 self.indexer = Some(task);
-                self.timer(INDEX, 100);
+                self.timer(INDEX, 15);
                 if self.m.modal != Modal::Parameters {
                     self.notify("正在后台读取拍摄时间…");
                 }

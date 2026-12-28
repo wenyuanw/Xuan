@@ -141,6 +141,9 @@ impl Thumbnails {
             epoch: self.disk.epoch.load(Ordering::Acquire),
         })
     }
+    pub(crate) fn missing(&self, t: Ticket) -> bool {
+        self.disk.accept(t) && !self.disk.path(t).exists()
+    }
     pub(crate) fn get(&self, decoder: &Decoder, t: Ticket) -> Option<Frame> {
         if !self.disk.accept(t) {
             return None;

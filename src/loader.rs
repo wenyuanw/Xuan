@@ -13,6 +13,7 @@ use std::{
         mpsc::{self, Receiver},
     },
     thread,
+    time::{Duration, Instant},
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -55,6 +56,9 @@ pub static STALL_TEST: AtomicBool = AtomicBool::new(false);
 struct Queue {
     stop: bool,
     todo: VecDeque<Work>,
+    nearby: VecDeque<Work>,
+    idle: VecDeque<(Work, crate::thumbnails::Ticket)>,
+    idle_after: Option<Instant>,
     ahead: VecDeque<(Arc<Screen>, Arc<Photo>)>,
     reading: Vec<Arc<Screen>>,
     active: HashSet<Key>,
@@ -96,6 +100,11 @@ impl Pool {
                                 if q.stop {
                                     return;
                                 }
+                                if q.active.is_empty() && q.todo.is_empty() && !q.nearby.is_empty()
+                                {
+                                    q.todo = std::mem::take(&mut q.nearby);
+                                    shared.wake.notify_all();
+                                }
                                 // Keep a worker free for browsing while a large
                                 // sensor conversion is running in the RAW codec.
                                 let raw_active = q.active.iter().any(|k| k.level.is_raw());
@@ -128,6 +137,34 @@ impl Pool {
                                     screen.prepare(&photo.primary, &shared.disk);
                                     q = shared.queue.lock().unwrap();
                                     q.reading.retain(|s| !Arc::ptr_eq(s, &screen));
+                                    continue;
+                                }
+                                // One decoder at most, only once the viewport has
+                                // settled. Replacing the queue cancels all but one
+                                // in-flight read. Idle pixels never enter the RAM LRU.
+                                if i == 0
+                                    && q.active.is_empty()
+                                    && q.reading.is_empty()
+                                    && !q.idle.is_empty()
+                                    && let Some(deadline) = q.idle_after
+                                {
+                                    if let Some(wait) =
+                                        deadline.checked_duration_since(Instant::now())
+                                    {
+                                        q = shared.wake.wait_timeout(q, wait).unwrap().0;
+                                        continue;
+                                    }
+                                    let (work, ticket) = q.idle.pop_front().unwrap();
+                                    drop(q);
+                                    if let (Ok(d), Some(cache)) =
+                                        (&mut decoder, shared.thumbs.get())
+                                        && cache.missing(ticket)
+                                        && let Ok(frame) =
+                                            d.decode(&work.photo, false, work.key.level)
+                                    {
+                                        cache.enqueue(ticket, &frame);
+                                    }
+                                    q = shared.queue.lock().unwrap();
                                     continue;
                                 }
                                 q = shared.wake.wait(q).unwrap();
@@ -202,6 +239,9 @@ impl Pool {
     fn schedule(&self, work: Vec<Work>, ahead: VecDeque<(Arc<Screen>, Arc<Photo>)>) {
         let mut q = self.shared.queue.lock().unwrap();
         q.todo.clear();
+        q.nearby.clear();
+        q.idle.clear();
+        q.idle_after = None;
         q.ahead = ahead;
         let cancelled = q.sensor.as_ref().and_then(|(k, cancel)| {
             if !work.iter().any(|w| w.key == *k) {
@@ -229,7 +269,7 @@ impl Pool {
             for (key, _) in &ready {
                 q.active.remove(key);
             }
-            if !q.todo.is_empty() {
+            if !q.todo.is_empty() || !q.nearby.is_empty() || !q.idle.is_empty() {
                 self.shared.wake.notify_all();
             }
         }
@@ -410,6 +450,32 @@ impl Loader {
         self.pool.shared.grid.store(grid, Ordering::Relaxed);
         self.cache.set_view(current, grid, sensor);
     }
+    pub(crate) fn request_grid(&mut self, visible: Vec<Work>, nearby: Vec<Work>, idle: Vec<Work>) {
+        self.request(visible, Vec::new(), Vec::new(), false);
+        let shared = &self.pool.shared;
+        let mut q = shared.queue.lock().unwrap();
+        for w in nearby {
+            if self.wanted.insert(w.key)
+                && !self.cache.items.contains_key(&w.key)
+                && !q.active.contains(&w.key)
+            {
+                q.nearby.push_back(w);
+            }
+        }
+        if let Some(cache) = shared.thumbs.get() {
+            for w in idle {
+                if !self.cache.items.contains_key(&w.key)
+                    && let Some(ticket) = cache.ticket(&w.photo, w.key.level)
+                {
+                    q.idle.push_back((w, ticket));
+                }
+            }
+            q.idle_after = Some(Instant::now() + Duration::from_millis(350));
+        }
+        drop(q);
+        shared.wake.notify_all();
+    }
+
     pub fn request(
         &mut self,
         mut plan: Vec<Work>,
@@ -562,6 +628,62 @@ mod tests {
         assert_eq!(q.todo.len(), 1);
         assert_eq!(q.todo[0].key, key);
         assert!(cancel.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn grid_speculation_is_separate_replaceable_and_honors_cache_settings() {
+        let shared = Arc::new(Shared::default());
+        let mut loader = Loader {
+            pool: Pool {
+                shared: shared.clone(),
+                rx: mpsc::channel().1,
+            },
+            cache: Cache::default(),
+            epoch: 0,
+            wanted: HashSet::new(),
+            screens: HashMap::new(),
+        };
+        loader.set_view(None, true, None);
+        loader.set_thumbnails(crate::thumbnails::Thumbnails::new(Default::default(), true));
+        let work = |id| Work {
+            key: Key {
+                epoch: 0,
+                id,
+                jpg: false,
+                level: Level::Grid,
+            },
+            photo: Arc::new(Photo {
+                primary: crate::catalog::Asset {
+                    path: format!("{id}.ARW").into(),
+                    kind: Kind::Arw,
+                    len: 200,
+                    modified: 0,
+                },
+                jpeg: None,
+            }),
+            screen: None,
+        };
+        loader.request_grid(vec![work(1)], vec![work(2)], vec![work(3)]);
+        {
+            let q = shared.queue.lock().unwrap();
+            assert_eq!(q.todo.len(), 1);
+            assert_eq!(q.todo[0].key.id, 1);
+            assert_eq!(q.nearby[0].key.id, 2);
+            assert_eq!(q.idle[0].0.key.id, 3);
+            assert!(!loader.wanted.contains(&work(3).key));
+        }
+        loader.thumbnails().unwrap().enable(false);
+        loader.request_grid(vec![work(4)], vec![], vec![work(5)]);
+        {
+            let q = shared.queue.lock().unwrap();
+            assert_eq!(q.todo[0].key.id, 4);
+            assert!(q.nearby.is_empty() && q.idle.is_empty());
+        }
+        loader.thumbnails().unwrap().enable(true);
+        loader.request_grid(vec![], vec![work(6)], vec![work(7)]);
+        loader.reset();
+        let q = shared.queue.lock().unwrap();
+        assert!(q.todo.is_empty() && q.nearby.is_empty() && q.idle.is_empty());
     }
 
     #[test]

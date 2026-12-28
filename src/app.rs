@@ -65,6 +65,7 @@ pub struct App {
     gpu_failures: u8,
     pixel_size: (u32, u32),
     worker: Worker,
+    store: Store,
     indexer: Option<xuan::task::Task<Vec<xuan::metadata::Info>>>,
     xmp: Option<xuan::task::Task<xuan::xmp::Plan>>,
     study: Option<assist::Sweep>,
@@ -115,7 +116,7 @@ impl App {
         m.light = win::update_theme(hwnd, m.prefs.theme);
         m.loader
             .set_thumbnails(store.thumbnails(m.prefs.cache_grid));
-        let worker = Worker::new(store, hwnd);
+        let worker = Worker::new(store.clone(), hwnd);
         let mut app = Self {
             hwnd,
             m,
@@ -125,6 +126,7 @@ impl App {
             gpu_failures: 0,
             pixel_size: (0, 0),
             worker,
+            store,
             indexer: None,
             xmp: None,
             study: None,
@@ -663,7 +665,7 @@ impl App {
             || self.motion.is_some()
             || self.m.loading
             || self.scroll.is_some()
-            || self.navigation_at.elapsed().as_millis() < 200
+            || (self.m.modal != Modal::Parameters && self.navigation_at.elapsed().as_millis() < 200)
         {
             self.timer(INDEX, 130);
             return;
@@ -681,7 +683,19 @@ impl App {
                     self.load_parameters();
                 }
             }
-            Err(std::sync::mpsc::TryRecvError::Empty) => self.timer(INDEX, 100),
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                if self.m.modal == Modal::Parameters {
+                    self.invalidate();
+                }
+                self.timer(
+                    INDEX,
+                    if task.elapsed().as_millis() < 90 {
+                        15
+                    } else {
+                        150
+                    },
+                );
+            }
             Err(_) => {
                 self.indexer = None;
                 if self.m.modal == Modal::Parameters {

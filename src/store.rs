@@ -1,7 +1,7 @@
-//! Only review decisions and preferences live here. Never write sidecars to a
-//! card or re-encode an original to save the user's selection.
+//! Keep selections, preferences and regenerable caches off the source volume.
+mod index;
 use crate::{
-    catalog::Catalog,
+    catalog::{Catalog, Photo},
     review::{Mark, Review},
 };
 use serde::{Deserialize, Serialize};
@@ -11,7 +11,7 @@ use std::{
     io::{self, Write},
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
     },
 };
@@ -57,7 +57,7 @@ impl Pace {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Preferences {
     pub last_folder: PathBuf,
@@ -95,7 +95,7 @@ impl Default for Preferences {
     }
 }
 
-#[derive(Default, Serialize, Deserialize, PartialEq)]
+#[derive(Default, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 struct Album {
     dir: PathBuf,
@@ -107,9 +107,27 @@ struct Album {
 #[derive(Clone, Debug)]
 pub struct Store {
     root: PathBuf,
+    saved: Arc<Mutex<Option<Saved>>>,
 }
 
-#[derive(Clone)]
+#[derive(Debug)]
+struct Saved {
+    snapshot: Snapshot,
+    albums: Vec<SavedAlbum>,
+}
+
+#[derive(Debug, Default)]
+struct SavedAlbum {
+    data: Album,
+    version: Option<(std::time::SystemTime, u64)>,
+}
+
+fn version(path: &Path) -> Option<(std::time::SystemTime, u64)> {
+    let metadata = fs::metadata(path).ok()?;
+    Some((metadata.modified().ok()?, metadata.len()))
+}
+
+#[derive(Clone, Debug)]
 pub struct Snapshot {
     pub catalog: Arc<Catalog>,
     pub marks: Vec<Mark>,
@@ -131,7 +149,14 @@ impl Store {
         } else {
             current
         };
-        Self { root }
+        Self::new(root)
+    }
+
+    fn new(root: PathBuf) -> Self {
+        Self {
+            root,
+            saved: Default::default(),
+        }
     }
 
     pub fn thumbnails(&self, enabled: bool) -> crate::thumbnails::Thumbnails {
@@ -141,7 +166,7 @@ impl Store {
         read(&self.root.join("preferences.json")).unwrap_or_default()
     }
 
-    fn album(&self, dir: &Path) -> PathBuf {
+    fn directory_id(dir: &Path) -> String {
         // Stable, compact filename. Verify the full directory on load as well.
         let id = dir
             .to_string_lossy()
@@ -150,7 +175,11 @@ impl Store {
             .fold(0xcbf29ce484222325u64, |hash, b| {
                 (hash ^ b as u64).wrapping_mul(0x100000001b3)
             });
-        self.root.join("albums").join(format!("{id:016x}.json"))
+        format!("{id:016x}.json")
+    }
+
+    fn album(&self, dir: &Path) -> PathBuf {
+        self.root.join("albums").join(Self::directory_id(dir))
     }
 
     fn load_album(&self, dir: &Path) -> io::Result<Album> {
@@ -167,6 +196,8 @@ impl Store {
     }
 
     pub fn restore(&self, catalog: &Catalog, focus: Option<&Path>) -> io::Result<Review> {
+        // Release the previous catalog and its lookup tables on a folder switch.
+        self.saved.lock().unwrap().take();
         let mut marks = vec![Mark::None; catalog.photos.len()];
         let mut ratings = vec![0; marks.len()];
         let mut start = focus.and_then(|path| catalog.locate(path));
@@ -194,57 +225,128 @@ impl Store {
     }
 
     pub fn save(&self, snapshot: &Snapshot) -> io::Result<()> {
+        // Only advance the baseline after every atomic write succeeds. A failed
+        // or interrupted save takes the full reconciliation path on retry.
+        let mut saved = self.saved.lock().unwrap();
+        let mut previous = saved
+            .take()
+            .filter(|s| Arc::ptr_eq(&s.snapshot.catalog, &snapshot.catalog));
         let catalog = &snapshot.catalog;
-        // Each folder keeps its own database. A combined view and opening the
-        // source folders individually see the same stars and pending rejects.
-        for folder in &catalog.folders {
-            let old = self.load_album(&folder.path)?;
-            let mut decisions = BTreeMap::new();
-            let mut ratings = BTreeMap::new();
-            for id in folder.range.clone() {
-                let photo = &catalog.photos[id];
-                if snapshot.ratings[id] > 0 {
-                    let rating = snapshot.ratings[id];
-                    ratings.insert(photo.key(), rating);
-                    if photo.jpeg.is_some() {
-                        for f in photo.files() {
-                            ratings
-                                .insert(format!("{}|{}|{}|", f.name(), f.len, f.modified), rating);
-                        }
-                    }
-                }
-                let mark = snapshot.marks[id];
-                if mark == Mark::None {
+        let mut albums = Vec::with_capacity(catalog.folders.len());
+        for (i, folder) in catalog.folders.iter().enumerate() {
+            let current = snapshot
+                .current
+                .filter(|id| folder.range.contains(id))
+                .map(|id| catalog.photos[id].primary.name());
+            let path = self.album(&folder.path);
+            if let Some(prev) = &mut previous {
+                let mut cached = std::mem::take(&mut prev.albums[i]);
+                let old = &prev.snapshot;
+                let range = folder.range.clone();
+                let moved = current.is_some_and(|name| name != cached.data.last_file);
+                if !moved
+                    && old.ratings[range.clone()] == snapshot.ratings[range.clone()]
+                    && old.marks[range.clone()] == snapshot.marks[range.clone()]
+                {
+                    albums.push(cached);
                     continue;
                 }
-                decisions.insert(photo.key(), mark);
-                // Transfer a star to an exactly matching survivor of a partial
-                // deletion. Never transfer a reject or apply it to a new file.
-                if mark == Mark::Pick && photo.jpeg.is_some() {
-                    for f in photo.files() {
-                        decisions.insert(
-                            format!("{}|{}|{}|", f.name(), f.len, f.modified),
-                            Mark::Pick,
-                        );
+                // Another window may have saved this directory. Validate its
+                // file before patching it and keep edits to unrelated photos.
+                if cached.version != version(&path) {
+                    cached.data = self.load_album(&folder.path)?;
+                }
+                if !cached.data.dir.as_os_str().is_empty() {
+                    for id in range {
+                        if snapshot.ratings[id] != old.ratings[id]
+                            || snapshot.marks[id] != old.marks[id]
+                        {
+                            cached.data.update(
+                                &catalog.photos[id],
+                                snapshot.marks[id],
+                                snapshot.ratings[id],
+                            );
+                        }
                     }
+                    if let Some(name) = current {
+                        cached.data.last_file = name.to_owned();
+                    }
+                    write(&path, &cached.data)?;
+                    cached.version = version(&path);
+                    albums.push(cached);
+                    continue;
                 }
             }
-            let last_file = snapshot
-                .current
-                .filter(|i| folder.range.contains(i))
-                .map(|id| catalog.photos[id].primary.name().to_owned())
-                .unwrap_or_else(|| old.last_file.clone());
-            let album = Album {
+
+            // First save after a scan: reconcile replacements and stale keys.
+            let old = self.load_album(&folder.path)?;
+            let mut data = Album {
                 dir: folder.path.clone(),
-                last_file,
-                decisions,
-                ratings,
+                last_file: current.unwrap_or(&old.last_file).to_owned(),
+                ..Default::default()
             };
-            if album != old {
-                write(&self.album(&folder.path), &album)?;
+            for id in folder.range.clone() {
+                if snapshot.ratings[id] > 0 || snapshot.marks[id] != Mark::None {
+                    data.update(
+                        &catalog.photos[id],
+                        snapshot.marks[id],
+                        snapshot.ratings[id],
+                    );
+                }
+            }
+            if data != old {
+                write(&path, &data)?;
+            }
+            albums.push(SavedAlbum {
+                data,
+                version: version(&path),
+            });
+        }
+        if previous
+            .as_ref()
+            .is_none_or(|s| s.snapshot.prefs != snapshot.prefs)
+        {
+            write(&self.root.join("preferences.json"), &snapshot.prefs)?;
+        }
+        *saved = Some(Saved {
+            snapshot: snapshot.clone(),
+            albums,
+        });
+        Ok(())
+    }
+}
+
+impl Album {
+    fn update(&mut self, photo: &Photo, mark: Mark, rating: u8) {
+        self.set(photo.key(), mark, rating);
+        // A surviving half may inherit a rating and a pick, never a reject.
+        if photo.jpeg.is_some() {
+            let survivor = if mark == Mark::Pick {
+                Mark::Pick
+            } else {
+                Mark::None
+            };
+            for file in photo.files() {
+                self.set(
+                    format!("{}|{}|{}|", file.name(), file.len, file.modified),
+                    survivor,
+                    rating,
+                );
             }
         }
-        write(&self.root.join("preferences.json"), &snapshot.prefs)
+    }
+
+    fn set(&mut self, key: String, mark: Mark, rating: u8) {
+        if rating > 0 {
+            self.ratings.insert(key.clone(), rating);
+        } else {
+            self.ratings.remove(&key);
+        }
+        if mark != Mark::None {
+            self.decisions.insert(key, mark);
+        } else {
+            self.decisions.remove(&key);
+        }
     }
 }
 
@@ -294,9 +396,7 @@ mod tests {
                 .as_nanos()
         ));
         let (first, second) = (root.join("A/100CAMERA"), root.join("B/100CAMERA"));
-        let store = Store {
-            root: root.join("state"),
-        };
+        let store = Store::new(root.join("state"));
         for dir in [&first, &second] {
             fs::create_dir_all(dir).unwrap();
             fs::write(dir.join("CAM1.ARW"), b"sample").unwrap();
@@ -342,6 +442,44 @@ mod tests {
     }
 
     #[test]
+    fn incremental_save_clears_survivor_keys_and_retries_after_failure() {
+        let dir = env::temp_dir().join(format!("xuan-delta-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let store = Store::new(dir.join("db"));
+        for name in ["A.ARW", "A.JPG", "B.JPG"] {
+            fs::write(dir.join(name), b"sample").unwrap();
+        }
+        let mut snapshot = Snapshot {
+            catalog: Arc::new(Catalog::read(&dir).unwrap()),
+            marks: vec![Mark::Pick, Mark::None],
+            current: Some(0),
+            ratings: vec![5, 0],
+            prefs: Preferences::default(),
+        };
+        store.save(&snapshot).unwrap();
+        let path = store.album(&dir);
+        let mut external = store.load_album(&dir).unwrap();
+        assert_eq!(external.decisions.len(), 3);
+        external.update(&snapshot.catalog.photos[1], Mark::Pick, 2);
+        write(&path, &external).unwrap();
+        snapshot.marks[0] = Mark::Reject;
+        snapshot.ratings[0] = 0;
+        store.clone().save(&snapshot).unwrap();
+        let updated = store.load_album(&dir).unwrap();
+        assert_eq!(updated.decisions.len(), 2);
+        assert_eq!(updated.ratings.len(), 1);
+        assert_eq!(updated.ratings[&snapshot.catalog.photos[1].key()], 2);
+        fs::write(&path, b"invalid").unwrap();
+        snapshot.marks[0] = Mark::None;
+        assert!(store.save(&snapshot).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"invalid");
+        write(&path, &updated).unwrap();
+        store.save(&snapshot).unwrap();
+        assert!(store.load_album(&dir).unwrap().decisions.is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn original_preferences_keep_working() {
         let p: Preferences =
             serde_json::from_str(r#"{"last_folder":"C:/Pictures","filmstrip":false}"#).unwrap();
@@ -361,9 +499,7 @@ mod tests {
                 .as_nanos()
         ));
         fs::create_dir(&dir).unwrap();
-        let store = Store {
-            root: dir.join("db"),
-        };
+        let store = Store::new(dir.join("db"));
         fs::write(dir.join("A.ARW"), b"first").unwrap();
         fs::write(dir.join("相片.jpg"), b"second").unwrap();
         let catalog = Arc::new(Catalog::read(&dir).unwrap());

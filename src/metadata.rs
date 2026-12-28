@@ -9,7 +9,7 @@ use std::{
     io::{self, Read, Seek, SeekFrom},
 };
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Info {
     pub camera: String,
     pub lens: String,
@@ -63,7 +63,20 @@ const MAX_PREVIEW: usize = 80 * 1024 * 1024;
 
 impl Index {
     pub fn read(file: &mut File, asset: &Asset, buf: &mut Vec<u8>) -> io::Result<Self> {
+        Self::read_preview(file, asset, buf, false)
+    }
+
+    pub(crate) fn read_preview(
+        file: &mut File,
+        asset: &Asset,
+        buf: &mut Vec<u8>,
+        grid: bool,
+    ) -> io::Result<Self> {
         let size = match asset.kind {
+            // Fetch the typical ARW screen preview in one contiguous buffered
+            // read. Splitting header and tail across concurrent tiles causes
+            // extra seeks on a spindle. Larger previews still read the tail.
+            Kind::Arw if grid => 768 * 1024,
             Kind::Arw => 208 * 1024,
             Kind::Dng => 1024 * 1024,
             // Z-series Nikon sub-IFDs can follow a 270 KiB RGB thumbnail.

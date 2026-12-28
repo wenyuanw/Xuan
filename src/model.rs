@@ -398,12 +398,33 @@ impl Recent {
     }
 }
 
+#[derive(Default)]
+struct GridMotion {
+    last: Option<(u64, usize)>,
+    backwards: bool,
+}
+
+impl GridMotion {
+    fn update(&mut self, revision: u64, first: usize, span: usize) -> bool {
+        match self.last.replace((revision, first)) {
+            Some((rev, prev)) if rev == revision && prev.abs_diff(first) <= span => {
+                if first != prev {
+                    self.backwards = first < prev;
+                }
+            }
+            _ => self.backwards = false,
+        }
+        self.backwards
+    }
+}
+
 pub struct Model {
     pub prefs: Preferences,
     pub catalog: Arc<Catalog>,
     pub review: Review,
     pub assist: Assistance,
     pub shots: Vec<crate::metadata::Info>,
+    pub index_progress: Arc<std::sync::atomic::AtomicUsize>,
     pub parameters: Option<crate::facets::Panel>,
     pub loader: Loader,
     pub size: Point,
@@ -425,6 +446,7 @@ pub struct Model {
     pub grid_offset: f32,
     pub folder_offset: usize,
     sheet: ContactSheet,
+    grid_motion: GridMotion,
     pub modal: Modal,
     pub sidecars: Option<crate::xmp::Plan>,
     pub xmp_scope: XmpScope,
@@ -458,6 +480,7 @@ impl Model {
             catalog: Arc::new(Catalog::default()),
             review: Review::default(),
             shots: Vec::new(),
+            index_progress: Default::default(),
             parameters: None,
             assist: Assistance::default(),
             loader: Loader::new(wakeup),
@@ -480,6 +503,7 @@ impl Model {
             grid_offset: 0.,
             folder_offset: 0,
             sheet: ContactSheet::default(),
+            grid_motion: GridMotion::default(),
             modal: Modal::None,
             sidecars: None,
             xmp_scope: XmpScope::List,
@@ -517,6 +541,7 @@ impl Model {
             Comparison::default()
         };
         self.sheet = ContactSheet::default();
+        self.grid_motion = GridMotion::default();
         self.folder_offset = 0;
         self.paging = Paging::default();
         self.prefs.folders = catalog.paths();
@@ -981,6 +1006,75 @@ impl Model {
             Level::Grid
         }
     }
+    fn request_grid(&mut self) {
+        let grid = self.grid_layout();
+        let n = self.review.len();
+        let visible = grid.range(n);
+        let level = self.grid_level();
+        let capacity: usize = match level {
+            Level::GridFine => 25,
+            Level::Grid => 90,
+            _ => 355,
+        };
+        let spare = capacity.saturating_sub(visible.len());
+        let backwards = self
+            .grid_motion
+            .update(self.review.revision, visible.start, visible.len());
+        let work = |pos: usize| {
+            let id = self.review.visible[pos];
+            let key = self.key(id, level);
+            if self
+                .loader
+                .thumbnail(key)
+                .is_some_and(|(k, _)| k.level >= level && k.is_thumb())
+            {
+                return None;
+            }
+            Some(Work {
+                key,
+                photo: self.catalog.photos[id].clone(),
+                screen: None,
+            })
+        };
+        // Keep source neighbours together, even in rating/time-sorted views.
+        // A large jump starts a new window. The first extra row can cover
+        // cells exposed when the provisional aspect ratios are corrected.
+        let mut viewport: Vec<_> = visible.clone().filter_map(work).collect();
+        viewport.sort_unstable_by_key(|w| w.key.id);
+        let (front, back) = if backwards {
+            (visible.start, n - visible.end)
+        } else {
+            (n - visible.end, visible.start)
+        };
+        let lead = front.min(3 * grid.cols).min(spare);
+        let trail = back.min(grid.cols).min(spare - lead);
+        let at = |forward: bool, distance: usize| {
+            if forward == backwards {
+                visible.start - 1 - distance
+            } else {
+                visible.end + distance
+            }
+        };
+        let extend = |queue: &mut Vec<Work>, forward, distances: std::ops::Range<usize>| {
+            let start = queue.len();
+            queue.extend(distances.filter_map(|d| work(at(forward, d))));
+            queue[start..].sort_unstable_by_key(|w| w.key.id);
+        };
+        let immediate = lead.min(grid.cols);
+        extend(&mut viewport, true, 0..immediate);
+        let mut nearby = Vec::new();
+        extend(&mut nearby, true, immediate..lead);
+        extend(&mut nearby, false, 0..trail);
+        // Speculation beyond RAM goes only to the opt-in disk cache. Cap
+        // distance even on very large screens or after a scrollbar jump.
+        let mut idle = Vec::new();
+        if self.prefs.cache_grid && self.loader.thumbnails().is_some() {
+            let limit = front.min(lead + (2 * visible.len()).min(96));
+            extend(&mut idle, true, lead..limit);
+        }
+        self.loader.request_grid(viewport, nearby, idle);
+    }
+
     // Highest priority first. Work is based on visible/adjacent indices only.
     pub fn request(&mut self, refine: bool) {
         self.refined = refine;
@@ -1009,6 +1103,11 @@ impl Model {
         self.loader
             .pin_next(next.map(|i| self.key(self.review.visible[i], Level::Fast)));
         self.loader.set_view(self.active_key(), self.grid, self.raw);
+        if self.grid {
+            self.request_grid();
+            return;
+        }
+        self.grid_motion = GridMotion::default();
         let mut plan = Vec::new();
         let layout = self.layout();
         let n = self.review.len();
@@ -1035,25 +1134,7 @@ impl Model {
                 });
             }
         };
-        if self.grid {
-            let grid = self.grid_layout();
-            let visible = grid.range(n);
-            let resolution = self.grid_level();
-            let capacity: usize = match resolution {
-                Level::GridFine => 25,
-                Level::Grid => 90,
-                _ => 355,
-            };
-            let spare = capacity.saturating_sub(visible.len());
-            for i in visible.clone() {
-                add(i, resolution);
-            }
-            let after = visible.end..(visible.end + grid.cols).min(n);
-            let before = visible.start.saturating_sub(grid.cols)..visible.start;
-            for i in after.chain(before.rev()).take(spare) {
-                add(i, resolution);
-            }
-        } else if !self.review.is_empty() {
+        if !self.review.is_empty() {
             // If the spindle fell behind, first restore a small lead. The
             // latest demand remains in the queue even when input stops here.
             if catching_up {
@@ -1288,6 +1369,17 @@ pub fn bytes(n: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grid_direction_survives_reflow_and_resets_on_filter_change() {
+        let mut motion = GridMotion::default();
+        assert!(!motion.update(1, 120, 20));
+        assert!(motion.update(1, 113, 20));
+        assert!(motion.update(1, 113, 20));
+        assert!(!motion.update(1, 15, 20)); // jump, no direction history
+        assert!(motion.update(1, 10, 20));
+        assert!(!motion.update(2, 0, 20));
+    }
 
     fn asset(name: &str) -> Asset {
         let path = std::path::PathBuf::from(name);

@@ -153,6 +153,18 @@ pub struct Catalog {
     pub skipped: usize,
 }
 
+// Finder sidecars can carry image extensions. Check the AppleDouble
+// magic instead of dropping real photographs whose names start with ._.
+fn apple_double(file: &Asset) -> bool {
+    use std::io::Read;
+    let mut magic = [0u8; 4];
+    file.name().starts_with("._")
+        && fs::File::open(&file.path)
+            .and_then(|mut f| f.read_exact(&mut magic))
+            .is_ok()
+        && magic == [0, 5, 0x16, 7]
+}
+
 impl Catalog {
     pub fn read(dir: &Path) -> io::Result<Self> {
         let mut entries = Vec::new();
@@ -170,8 +182,13 @@ impl Catalog {
                 skipped += 1;
                 continue;
             };
+            if meta.is_dir() {
+                continue;
+            }
             if let Some(file) = Asset::new(path, &meta) {
-                entries.push(file);
+                if file.len > 0 && !apple_double(&file) {
+                    entries.push(file);
+                }
             } else {
                 skipped += 1;
             }
@@ -299,6 +316,25 @@ pub(crate) fn natural_cmp(mut a: &[u8], mut b: &[u8]) -> Ordering {
 #[cfg(test)]
 pub mod tests {
     use super::*;
+
+    #[test]
+    fn filters_only_empty_files_directories_and_confirmed_appledouble_before_pairing() {
+        let dir = std::env::temp_dir().join(format!("xuan-invalid-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        fs::create_dir(dir.join("folder.ARW")).unwrap();
+        fs::write(dir.join("one.ARW"), []).unwrap();
+        fs::write(dir.join("one.jpg"), b"photo").unwrap();
+        fs::write(dir.join("._one.jpg"), [0, 5, 0x16, 7, 0, 2, 0, 0]).unwrap();
+        fs::write(dir.join("._two.jpg"), [0xff, 0xd8, 0xff, 0xe0]).unwrap();
+        let catalog = Catalog::read(&dir).unwrap();
+        assert_eq!(catalog.skipped, 0);
+        assert_eq!(catalog.photos.len(), 2);
+        assert!(catalog.locate(&dir.join("._two.jpg")).is_some());
+        let one = catalog.locate(&dir.join("one.jpg")).unwrap();
+        assert_eq!(catalog.photos[one].files().count(), 1);
+        assert!(catalog.locate(&dir.join("one.ARW")).is_none());
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     fn fake(name: &str) -> Asset {
         let path = PathBuf::from(name);

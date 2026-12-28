@@ -23,7 +23,13 @@ impl Ui<'_> {
         let Some(panel) = &self.m.parameters else {
             self.c.text(
                 r.centered(520., 46.),
-                "正在本机读取拍摄信息…",
+                &format!(
+                    "正在本机读取拍摄信息    {} / {}",
+                    self.m
+                        .index_progress
+                        .load(std::sync::atomic::Ordering::Relaxed),
+                    self.m.catalog.photos.len()
+                ),
                 16.,
                 true,
                 INK,

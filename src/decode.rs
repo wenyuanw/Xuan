@@ -187,8 +187,19 @@ impl Decoder {
         if asset.len == 0 {
             return Err("文件为空（0 字节）".to_owned());
         }
-        let mut file = File::open(&asset.path).map_err(|e| e.to_string())?;
-        let mut index = Index::read(&mut file, asset, &mut self.head).map_err(|e| e.to_string())?;
+        let grid = matches!(level, Level::Grid | Level::GridFine);
+        let mut open = File::options();
+        open.read(true);
+        if grid && asset.kind == Kind::Arw {
+            // We read only the embedded preview of each file. Avoid speculative
+            // read-ahead into sensor data without bypassing the system cache.
+            use std::os::windows::fs::OpenOptionsExt;
+            use windows::Win32::Storage::FileSystem::FILE_FLAG_RANDOM_ACCESS;
+            open.custom_flags(FILE_FLAG_RANDOM_ACCESS.0);
+        }
+        let mut file = open.open(&asset.path).map_err(|e| e.to_string())?;
+        let mut index = Index::read_preview(&mut file, asset, &mut self.head, grid)
+            .map_err(|e| e.to_string())?;
         let raw = asset.kind.raw();
         if level.is_raw() {
             if !raw || self.head.starts_with(b"\xff\xd8") {
