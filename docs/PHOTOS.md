@@ -2,7 +2,7 @@
 
 [返回 Xuan](../README.md)
 
-单张视图中的山峰由 **Marek Piwnicki** 拍摄（08）。对照视图左侧的灯塔由 **Marco Grosso** 拍摄（31），右侧由 **Danylo Kuzmenko** 拍摄（30）。
+单张视图和重复照片复核示例中的山峰由 **Marek Piwnicki** 拍摄（08）。对照视图左侧的灯塔由 **Marco Grosso** 拍摄（31），右侧由 **Danylo Kuzmenko** 拍摄（30）。重复照片示例使用下表中 08、20、05、30、06、33、03、24 号样片的副本。
 
 网格和胶片条使用同一组 36 张 [Unsplash](https://unsplash.com/) 风景样片。界面由 Xuan 的原生绘制代码生成，文件夹名、文件名和选片标记均为演示数据。表中编号对应 `Alpi-01` 至 `Alpi-24` 和 `Costa-25` 至 `Costa-36` 的数字部分。摄影作品按 [Unsplash License](https://unsplash.com/license) 使用，版权归各位摄影师所有。
 

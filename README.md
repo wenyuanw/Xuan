@@ -3,17 +3,18 @@
 </p>
 <h1 align="center">Xuan</h1>
 
-<p align="center">Windows 11 原生 RAW 看图与选片工具<br>把多个文件夹拖进同一个窗口，快速翻片、对照细节、批量打星。</p>
+<p align="center">Windows 11 原生 RAW 看图与选片工具<br>把多个文件夹拖进同一个窗口，快速翻片、对照细节、批量打星，找出内容完全相同的原片。</p>
 
 <p align="center">
-  <a href="https://github.com/wenyuanw/Xuan/releases/download/v2.2.0/Xuan-Setup-2.2.0-x64.exe"><img src="docs/images/download-setup.svg" width="144" height="40" alt="下载安装版（EXE）"></a>&nbsp;
-  <a href="https://github.com/wenyuanw/Xuan/releases/download/v2.2.0/Xuan-Windows-x64.zip"><img src="docs/images/download-portable.svg" width="144" height="40" alt="下载便携版（ZIP）"></a>
+  <a href="https://github.com/wenyuanw/Xuan/releases/download/v2.3.0/Xuan-Setup-2.3.0-x64.exe"><img src="docs/images/download-setup.svg" width="144" height="40" alt="下载安装版（EXE）"></a>&nbsp;
+  <a href="https://github.com/wenyuanw/Xuan/releases/download/v2.3.0/Xuan-Windows-x64.zip"><img src="docs/images/download-portable.svg" width="144" height="40" alt="下载便携版（ZIP）"></a>
   <br>
-  <sub>Windows 11 x64　·　<a href="https://github.com/wenyuanw/Xuan/releases/tag/v2.2.0">v2.2.0 更新说明与校验值</a></sub>
+  <sub>Windows 11 x64　·　<a href="https://github.com/wenyuanw/Xuan/releases/tag/v2.3.0">v2.3.0 更新说明与校验值</a></sub>
 </p>
 
 <p align="center">
   <a href="#开始浏览">快速上手</a> ·
+  <a href="#检测重复照片">重复照片</a> ·
   <a href="#本机辅助选片">辅助选片</a> ·
   <a href="#raw-与文件操作">文件操作</a> ·
   <a href="#万张相册实测">万张相册实测</a> ·
@@ -74,8 +75,8 @@
       <strong>筛选与排序</strong> · 组合条件，查看符合条件的张数。
     </td>
     <td width="50%" valign="top">
-      <a href="docs/images/organize.png"><img src="docs/images/organize.png" width="100%" alt="整理选片结果菜单，分别列出保留、同步 XMP 和待删的照片数量"></a><br>
-      <strong>整理</strong> · 分别核对导出、同步和待删数量。
+      <a href="docs/images/organize.png"><img src="docs/images/organize.png" width="100%" alt="整理菜单，含导出、同步 XMP、清理待删和检测重复照片入口"></a><br>
+      <strong>整理</strong> · 导出、同步 XMP、清理待删或检测重复照片。
     </td>
   </tr>
 </table>
@@ -116,6 +117,18 @@
 
 </details>
 
+## 检测重复照片
+
+在 **整理 → 检测重复照片** 勾选已打开的文件夹，按 `Enter` 开始。Xuan 在本机逐字节比较原文件，**只把内容完全相同的照片归为一组**。文件名可以不同，RAW + JPG 配对时两种文件都必须一致。仅构图相似或预览相同的照片请在[辅助选片](#本机辅助选片)中查看。
+
+[![逐组复核重复照片，右侧按来源文件夹选择保留哪一份，底部显示其余重复组](docs/images/duplicates.png)](docs/images/duplicates.png)
+
+- **检测范围**　只检查所选目录的当前层，跳过已标待删的照片。筛选条件和网格选区不会缩小检测范围。按空格暂停或继续，按 `Esc` 取消。
+- **逐组复核**　按 `←` / `→` 切换组，按 `Z` 放大预览。核对来源路径，选择要留下的那份，再把其余副本标为待删。想留下整组时点「跳过本组」。已评分、已标保留的照片都会留下。
+- **批量处理**　可指定优先保留的文件夹。勾选要处理的组，按目录核对副本数、文件数和大小后确认。程序会重新比较原文件，有文件变化或读取失败时取消本批标记。
+
+**复核只标记待删，原文件仍在原处。** 按 `Ctrl + Z` 可以整批撤销。检测结果不随相册保存，待删标记随选片记录保存。要移入回收站，需在「整理 → 清理待删照片」中单独确认，请一并核对之前标记的照片。
+
 ## RAW 与文件操作
 
 支持 Sony ARW、Canon CR2 / CR3、Nikon NEF / NRW、Fujifilm RAF、Panasonic RW2、Olympus ORF、Pentax PEF 和 DNG。浏览时优先读取机内预览，按 `R` 请求传感器解码，`Shift + R` 尝试系统解码。[查看实测机型和限制](docs/RAW.md)
@@ -124,7 +137,7 @@ JPEG、PNG、TIFF、BMP、WebP、HEIF 和 HEIC 使用本机可用的 Windows 编
 
 同一目录中，能唯一配对的同名 RAW 和 JPG 合并显示，点文件名或按 `J` 切换来源。**复制和删除默认包含配对的两个文件**，也可选仅 RAW 或仅 JPG。确认前请核对来源目录和文件数。
 
-**按 `X` 只会标记待删，文件仍留在原目录。** 文件名旁的「操作」只处理当前照片，对照时只处理右图。网格底部选区栏只处理所选照片，顶部「整理」按当前列表处理。
+**按 `X` 只会标记待删，文件仍留在原目录。** 文件名旁的「操作」只处理当前照片，对照时只处理右图。网格底部选区栏只处理所选照片，顶部「整理」中的导出、同步和清理按当前列表处理。
 
 | 操作 | 范围 |
 | --- | --- |
@@ -171,4 +184,4 @@ Xuan 使用 Rust、Win32、Direct2D 和 DirectWrite，无需 WebView。安装 ru
 .\build.ps1 -Tests -Package
 ```
 
-工具链配置、安装包制作、测试命令和代码结构见[开发指南](docs/DEVELOPMENT.md)。
+工具链配置、安装包制作、测试命令和代码结构见[开发指南](docs/DEVELOPMENT.md)。按钮、菜单、分段切换、照片卡片和对话框的深浅色预览见[原生 UI 组件](docs/COMPONENTS.md)。

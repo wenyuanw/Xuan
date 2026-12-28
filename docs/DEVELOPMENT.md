@@ -76,8 +76,8 @@ Remove-Item -LiteralPath Env:XUAN_CHECK_LAYOUTS
 | `selection.ps1` | 用合成样片验证回看、评分、排序、筛选、XMP、缓存、分组和手动选片 |
 | `smoke.ps1`、`interaction.ps1` | 在独立设置目录运行原生交互测试，包括多文件夹拖放、框选、连翻、网格选择、对照缩放、外观和重启。只有指定 `-CheckRecycle` 才会将测试生成的图片移入回收站 |
 | `probe` | 快速预览、全尺寸内嵌图，以及原生与 Windows 的 RAW 解码 |
-| [`native_component_gallery`](COMPONENTS.md#运行预览) | 无需相册，检查深浅色及三档缩放，可导出原生组件预览 |
-| `preview` | 设置 `XUAN_CHECK_LAYOUTS` 时，在内存中检查深浅色、菜单、网格和工具栏的点击区域。至少需要两组照片，四组以上覆盖全部 294 项 |
+| [`native_component_gallery`](COMPONENTS.md#运行预览) | 无需相册，检查深浅色及四档缩放，可导出原生组件预览 |
+| `preview` | 设置 `XUAN_CHECK_LAYOUTS` 时，在内存中检查深浅色、菜单、网格、文件范围和工具栏的点击区域。至少需要两组照片，四组以上覆盖全部 298 项 |
 | `stream.ps1` | 每秒 60 次输入、往返各 600 次。对照测试需要至少 603 组照片 |
 | `pace.ps1` | 使用应用内的 `S` 键连翻，记录预览提交间隔。每档 10 秒的测试需至少 123 组照片，前 121 组应可正常显示 |
 | `grid.ps1` | 交替测量关闭缓存与重新打开已缓存网格的时间 |
@@ -85,6 +85,8 @@ Remove-Item -LiteralPath Env:XUAN_CHECK_LAYOUTS
 **截图与测试数据**　设置 `XUAN_PREVIEW_GUIDE` 可生成单张、回看、对照和网格截图。`XUAN_PREVIEW_MENUS` 用于检查外观、设置、筛选、整理、选区等菜单。未设置 `XUAN_CHECK_LAYOUTS` 时，`preview` 会将包含相册照片的界面截图写入 `target\preview`。请勿随发布包分发。首页截图仅使用[公开样片](PHOTOS.md)。
 
 `stream`、`pace`、`grid`、`benchmark` 和 `sensor` 在独立的临时 Windows 桌面和设置目录运行，不切换用户桌面。若无法创建桌面对象，脚本会在显示相册前停止。测试条件、计时口径及结果见[性能实测](../PERFORMANCE.md)。
+
+设置 `XUAN_PREVIEW_DUPLICATES` 后运行 `preview`，可用一组含真实副本的测试目录生成检测范围、单组复核、批量处理和确认界面的预览图。测试目录按 `preview <目录一> 0 <目录二> <目录三>` 传入。预览不会修改选片记录。
 
 ## 主要模块
 
@@ -95,6 +97,7 @@ Xuan 使用 Rust 直接调用 Win32、Direct2D 和 DirectWrite，界面无需 We
 - `decode/libraw` 在需要时验证和加载随包的解码库。多品牌样片和限制见 [RAW 兼容性](RAW.md)。
 - `loader`、`thumbnails`、`model` 和 `review` 管理按视口调度的解码线程、分级缓存和可撤销的选片状态。
 - `analysis` 负责连拍、相似性、清晰度、亮度统计和眼部分析。`task` 在低优先级线程上处理分析、EXIF 索引和 XMP 预检。
+- `duplicates` 按整份照片的文件大小分桶，对大于两份的桶使用流式指纹缩小候选集，最后逐字节比较。标记前重新读取原文件。复核状态由 `model/duplicates` 管理，批量变更和撤销共用 `review` 的历史记录。
 - `ui` 使用[内部组件](COMPONENTS.md)组合单张、网格、对照和菜单。组件共享 `geometry` 的布局和刻度、`style` 的深浅色以及同一份点击区域。
 - `paint` 在 Direct2D 画布上绘制图形和照片，使用 DirectWrite 排版。
 - `win` 管理 Win32 消息、DWM 窗口外观和 DPI，`app` 负责输入、动作和按需刷新。
